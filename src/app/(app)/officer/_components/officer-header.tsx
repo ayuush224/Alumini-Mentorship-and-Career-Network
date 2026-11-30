@@ -101,9 +101,9 @@ export function OfficerHeader({
               {tabs.map((tab) => {
                 const Icon = tab.icon;
                 const isActive =
-                  pathname === tab.href ||
-                  (tab.href === "/officer" && pathname === "/officer") ||
-                  pathname.startsWith(`${tab.href}/`);
+                  tab.href === "/officer"
+                    ? pathname === "/officer"
+                    : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
 
                 return (
                   <Link

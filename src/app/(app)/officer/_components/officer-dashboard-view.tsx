@@ -217,7 +217,7 @@ export function OfficerDashboardView({
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-stone-100 border border-stone-200/80 text-stone-700 text-xs font-semibold shadow-2xs">
               <Building2 className="w-3.5 h-3.5 text-primary-600" />
-              <span className="capitalize">{officer.institutionName}</span>
+              <span>{officer.institutionName || "Apex Institute of Technology"}</span>
               <span className="text-stone-300">&bull;</span>
               <span className="text-stone-600 font-medium">Command Center</span>
             </div>
@@ -764,6 +764,8 @@ export function OfficerDashboardView({
           ) : (
             <div className="divide-y divide-stone-100">
               {auditLogs.slice(0, 5).map((log) => {
+                const isVerified = log.action === "ALUMNI_VERIFIED";
+                const isRejected = log.action === "ALUMNI_REJECTED";
                 const isTermination = log.action.includes("TERMINATED");
                 const details = log.details as Record<string, unknown> | undefined;
 
@@ -771,14 +773,20 @@ export function OfficerDashboardView({
                   <div
                     key={log.id}
                     className={`py-3 px-2 rounded-xl transition-colors space-y-1 ${
-                      isTermination ? "bg-rose-50/20 hover:bg-rose-50/40" : "hover:bg-stone-50/60"
+                      isTermination || isRejected
+                        ? "bg-rose-50/20 hover:bg-rose-50/40"
+                        : isVerified
+                        ? "bg-emerald-50/15 hover:bg-emerald-50/30"
+                        : "hover:bg-stone-50/60"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-3 text-xs">
                       <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
                         <span
                           className={`font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-lg shadow-2xs border ${
-                            isTermination
+                            isVerified
+                              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                              : isTermination || isRejected
                               ? "bg-rose-50 text-rose-700 border-rose-200"
                               : "bg-stone-100 text-stone-800 border-stone-200/70"
                           }`}
@@ -801,6 +809,26 @@ export function OfficerDashboardView({
                         <span className="text-stone-500 font-sans not-italic text-[10px]">
                           ({String(details.studentName || "Student")} &amp; {String(details.mentorName || "Mentor")})
                         </span>
+                      </p>
+                    ) : log.action.startsWith("ALUMNI_") && details ? (
+                      <p className="text-[11px] text-stone-600 pl-1 flex items-center gap-2 flex-wrap">
+                        <span>
+                          <strong className="text-stone-800">Alumnus:</strong>{" "}
+                          <span className="font-semibold text-stone-900">{String(details.alumnusName || "Alumnus")}</span>
+                        </span>
+                        <span className="text-stone-300">•</span>
+                        <span>
+                          <strong className="text-stone-800">Status:</strong>{" "}
+                          <span className={isVerified ? "text-emerald-700 font-semibold capitalize" : "text-rose-700 font-semibold capitalize"}>
+                            {String(details.decision || (isVerified ? "Verified" : "Rejected"))}
+                          </span>
+                        </span>
+                        {details.decidedBy ? (
+                          <>
+                            <span className="text-stone-300">•</span>
+                            <span className="text-stone-500">by {String(details.decidedBy)}</span>
+                          </>
+                        ) : null}
                       </p>
                     ) : null}
                   </div>
