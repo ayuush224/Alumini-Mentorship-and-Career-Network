@@ -8,6 +8,10 @@ import { Message, SharedNote, IMessage } from "@/lib/models/Communication";
 import { Mentorship } from "@/lib/models/Mentorship";
 import { broadcastMessage } from "@/lib/pusher-server";
 import { uploadChatAttachmentToCloudinary } from "@/lib/cloudinary";
+import {
+  CHAT_MESSAGE_EDIT_WINDOW_MINUTES,
+  isMessageWithinEditWindow,
+} from "@/lib/chat-governance";
 
 export interface ChatMessageItem {
   id: string;
@@ -335,13 +339,11 @@ export async function editMessageAction(
       };
     }
 
-    // 15-Minute Edit Window Ceiling
-    const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
-    const timeElapsed = Date.now() - message.createdAt.getTime();
-    if (timeElapsed > FIFTEEN_MINUTES_MS) {
+    // Configurable Edit Window Ceiling
+    if (!isMessageWithinEditWindow(message.createdAt)) {
       return {
         success: false,
-        error: "Messages can only be edited within 15 minutes of sending.",
+        error: `Messages can only be edited within ${CHAT_MESSAGE_EDIT_WINDOW_MINUTES} minutes of sending.`,
       };
     }
 

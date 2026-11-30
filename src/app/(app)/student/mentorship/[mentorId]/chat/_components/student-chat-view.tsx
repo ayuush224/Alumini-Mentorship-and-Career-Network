@@ -43,6 +43,10 @@ import {
 } from "@/lib/chat-attachments";
 import { compressChatImageFile } from "@/lib/client-image-compression";
 import { ChatImageCropModal } from "@/components/shared/chat-image-crop-modal";
+import {
+  CHAT_MESSAGE_EDIT_WINDOW_MINUTES,
+  isMessageWithinEditWindow,
+} from "@/lib/chat-governance";
 
 interface StudentChatViewProps {
   mentorshipId: string;
@@ -285,10 +289,8 @@ export function StudentChatView({
   // WHATSAPP-STYLE EDIT & DELETE HANDLERS
   // =========================================================================
   const handleStartEdit = (msg: ChatMessageItem) => {
-    const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
-    const timeElapsed = Date.now() - new Date(msg.createdAt).getTime();
-    if (timeElapsed > FIFTEEN_MINUTES_MS) {
-      alert("Messages can only be edited within 15 minutes of sending.");
+    if (!isMessageWithinEditWindow(msg.createdAt)) {
+      alert(`Messages can only be edited within ${CHAT_MESSAGE_EDIT_WINDOW_MINUTES} minutes of sending.`);
       setActiveMenuMessageId(null);
       return;
     }
@@ -768,11 +770,10 @@ export function StudentChatView({
                           className="absolute right-0 bottom-full mb-1 z-30 w-44 bg-white rounded-xl shadow-lg border border-stone-200 py-1 text-xs animate-in fade-in-50 zoom-in-95"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {/* Text-Only Edit: Blocked if file attachment exists or >15 min */}
+                          {/* Text-Only Edit: Blocked if file attachment exists or window expired */}
                           {!msg.fileUrl && (
                             (() => {
-                              const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
-                              const isWithinWindow = Date.now() - new Date(msg.createdAt).getTime() <= FIFTEEN_MINUTES_MS;
+                              const isWithinWindow = isMessageWithinEditWindow(msg.createdAt);
                               return (
                                 <button
                                   type="button"
@@ -783,13 +784,19 @@ export function StudentChatView({
                                       ? "text-stone-700 hover:bg-stone-50 hover:text-stone-900"
                                       : "text-stone-400 opacity-60 cursor-not-allowed"
                                   }`}
-                                  title={isWithinWindow ? "Edit message" : "Edit window expired (15 min limit)"}
+                                  title={
+                                    isWithinWindow
+                                      ? "Edit message"
+                                      : `Edit window expired (${CHAT_MESSAGE_EDIT_WINDOW_MINUTES} min limit)`
+                                  }
                                 >
                                   <Pencil className="w-3.5 h-3.5 text-stone-500" />
                                   <div className="flex-1 min-w-0">
                                     <span className="font-medium">Edit</span>
                                     {!isWithinWindow && (
-                                      <span className="block text-[10px] text-stone-400 font-mono">&gt;15m ago</span>
+                                      <span className="block text-[10px] text-stone-400 font-mono">
+                                        &gt;{CHAT_MESSAGE_EDIT_WINDOW_MINUTES}m ago
+                                      </span>
                                     )}
                                   </div>
                                 </button>
