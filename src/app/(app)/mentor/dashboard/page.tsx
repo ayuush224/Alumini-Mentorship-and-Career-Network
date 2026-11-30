@@ -39,20 +39,6 @@ export default async function MentorDashboardPage() {
       if (payload?.sub) {
         mentorId = payload.sub;
         const now = new Date();
-        const startOfToday = new Date();
-        startOfToday.setHours(0, 0, 0, 0);
-
-        // Background task cleanup (non-blocking for SSR render)
-        MentorTask.updateMany(
-          {
-            mentorId,
-            dueDate: { $lt: startOfToday },
-            status: { $ne: "archived" },
-          },
-          {
-            $set: { status: "archived", isDeleted: true },
-          }
-        ).catch(() => {});
 
         // Parallel Fetching Optimization with Request-Scoped Cache (Promise.all)
         const [
@@ -92,9 +78,7 @@ export default async function MentorDashboardPage() {
             .populate("menteeIds", "name studentProfile avatarUrl")
             .lean(),
           MentorTask.find({
-            dueDate: { $gte: startOfToday },
             mentorId,
-            status: { $ne: "archived" },
             isDeleted: { $ne: true },
             $or: [
               { studentId: { $exists: false } },

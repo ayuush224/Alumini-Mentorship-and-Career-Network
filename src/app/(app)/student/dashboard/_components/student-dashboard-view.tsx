@@ -19,6 +19,7 @@ import {
   Shield,
   AlertCircle,
   X,
+  ListChecks,
 } from "lucide-react";
 import {
   toggleActionCompletion,
@@ -26,7 +27,11 @@ import {
   updateTaskAction,
   deleteTaskAction,
 } from "@/actions/tasks";
-import { isTaskExpired, formatDateForInput } from "@/lib/utils/tasks";
+import {
+  categorizeTasks,
+  isTaskExpired,
+  formatDateForInput,
+} from "@/lib/utils/tasks";
 export { isTaskExpired };
 
 export interface UpcomingSessionData {
@@ -263,27 +268,36 @@ export function StudentDashboardView({
     }
   };
 
+  // Tab state matching Daily Planner UI specification
+  const [taskTab, setTaskTab] = useState<"ongoing" | "completed" | "missed">("ongoing");
+
+  // Categorize tasks using shared helper
+  const { ongoing, completed, missed } = useMemo(() => {
+    return categorizeTasks(tasks);
+  }, [tasks]);
+
+  // Arrange task checklist according to active tab
+  const displayedTasks = useMemo(() => {
+    if (taskTab === "ongoing") {
+      return [...ongoing].sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
+    }
+    if (taskTab === "completed") {
+      return [...completed].sort((a, b) => {
+        const timeA = a.completedAt ? new Date(a.completedAt).getTime() : new Date(a.dueDate).getTime();
+        const timeB = b.completedAt ? new Date(b.completedAt).getTime() : new Date(b.dueDate).getTime();
+        return timeB - timeA;
+      });
+    }
+    return [...missed].sort((a, b) => new Date(b.dueDate).getTime() - new Date(a.dueDate).getTime());
+  }, [taskTab, ongoing, completed, missed]);
+
   // SVG Radial Ring Calculation for Goals
   const radius = 42;
   const circumference = 2 * Math.PI * radius;
 
-  // Filter out expired tasks whose deadline day has fully passed (the very next day)
-  const activeTasks = useMemo(() => {
-    return tasks.filter((t) => !isTaskExpired(t.dueDate));
-  }, [tasks]);
-
-  // Arrange task checklist by nearest date first
-  const sortedTasks = useMemo(() => {
-    return [...activeTasks].sort((a, b) => {
-      const timeA = new Date(a.dueDate).getTime();
-      const timeB = new Date(b.dueDate).getTime();
-      return timeA - timeB;
-    });
-  }, [activeTasks]);
-
-  const completedTaskCount = activeTasks.filter((t) => t.completed).length;
-  const totalTaskCount = Math.max(activeTasks.length, 1);
-  const currentPercentage = activeTasks.length > 0
+  const completedTaskCount = completed.length;
+  const totalTaskCount = tasks.length;
+  const currentPercentage = totalTaskCount > 0
     ? Math.round((completedTaskCount / totalTaskCount) * 100)
     : goalsData.percentage;
   const strokeDashoffset =
@@ -526,16 +540,18 @@ export function StudentDashboardView({
             </div>
 
             {/* Goal Breakdown Metrics */}
-            <div className="grid grid-cols-2 gap-2 text-center pt-2 border-t border-stone-100">
-              <div className="p-2 rounded-xl bg-stone-50">
-                <p className="text-[10px] font-mono text-stone-400 uppercase">Active Goals</p>
-                <p className="text-sm font-bold text-stone-800">{goalsData.totalGoals}</p>
+            <div className="grid grid-cols-3 gap-2 text-center pt-3 border-t border-stone-100">
+              <div className="p-2 rounded-xl bg-blue-50/70 border border-blue-100/70">
+                <p className="text-[10px] font-mono text-blue-700 uppercase font-semibold">Ongoing</p>
+                <p className="text-sm font-bold text-blue-900">{ongoing.length}</p>
               </div>
-              <div className="p-2 rounded-xl bg-stone-50">
-                <p className="text-[10px] font-mono text-stone-400 uppercase">Sub-Tasks</p>
-                <p className="text-sm font-bold text-stone-800">
-                  {completedTaskCount} / {totalTaskCount}
-                </p>
+              <div className="p-2 rounded-xl bg-emerald-50/70 border border-emerald-100/70">
+                <p className="text-[10px] font-mono text-emerald-700 uppercase font-semibold">Completed</p>
+                <p className="text-sm font-bold text-emerald-900">{completed.length}</p>
+              </div>
+              <div className="p-2 rounded-xl bg-rose-50/70 border border-rose-100/70">
+                <p className="text-[10px] font-mono text-rose-700 uppercase font-semibold">Missed</p>
+                <p className="text-sm font-bold text-rose-900">{missed.length}</p>
               </div>
             </div>
           </div>
@@ -553,139 +569,232 @@ export function StudentDashboardView({
       </div>
 
       {/* =====================================================================
-          ACTIVE ACTION ITEMS & SUB-TASKS CHECKLIST
+          DAILY PLANNER & TASKS (Matching Reference UI)
       ====================================================================== */}
       <section className="bg-white rounded-3xl border border-stone-200/90 p-6 shadow-xs space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-bold text-stone-900 flex items-center gap-2">
-              <span>Active Action Items &amp; Sub-Tasks</span>
+            <h2 className="text-lg font-bold text-stone-900 tracking-tight flex items-center gap-2">
+              <span>Daily Planner</span>
             </h2>
             <p className="text-xs text-stone-500 mt-0.5">
-              Click checkbox to complete. Mentor-assigned items automatically grant +20 reputation points.
+              Organize and track your mentorship milestones, action items, and personal sub-tasks.
             </p>
           </div>
+        </div>
+
+        {/* Segmented Pill Control Bar (Ongoing, Completed, Missed) */}
+        <div className="p-1 rounded-2xl bg-stone-100/80 border border-stone-200/90 flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setShowAddTask(true)}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 hover:text-blue-700 cursor-pointer"
+            onClick={() => setTaskTab("ongoing")}
+            className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold transition-all text-center cursor-pointer ${
+              taskTab === "ongoing"
+                ? "bg-blue-100/80 text-blue-900 shadow-2xs border border-blue-200/60"
+                : "text-stone-600 hover:text-stone-900 hover:bg-stone-200/50"
+            }`}
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Personal Sub-Task</span>
+            Ongoing ({ongoing.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTaskTab("completed")}
+            className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold transition-all text-center cursor-pointer ${
+              taskTab === "completed"
+                ? "bg-blue-100/80 text-blue-900 shadow-2xs border border-blue-200/60"
+                : "text-stone-600 hover:text-stone-900 hover:bg-stone-200/50"
+            }`}
+          >
+            Completed ({completed.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTaskTab("missed")}
+            className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold transition-all text-center cursor-pointer ${
+              taskTab === "missed"
+                ? "bg-blue-100/80 text-blue-900 shadow-2xs border border-blue-200/60"
+                : missed.length > 0
+                ? "text-rose-600 hover:text-rose-700 hover:bg-rose-50 font-bold"
+                : "text-stone-600 hover:text-stone-900 hover:bg-stone-200/50"
+            }`}
+          >
+            Missed ({missed.length})
           </button>
         </div>
 
-        {sortedTasks.length > 0 ? (
+        {displayedTasks.length > 0 ? (
           <div className="divide-y divide-stone-100">
-            {sortedTasks.map((task) => (
-              <div
-                key={task.id}
-                className="py-3.5 px-2 rounded-xl hover:bg-stone-50/70 transition-colors flex items-start justify-between gap-4 group"
-              >
-                <div
-                  className="flex items-start gap-3 min-w-0 flex-1 cursor-pointer group/task"
-                  onClick={() => !isPending && handleToggle(task)}
-                >
-                  <button
-                    type="button"
-                    disabled={isPending}
-                    aria-label={task.completed ? "Mark task incomplete" : "Mark task complete"}
-                    className="text-stone-400 hover:text-primary-600 transition-colors shrink-0 cursor-pointer p-0.5 mt-0.5"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (!isPending) handleToggle(task);
-                    }}
-                  >
-                    {task.completed ? (
-                      <CheckCircle2 className="w-5 h-5 text-emerald-600 fill-emerald-50" />
-                    ) : (
-                      <Circle className="w-5 h-5 group-hover/task:text-primary-600" />
-                    )}
-                  </button>
+            {displayedTasks.map((task) => {
+              const isMissed = taskTab === "missed" || (!task.completed && isTaskExpired(task.dueDate));
 
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className={`text-sm font-medium transition-all select-none ${
+              return (
+                <div
+                  key={task.id}
+                  className={`py-3.5 px-2 rounded-xl transition-colors flex items-start justify-between gap-4 group ${
+                    isMissed ? "hover:bg-rose-50/30" : "hover:bg-stone-50/70"
+                  }`}
+                >
+                  <div
+                    className="flex items-start gap-3 min-w-0 flex-1 cursor-pointer group/task"
+                    onClick={() => !isPending && handleToggle(task)}
+                  >
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      aria-label={task.completed ? "Mark task incomplete" : "Mark task complete"}
+                      className="text-stone-400 hover:text-primary-600 transition-colors shrink-0 cursor-pointer p-0.5 mt-0.5"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!isPending) handleToggle(task);
+                      }}
+                      title={
                         task.completed
-                          ? "line-through text-stone-400"
-                          : "text-stone-800 group-hover/task:text-stone-950"
-                      }`}
+                          ? "Mark as incomplete"
+                          : isMissed
+                          ? "Click to complete late"
+                          : "Mark as complete"
+                      }
                     >
-                      {task.title}
-                    </p>
-                    {task.description && (
-                      <p className="text-xs text-stone-500 mt-1 line-clamp-2 select-none leading-relaxed">
-                        {task.description}
+                      {task.completed ? (
+                        <CheckCircle2 className="w-5 h-5 text-emerald-600 fill-emerald-50" />
+                      ) : isMissed ? (
+                        <Circle className="w-5 h-5 text-rose-400 group-hover/task:text-emerald-600" />
+                      ) : (
+                        <Circle className="w-5 h-5 group-hover/task:text-primary-600" />
+                      )}
+                    </button>
+
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-sm font-medium transition-all select-none ${
+                          task.completed
+                            ? "line-through text-stone-400"
+                            : "text-stone-800 group-hover/task:text-stone-950"
+                        }`}
+                      >
+                        {task.title}
                       </p>
+                      {task.description && (
+                        <p className="text-xs text-stone-500 mt-1 line-clamp-2 select-none leading-relaxed">
+                          {task.description}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-2 mt-1 select-none">
+                        {task.completed ? (
+                          <span className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-md font-mono flex items-center gap-1">
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                            Completed on{" "}
+                            {task.completedAt
+                              ? new Date(task.completedAt).toLocaleDateString("en-US", {
+                                  month: "short",
+                                  day: "numeric",
+                                })
+                              : "Finished"}
+                          </span>
+                        ) : isMissed ? (
+                          <span className="text-[10px] text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md font-mono flex items-center gap-1 font-semibold">
+                            <AlertCircle className="w-3 h-3 text-rose-600" />
+                            Missed Deadline &bull;{" "}
+                            {new Date(task.dueDate).toLocaleDateString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            })}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-stone-400 font-mono flex items-center gap-1.5">
+                            <Clock className="w-3 h-3 text-stone-400" />
+                            Due{" "}
+                            {new Date(task.dueDate).toLocaleDateString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            })}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0 pt-0.5">
+                    {task.addedBy === "mentor" ? (
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-primary-600/10 text-primary-600 border border-primary-600/20 flex items-center gap-1">
+                        <Shield className="w-3 h-3" />
+                        Mentor Assigned (+20 pts)
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-stone-100 text-stone-600">
+                          Personal Task
+                        </span>
+                        {!task.completed && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenEdit(task);
+                            }}
+                            title="Edit personal task"
+                            className="p-1.5 text-stone-400 hover:text-primary-600 hover:bg-stone-100 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteTask(task);
+                          }}
+                          title="Delete personal task"
+                          className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     )}
-                    <p className="text-[11px] text-stone-400 font-mono mt-1 select-none flex items-center gap-1.5">
-                      <Clock className="w-3 h-3 text-stone-400" />
-                      Due{" "}
-                      {new Date(task.dueDate).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })}
-                    </p>
                   </div>
                 </div>
-
-                <div className="flex items-center gap-2 shrink-0 pt-0.5">
-                  {task.addedBy === "mentor" ? (
-                    <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-primary-600/10 text-primary-600 border border-primary-600/20 flex items-center gap-1">
-                      <Shield className="w-3 h-3" />
-                      Mentor Assigned (+20 pts)
-                    </span>
-                  ) : (
-                    <div className="flex items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-stone-100 text-stone-600">
-                        Personal Task
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleOpenEdit(task);
-                        }}
-                        title="Edit personal task"
-                        className="p-1.5 text-stone-400 hover:text-primary-600 hover:bg-stone-100 rounded-lg transition-colors cursor-pointer"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteTask(task);
-                        }}
-                        title="Delete personal task"
-                        className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
-          <div className="border-2 border-dashed border-stone-200 rounded-2xl p-8 text-center bg-stone-50/60">
-            <CheckCircle2 className="w-8 h-8 text-stone-300 mx-auto mb-2" />
-            <p className="text-sm font-medium text-stone-600">All tasks completed!</p>
-            <p className="text-xs text-stone-400 mt-0.5 mb-3">
-              No outstanding action items. Work with your mentor to set your next goals.
+          /* Centered Empty State (Matching Reference UI) */
+          <div className="py-12 flex flex-col items-center justify-center text-center animate-in fade-in duration-150">
+            <div className="w-14 h-14 rounded-full bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 mb-3.5 shadow-2xs">
+              <ListChecks className="w-7 h-7" />
+            </div>
+            <h3 className="text-base font-bold text-stone-900">
+              {taskTab === "ongoing"
+                ? "No tasks for today"
+                : taskTab === "completed"
+                ? "No completed tasks yet"
+                : "No missed deadlines"}
+            </h3>
+            <p className="text-xs text-stone-500 mt-1 max-w-xs leading-relaxed">
+              {taskTab === "ongoing"
+                ? "Add your tasks to see your daily plan here"
+                : taskTab === "completed"
+                ? "Complete an ongoing or missed task to celebrate your progress"
+                : "Great job! All your tasks are completed or currently on track"}
             </p>
-            <button
-              type="button"
-              onClick={() => setShowAddTask(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-stone-300 text-xs font-medium text-stone-700 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5 text-primary-600" />
-              <span>Add Sub-Task</span>
-            </button>
           </div>
         )}
+
+        {/* Bottom Action Footer (Matching Reference UI) */}
+        <div className="pt-3 border-t border-stone-200/80">
+          <button
+            type="button"
+            onClick={() => setShowAddTask(true)}
+            className="w-full py-2.5 px-4 rounded-xl border border-dashed border-stone-300 hover:border-primary-400 bg-stone-50/50 hover:bg-stone-50 text-stone-700 hover:text-primary-600 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+          >
+            <Plus className="w-4 h-4 text-stone-500" />
+            <span>Add tasks</span>
+          </button>
+        </div>
       </section>
 
       {/* Add Task Modal */}

@@ -31,6 +31,7 @@ import {
   formatAttachmentBytes,
 } from "@/lib/chat-attachments";
 import { TerminateMentorshipModal } from "@/components/shared/terminate-mentorship-modal";
+import { isTaskExpired } from "@/lib/utils/tasks";
 
 export interface MentorshipSessionItem {
   id: string;
@@ -483,19 +484,37 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
                     </div>
                   ))}
 
-                  {current.activeTasks && current.activeTasks.slice(0, 2).map((task) => (
-                    <div key={task.id} className="p-3 rounded-xl bg-amber-50/50 border border-amber-100">
-                      <div className="flex items-center gap-1.5">
-                        <div className="w-3.5 h-3.5 rounded-full border-2 border-amber-500 shrink-0" />
-                        <p className="text-xs font-semibold text-stone-800 line-clamp-1">
-                          {task.title}
+                  {current.activeTasks && current.activeTasks.slice(0, 2).map((task) => {
+                    const isMissed = task.dueDate ? isTaskExpired(task.dueDate) : false;
+                    return (
+                      <div
+                        key={task.id}
+                        className={`p-3 rounded-xl ${
+                          isMissed
+                            ? "bg-rose-50/50 border border-rose-100"
+                            : "bg-blue-50/50 border border-blue-100"
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <div
+                            className={`w-3.5 h-3.5 rounded-full border-2 shrink-0 ${
+                              isMissed ? "border-rose-500" : "border-blue-500"
+                            }`}
+                          />
+                          <p className="text-xs font-semibold text-stone-800 line-clamp-1">
+                            {task.title}
+                          </p>
+                        </div>
+                        <p
+                          className={`text-[10px] font-mono mt-1 pl-5 ${
+                            isMissed ? "text-rose-700 font-semibold" : "text-blue-700"
+                          }`}
+                        >
+                          {isMissed ? "Missed Deadline" : "Ongoing"} &bull; Target: {task.dueDate || "Upcoming"}
                         </p>
                       </div>
-                      <p className="text-[10px] text-amber-700 font-mono mt-1 pl-5">
-                        In Progress &bull; Target: {task.dueDate || "Upcoming"}
-                      </p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="text-xs text-stone-400 py-6 text-center">
@@ -962,33 +981,56 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
                 </div>
               ))}
 
-              {current.activeTasks && current.activeTasks.map((task) => (
-                <div key={task.id} className="relative">
-                  {/* Timeline dot */}
-                  <div className="absolute -left-6 top-1 w-4 h-4 rounded-full bg-amber-400 border-2 border-white shadow-xs flex items-center justify-center" />
+              {current.activeTasks && current.activeTasks.map((task) => {
+                const isMissed = task.dueDate ? isTaskExpired(task.dueDate) : false;
+                return (
+                  <div key={task.id} className="relative">
+                    {/* Timeline dot */}
+                    <div
+                      className={`absolute -left-6 top-1 w-4 h-4 rounded-full border-2 border-white shadow-xs flex items-center justify-center ${
+                        isMissed ? "bg-rose-500" : "bg-blue-500"
+                      }`}
+                    />
 
-                  <div className="p-4 rounded-2xl bg-amber-50/40 border border-amber-200/60">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h4 className="text-xs sm:text-sm font-bold text-stone-900">
-                          {task.title}
-                        </h4>
-                        <p className="text-[11px] text-stone-500 mt-0.5">
-                          Assigned by: <strong className="capitalize">{current.mentorName}</strong>
-                        </p>
+                    <div
+                      className={`p-4 rounded-2xl border ${
+                        isMissed
+                          ? "bg-rose-50/40 border-rose-200/60"
+                          : "bg-blue-50/40 border-blue-200/60"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h4 className="text-xs sm:text-sm font-bold text-stone-900">
+                            {task.title}
+                          </h4>
+                          <p className="text-[11px] text-stone-500 mt-0.5">
+                            Assigned by: <strong className="capitalize">{current.mentorName}</strong>
+                          </p>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold border ${
+                            isMissed
+                              ? "bg-rose-50 text-rose-700 border-rose-200"
+                              : "bg-blue-50 text-blue-700 border-blue-200"
+                          }`}
+                        >
+                          {isMissed ? "MISSED" : "ONGOING"}
+                        </span>
                       </div>
-                      <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-mono font-semibold">
-                        IN PROGRESS
-                      </span>
+                      {task.dueDate && (
+                        <div
+                          className={`mt-2 text-[10px] font-mono ${
+                            isMissed ? "text-rose-600 font-semibold" : "text-blue-600"
+                          }`}
+                        >
+                          {isMissed ? "Missed Deadline" : "Target due"}: {task.dueDate}
+                        </div>
+                      )}
                     </div>
-                    {task.dueDate && (
-                      <div className="mt-2 text-[10px] font-mono text-amber-600">
-                        Target due: {task.dueDate}
-                      </div>
-                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <div className="py-12 text-center text-stone-400 space-y-2">

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import {
   X,
@@ -19,6 +19,7 @@ import {
   Target,
   Sparkles,
   TrendingUp,
+  AlertCircle,
 } from "lucide-react";
 import {
   getFileTypeInfo,
@@ -26,6 +27,7 @@ import {
   getAttachmentDownloadUrl,
   formatAttachmentBytes,
 } from "@/lib/chat-attachments";
+import { categorizeTasks, isTaskExpired } from "@/lib/utils/tasks";
 
 export interface MenteeReportTaskItem {
   id: string;
@@ -100,7 +102,7 @@ export function MenteeReportModal({
   onOpenAddTask,
 }: MenteeReportModalProps) {
   const [activeTab, setActiveTab] = useState<"tasks" | "sessions" | "snapshot">("tasks");
-  const [taskFilter, setTaskFilter] = useState<"all" | "completed" | "pending">("all");
+  const [taskFilter, setTaskFilter] = useState<"all" | "ongoing" | "completed" | "missed">("all");
   const [sessionFilter, setSessionFilter] = useState<"all" | "completed" | "scheduled">("all");
   const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
 
@@ -121,9 +123,23 @@ export function MenteeReportModal({
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen || !mentee) return null;
+  const { report } = mentee || { report: { tasks: [], sessions: [] } as unknown as MenteeReportData };
 
-  const { report } = mentee;
+  // Categorize tasks into ongoing, completed, and missed
+  const categorizedTasks = useMemo(() => {
+    if (!report?.tasks) return { ongoing: [], completed: [], missed: [] };
+    return categorizeTasks(report.tasks);
+  }, [report?.tasks]);
+
+  // Filtered Tasks based on category
+  const filteredTasks = useMemo(() => {
+    if (taskFilter === "ongoing") return categorizedTasks.ongoing;
+    if (taskFilter === "completed") return categorizedTasks.completed;
+    if (taskFilter === "missed") return categorizedTasks.missed;
+    return report?.tasks || [];
+  }, [taskFilter, categorizedTasks, report?.tasks]);
+
+  if (!isOpen || !mentee) return null;
   const initials = mentee.name
     .split(" ")
     .map((p) => p[0])
@@ -145,13 +161,6 @@ export function MenteeReportModal({
     setCopiedSessionId(sessionId);
     setTimeout(() => setCopiedSessionId(null), 2000);
   };
-
-  // Filtered Tasks
-  const filteredTasks = report.tasks.filter((t) => {
-    if (taskFilter === "completed") return t.completed;
-    if (taskFilter === "pending") return !t.completed;
-    return true;
-  });
 
   // Filtered Sessions
   const filteredSessions = report.sessions.filter((s) => {
@@ -245,7 +254,7 @@ export function MenteeReportModal({
               </span>
             </div>
 
-            {/* 2. Tasks Completed */}
+            {/* 2. Tasks Completed / Ongoing / Missed */}
             <div className="p-3.5 rounded-2xl bg-white border border-stone-200/90 shadow-2xs">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-mono uppercase font-bold tracking-wider text-stone-400">
@@ -255,12 +264,14 @@ export function MenteeReportModal({
               </div>
               <div className="mt-1 flex items-baseline gap-1.5">
                 <span className="text-2xl font-black font-mono text-stone-900">
-                  {report.completedTasks}
+                  {categorizedTasks.completed.length}
                 </span>
                 <span className="text-xs text-stone-400 font-mono">/ {report.totalTasks}</span>
               </div>
-              <span className="text-[10px] text-amber-600 font-medium mt-1.5 block">
-                {report.pendingTasks} in progress
+              <span className="text-[10px] font-medium mt-1.5 block space-x-1.5">
+                <span className="text-blue-600 font-semibold">{categorizedTasks.ongoing.length} ongoing</span>
+                <span className="text-stone-300">&bull;</span>
+                <span className="text-rose-600 font-semibold">{categorizedTasks.missed.length} missed</span>
               </span>
             </div>
 
@@ -357,7 +368,7 @@ export function MenteeReportModal({
             <div className="space-y-4">
               {/* Filter Chips & Add Action */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2">
-                <div className="flex items-center gap-1.5 text-xs font-medium">
+                <div className="flex items-center gap-1.5 text-xs font-medium flex-wrap">
                   <span className="text-stone-400 text-[11px] font-mono mr-1">Filter:</span>
                   <button
                     type="button"
@@ -372,6 +383,17 @@ export function MenteeReportModal({
                   </button>
                   <button
                     type="button"
+                    onClick={() => setTaskFilter("ongoing")}
+                    className={`px-2.5 py-1 rounded-lg text-xs transition-colors cursor-pointer ${
+                      taskFilter === "ongoing"
+                        ? "bg-blue-600 text-white font-semibold"
+                        : "bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200"
+                    }`}
+                  >
+                    Ongoing ({categorizedTasks.ongoing.length})
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setTaskFilter("completed")}
                     className={`px-2.5 py-1 rounded-lg text-xs transition-colors cursor-pointer ${
                       taskFilter === "completed"
@@ -379,18 +401,18 @@ export function MenteeReportModal({
                         : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200"
                     }`}
                   >
-                    Done ({report.completedTasks})
+                    Completed ({categorizedTasks.completed.length})
                   </button>
                   <button
                     type="button"
-                    onClick={() => setTaskFilter("pending")}
+                    onClick={() => setTaskFilter("missed")}
                     className={`px-2.5 py-1 rounded-lg text-xs transition-colors cursor-pointer ${
-                      taskFilter === "pending"
-                        ? "bg-amber-600 text-white font-semibold"
-                        : "bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200"
+                      taskFilter === "missed"
+                        ? "bg-rose-600 text-white font-semibold"
+                        : "bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200"
                     }`}
                   >
-                    In Progress ({report.pendingTasks})
+                    Missed ({categorizedTasks.missed.length})
                   </button>
                 </div>
 
@@ -413,6 +435,7 @@ export function MenteeReportModal({
               {filteredTasks.length > 0 ? (
                 <div className="space-y-2.5">
                   {filteredTasks.map((task) => {
+                    const isMissed = !task.completed && isTaskExpired(task.dueDate);
                     const dueDateFormatted = new Date(task.dueDate).toLocaleDateString("en-US", {
                       month: "short",
                       day: "numeric",
@@ -432,6 +455,8 @@ export function MenteeReportModal({
                         className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                           task.completed
                             ? "bg-emerald-50/40 border-emerald-200/70"
+                            : isMissed
+                            ? "bg-rose-50/40 border-rose-200/70"
                             : "bg-stone-50 border-stone-200/90"
                         }`}
                       >
@@ -441,10 +466,12 @@ export function MenteeReportModal({
                               className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold uppercase tracking-wider ${
                                 task.completed
                                   ? "bg-emerald-100 text-emerald-800"
-                                  : "bg-amber-100 text-amber-800"
+                                  : isMissed
+                                  ? "bg-rose-100 text-rose-800"
+                                  : "bg-blue-100 text-blue-800"
                               }`}
                             >
-                              {task.completed ? "COMPLETED" : "IN PROGRESS"}
+                              {task.completed ? "COMPLETED" : isMissed ? "MISSED" : "ONGOING"}
                             </span>
                             {task.pointsAwarded && (
                               <span className="text-[10px] font-mono text-emerald-700 font-semibold flex items-center gap-1">
@@ -453,7 +480,11 @@ export function MenteeReportModal({
                               </span>
                             )}
                           </div>
-                          <h4 className="text-xs sm:text-sm font-bold text-stone-900 leading-snug">
+                          <h4
+                            className={`text-xs sm:text-sm font-bold leading-snug ${
+                              task.completed ? "line-through text-stone-500" : "text-stone-900"
+                            }`}
+                          >
                             {task.title}
                           </h4>
                         </div>
@@ -463,8 +494,14 @@ export function MenteeReportModal({
                             <span className="text-emerald-700 font-medium">
                               Completed {completedDateFormatted || "recently"}
                             </span>
+                          ) : isMissed ? (
+                            <span className="text-rose-700 font-medium flex items-center gap-1">
+                              <AlertCircle className="w-3 h-3 text-rose-600" />
+                              Missed Deadline &bull; {dueDateFormatted}
+                            </span>
                           ) : (
-                            <span className="text-amber-700 font-medium">
+                            <span className="text-blue-700 font-medium flex items-center gap-1">
+                              <Clock className="w-3 h-3 text-blue-600" />
                               Due: {dueDateFormatted}
                             </span>
                           )}
@@ -480,8 +517,10 @@ export function MenteeReportModal({
                   <p className="text-[11px] text-stone-500 max-w-sm mx-auto">
                     {taskFilter === "completed"
                       ? "The mentee hasn't marked any tasks completed yet."
-                      : taskFilter === "pending"
-                      ? "All assigned tasks have been completed!"
+                      : taskFilter === "missed"
+                      ? "None of the tasks missed their deadlines."
+                      : taskFilter === "ongoing"
+                      ? "No active ongoing tasks right now."
                       : "You haven't assigned any structured tasks to this mentee yet."}
                   </p>
                 </div>
