@@ -18,7 +18,7 @@ export default async function CapacityPage() {
       <div className="space-y-1">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary-600/10 text-primary-600 border border-primary-600/30 text-xs font-semibold">
           <Users className="w-3.5 h-3.5" />
-          <span>Module M2 • Capacity & Workload Balance</span>
+          <span>Capacity & Workload Balance</span>
         </div>
         <h1 className="text-2xl font-bold font-serif text-stone-900 tracking-tight">
           Mentor Capacity Watchdog
