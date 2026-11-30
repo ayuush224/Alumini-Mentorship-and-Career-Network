@@ -204,9 +204,12 @@ policy, while preserving its historical record and outcomes.
 
 The product shall support proposing slots, booking sessions, calendar integration, reminders, and session records.
 
-### 7.10 Goals and Action Items
+### 7.10 Goals and Action Items (Daily Planner)
 
-Mentors and students shall be able to define mentoring goals, create action items, and track progress/completion.
+Mentors and students shall be able to define mentoring goals, create action items, and track progress/completion:
+- **Daily Planner Ledgers:** Action items and sub-tasks shall be partitioned dynamically into **Ongoing**, **Completed**, and **Missed** sections.
+- **Milestone Gamification:** Completing mentor-assigned action items shall award +20 reputation points idempotently to the student's career profile.
+- **Non-Destructive Retention:** Historical missed tasks shall not be purged; they remain accessible for late completion and audit reporting.
 
 ### 7.11 Feedback
 
@@ -216,27 +219,28 @@ The product shall support feedback from both students and mentors and use it to 
 
 The product shall identify declining engagement in mentoring relationships and provide appropriate follow-up nudges.
 
-### 7.13 Messaging
+### 7.13 Messaging & Chat Governance
 
-Students and mentors shall be able to communicate inside the platform without requiring exposure of alumni private contact details.
+Students and mentors shall be able to communicate inside the platform without requiring exposure of alumni private contact details:
+- **Real-Time Delivery:** Instant message dispatch over private Pusher WebSockets.
+- **Rich Attachments:** File uploads up to 10MB (PDF resumes, images, code files) delivered via Cloudinary.
+- **WhatsApp-Style Governance:** Senders shall be permitted to edit text messages within an institution-configured time window (default 15 minutes) or soft-delete messages displaying `"This message was deleted"`.
 
-### 7.14 Programme Analytics
+### 7.14 Programme Analytics & Officer Governance
 
-The product shall provide programme-level visibility into:
-
-- active mentorships and participation;
-- request acceptance;
-- session frequency and completion;
-- goal completion;
-- mentor utilisation against capacity;
-- engagement decay and recovery;
-- mentor effectiveness;
-- student and mentor satisfaction;
-- mentoring participation in relation to placement outcomes.
+The product shall provide programme-level visibility and administrative command:
+- **Verification Review Queue:** Institutional officers review alumni credentials, requiring a **mandatory justification reason** for every approval or rejection decision.
+- **Immutable Audit Trail:** Append-only logging of privileged administrative mutations and bilateral relationship terminations.
+- **Capacity & Momentum Watchdogs:** Live department saturation tracking and 14+ day relationship inactivity detection.
+- **Outcome Reporting:** Metrics on active mentorships, request outcomes, session frequency, goal completion, and student/mentor satisfaction.
 
 ### 7.15 Notifications
 
 The product shall notify relevant users about important events including verification status, new requests, request outcomes, scheduled sessions/reminders, action-item due dates, inactivity, and feedback requests.
+
+### 7.16 Mentor Broadcast Announcements & Community Polling
+
+Mentors shall be able to broadcast updates to all active mentees simultaneously and publish interactive single- or multi-choice polls with live vote tallying and voter rosters.
 
 ---
 

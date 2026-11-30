@@ -186,25 +186,17 @@ those models.
 
 ------------------------------------------------------------------------
 
-## 3.4 Cache and Queue
+## 3.4 Distributed Cache, Rate Limiting & Mutex Locking
 
-**Decision:** Redis + BullMQ.
+**Decision:** Upstash Serverless Redis (`@upstash/redis`) via HTTP/REST.
 
-Redis will provide:
+Upstash provides:
+-   **Distributed Mutex Locks:** `acquireMentorLock(mentorId)` guarantees that concurrent mentorship acceptance requests cannot push an alumni mentor past their declared `maxMentees` limit (Invariant 1).
+-   **Ephemeral Credentials:** Secure 10-minute storage for email OTP login codes (`REDIS_OTP_TTL_SECONDS`).
+-   **In-Memory Rate Limiting:** Centralized observation buckets (`AUTH_RATE_LIMIT_WINDOW_SECONDS` / `AUTH_RATE_LIMIT_MAX_ATTEMPTS`) safeguarding public auth routes.
+-   **High-Throughput Caching:** Sub-5ms caching for mentor discovery directories (`REDIS_MENTORS_CACHE_TTL_SECONDS`), student analytics, and officer dashboards.
 
--   cache;
--   rate limiting;
--   shared transient state where needed.
-
-BullMQ will provide:
-
--   background jobs;
--   scheduled jobs;
--   retryable asynchronous processing.
-
-The CES explicitly requires Redis for cache/sessions/rate limiting and
-BullMQ for background jobs; scheduled work must use repeatable BullMQ
-jobs rather than in-process cron.
+By using HTTP-based REST communication, Upstash avoids persistent socket exhaustion during serverless cold starts.
 
 ------------------------------------------------------------------------
 
@@ -218,26 +210,56 @@ In-platform bilateral messaging is scoped strictly to authenticated users with a
 
 ## 3.6 UI Framework
 
-**Decision:** Next.js App Router with server-side application logic.
+**Decision:** Next.js 16.3+ App Router with server-side application logic.
 
-The application uses the Next.js App Router as the web/application
-boundary. Server Components are used by default where appropriate, while
-Client Components are used for browser-side interactivity. Route Handlers
-and Server Actions own server-side application behaviour under Path J1.
+The application uses the Next.js App Router as the web/application boundary. Server Components are used by default where appropriate, while Client Components are used for browser-side interactivity. Route Handlers and Server Actions own server-side application behaviour under Path J1.
 
 ------------------------------------------------------------------------
 
 ## 3.7 Authentication
 
-**Decision:** Email and password with server-side password hashing and email
-verification through a short-lived OTP sent by Resend. The application issues
-short-lived JWT access tokens and rotating, revocable refresh tokens in
-HTTP-only cookies. University OIDC is deferred because no university issuer
-configuration is available for this deployment.
+**Decision:** Email and password with server-side password hashing and email verification through a short-lived OTP sent by Resend. The application issues short-lived JWT access tokens and rotating, revocable refresh tokens in HTTP-only cookies. University OIDC is deferred because no university issuer configuration is available for this deployment.
 
 Administrative roles shall use TOTP MFA.
 
 These mechanisms are the Track J CES baseline.
+
+------------------------------------------------------------------------
+
+## 3.8 Daily Planner & Sub-Task Architecture (M7)
+
+**Decision:** Dynamic 3-Ledger Task Management with Idempotent Gamification.
+
+Tasks are partitioned dynamically into three distinct ledgers:
+-   **Ongoing:** Active items where `dueDate` is on or after the current local date (until `23:59:59.999`).
+-   **Completed:** Fully finished items displaying completion dates.
+-   **Missed:** Incomplete items whose deadline elapsed prior to the current local date.
+
+Historical task records are never auto-purged from MongoDB. Missed tasks can be completed late, and completing mentor-assigned tasks idempotently awards `+20` reputation points to the student's career profile.
+
+------------------------------------------------------------------------
+
+## 3.9 Officer Governance & Mandatory Audit Trail (M10)
+
+**Decision:** Dedicated Officer Portal (`/officer`) with Required Justifications.
+
+Privileged alumni verification approvals, rejections, and mentorship terminations enforce a mandatory non-empty justification reason. Every action is permanently persisted to the append-only `AuditLog` collection for university accreditation compliance.
+
+------------------------------------------------------------------------
+
+## 3.10 Mentor Broadcast & Community Polling (M9.2)
+
+**Decision:** Multi-Mentee Announcements and Real-Time Single/Multi-Choice Polls.
+
+Mentors can broadcast updates to all active mentees simultaneously and initiate interactive polls with optional expiration dates. Poll ballots enforce a compound unique index `{ broadcastId: 1, studentId: 1 }`, ensuring exactly one vote per student while Pusher broadcasts real-time tally updates.
+
+------------------------------------------------------------------------
+
+## 3.11 WhatsApp-Style Chat Governance (M9.1)
+
+**Decision:** Configurable Time-Window Message Editing and Soft Deletions.
+
+Sent text messages can be modified within an institution-configured time window (`NEXT_PUBLIC_CHAT_MESSAGE_EDIT_WINDOW_MINUTES`, default 15 minutes). Message deletions are soft (`isDeleted: true`), replacing the text with `"This message was deleted"` and broadcasting real-time Pusher events.
 
 ------------------------------------------------------------------------
 

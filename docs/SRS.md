@@ -819,6 +819,17 @@ An authorized participant shall be able to mark an action item as completed. Com
 The system shall notify the relevant participant when an action item
 becomes due, according to the notification policy.
 
+### FR-M7-12 --- Daily Planner Categorization (Ongoing, Completed, Missed)
+
+The system shall categorize action items and sub-tasks into three dynamic ledgers:
+1. **Ongoing:** Incomplete tasks whose due date is on or after the start of the current local day (due time extends to `23:59:59.999`).
+2. **Completed:** Successfully finished tasks showing exact completion date.
+3. **Missed:** Incomplete tasks whose scheduled due date has passed.
+
+### FR-M7-13 --- Non-Destructive Late Completion
+
+The system shall not automatically purge or delete overdue tasks. Missed tasks shall persist in the Daily Planner and allow late completion, awarding reputation points upon verified finish without penalizing historical records.
+
 ---
 
 ## 11.3 Feedback
@@ -931,6 +942,30 @@ number to the student.
 The system shall notify a recipient of a new message through an enabled
 notification mechanism.
 
+### FR-M9-06 --- Real-Time WebSocket Delivery (Pusher)
+
+The system shall dispatch messages instantaneously over private WebSocket channels (`private-mentorship-${mentorshipId}`) authorized strictly for active participants.
+
+### FR-M9-07 --- Rich File & Media Attachments (Cloudinary CDN)
+
+Participants shall be permitted to upload and exchange attachments up to 10MB (PDF resumes, images, code files) hosted securely via Cloudinary, with stream sanitization.
+
+### FR-M9-08 --- WhatsApp-Style Message Editing Window
+
+A sender shall be allowed to edit a sent text message within a configurable time window (`NEXT_PUBLIC_CHAT_MESSAGE_EDIT_WINDOW_MINUTES`, default 15 minutes). The message shall display an "(edited)" label, and mutations outside the window shall be rejected.
+
+### FR-M9-09 --- Soft Message Deletion
+
+A sender shall be allowed to delete their sent message. Deletions shall be soft (`isDeleted: true`), displaying a placeholder `"This message was deleted"` and broadcasting real-time updates.
+
+### FR-M9-10 --- Mentor Broadcast Announcements
+
+Mentors shall be able to broadcast text announcements simultaneously to all students with whom they share an active mentorship.
+
+### FR-M9-11 --- Interactive Community Polls & Ballot Integrity
+
+Mentors shall be able to publish single-choice or multi-choice polls with optional closing deadlines. Each mentee shall be restricted to a single ballot via unique compound database index (`broadcastId`, `studentId`), with real-time vote count synchronization.
+
 ---
 
 # 14. M10 — Programme Analytics
@@ -1025,6 +1060,18 @@ to available placement outcomes for authorized institutional users.
 
 The system shall apply role-appropriate access restrictions to
 placement-related analytics.
+
+---
+
+## 14.8 Officer Governance & Auditability
+
+### FR-M10-16 --- Mandatory Officer Justification Audit Trail
+
+Every privileged administrative action—including alumni degree verification approval, rejection, and capacity overrides—shall mandate a non-empty textual justification reason. The system shall permanently persist these events into an append-only `AuditLog` collection containing the officer ID, action type, target entity, timestamp, and justification reason.
+
+### FR-M10-17 --- Bilateral Mentorship Termination & Disconnection
+
+Either student or mentor shall be permitted to terminate an active mentorship relationship through a dedicated disconnection workflow. The initiator must provide a structured category and mandatory explanation reason. The system shall transition the relationship status to `terminated`, atomically decrement the mentor's active mentee count, and record an audit log entry.
 
 ---
 
