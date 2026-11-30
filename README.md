@@ -481,10 +481,6 @@ sequenceDiagram
 │   │
 │   └── middleware.ts                    # Edge session router, role dispatching & cookie cleanup
 │
-├── tests/                               # Recommendation engine test suites
-│   ├── e2e_recommendation.test.ts       # End-to-end matching integration tests
-│   └── recommendation_engine.test.ts    # 4-stage matching unit tests
-│
 ├── .env.example                         # Sanitized environment variable template
 ├── next.config.ts                       # Next.js 16 configuration & canonical redirects
 ├── package.json                         # Project dependencies, scripts & metadata
@@ -753,7 +749,6 @@ pnpm start
 Code quality and interface contracts are enforced through strict continuous verification:
 - **Type Checking:** Run `node ./node_modules/typescript/bin/tsc --noEmit --incremental false` to validate TypeScript strict mode across all modules.
 - **Linting:** Run `pnpm lint` to check for Next.js and React rule adherence.
-- **Manual Test Scripts:** The repository contains recommendation engine test suites in `tests/` which can be executed directly using `npx tsx tests/recommendation_engine.test.ts`.
 
 ---
 
