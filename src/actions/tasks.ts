@@ -500,28 +500,11 @@ export async function deleteTaskAction(actionId: string): Promise<DeleteTaskResp
 }
 
 /**
- * Automatically purges / archives tasks whose deadline has passed (the very next day after dueDate).
+ * Retained for backward-compatibility.
+ * Tasks are preserved in the database to maintain the Ongoing, Completed, and Missed ledgers.
  */
-export async function cleanupExpiredTasks(userId: string): Promise<number> {
-  try {
-    await connectDB();
-    // A task's deadline day has passed once the calendar day reaches the very next day (00:00:00).
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-
-    const res = await Action.updateMany(
-      {
-        $or: [{ studentId: userId }, { mentorId: userId }],
-        dueDate: { $lt: startOfToday },
-        status: { $ne: "archived" },
-      },
-      {
-        $set: { status: "archived", isDeleted: true },
-      }
-    );
-
-    return res.modifiedCount || 0;
-  } catch {
-    return 0;
-  }
+export async function cleanupExpiredTasks(_userId: string): Promise<number> {
+  void _userId;
+  // Historical and missed tasks are no longer deleted so users can view their full planner.
+  return 0;
 }

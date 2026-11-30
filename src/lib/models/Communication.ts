@@ -13,6 +13,10 @@ export interface IMessage extends Document {
   fileName?: string | null;
   fileType?: string | null;
   fileSize?: number | null;
+  isEdited?: boolean;
+  editedAt?: Date | null;
+  isDeleted?: boolean;
+  deletedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -59,6 +63,23 @@ export const MessageSchema = new Schema<IMessage>(
     },
     fileSize: {
       type: Number,
+      default: null,
+    },
+    isEdited: {
+      type: Boolean,
+      default: false,
+    },
+    editedAt: {
+      type: Date,
+      default: null,
+    },
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    deletedAt: {
+      type: Date,
       default: null,
     },
   },

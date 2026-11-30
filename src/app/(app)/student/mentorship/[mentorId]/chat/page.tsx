@@ -86,6 +86,10 @@ export default async function StudentChatPage({ params }: StudentChatPageProps) 
     fileType: m.fileType || undefined,
     fileSize: m.fileSize || undefined,
     createdAt: m.createdAt.toISOString(),
+    isEdited: Boolean(m.isEdited),
+    editedAt: m.editedAt ? m.editedAt.toISOString() : undefined,
+    isDeleted: Boolean(m.isDeleted),
+    deletedAt: m.deletedAt ? m.deletedAt.toISOString() : undefined,
   }));
 
   return (

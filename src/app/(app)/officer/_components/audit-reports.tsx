@@ -174,34 +174,75 @@ export function AuditReports({ initialStats, initialLogs }: AuditReportsProps) {
           </div>
         ) : (
           <div className="divide-y divide-stone-100 overflow-x-auto">
-            {filteredLogs.map((log) => (
-              <div
-                key={log.id}
-                className="p-4 hover:bg-stone-50/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-              >
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono font-semibold text-stone-900 bg-stone-100 px-2 py-0.5 rounded text-[11px]">
-                      {log.action}
-                    </span>
-                    <span className="text-stone-400">•</span>
-                    <span className="font-medium text-stone-700">{log.resource}</span>
-                    <span className="text-stone-400 text-[11px]">by {log.actorRole}</span>
+            {filteredLogs.map((log) => {
+              const isTermination = log.action.includes("TERMINATED");
+              const details = log.details as Record<string, unknown> | undefined;
+
+              return (
+                <div
+                  key={log.id}
+                  className={`p-4 transition-colors flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-xs ${
+                    isTermination ? "bg-rose-50/20 hover:bg-rose-50/40" : "hover:bg-stone-50/70"
+                  }`}
+                >
+                  <div className="space-y-1.5 min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className={`font-mono font-semibold px-2 py-0.5 rounded text-[11px] border ${
+                          isTermination
+                            ? "bg-rose-50 border-rose-200 text-rose-700"
+                            : "bg-stone-100 border-stone-200 text-stone-900"
+                        }`}
+                      >
+                        {log.action}
+                      </span>
+                      <span className="text-stone-400">•</span>
+                      <span className="font-medium text-stone-700">{log.resource}</span>
+                      <span className="text-stone-400 text-[11px]">by {log.actorRole}</span>
+                    </div>
+
+                    {isTermination && details ? (
+                      <div className="space-y-1 pt-0.5">
+                        <div className="flex items-center gap-2 text-[11px] text-stone-600 flex-wrap">
+                          <span>
+                            <strong className="text-stone-700">Student:</strong>{" "}
+                            {String(details.studentName || "Student")}
+                          </span>
+                          <span className="text-stone-300">•</span>
+                          <span>
+                            <strong className="text-stone-700">Mentor:</strong>{" "}
+                            {String(details.mentorName || "Alumni Mentor")}
+                            {details.mentorCompany ? ` (${String(details.mentorCompany)})` : ""}
+                          </span>
+                        </div>
+                        {details.reason ? (
+                          <div className="p-2.5 rounded-xl bg-white border border-rose-200/80 text-rose-950 text-xs shadow-2xs max-w-2xl">
+                            <span className="font-semibold text-rose-800 text-[11px] uppercase tracking-wider block mb-0.5">
+                              Stated Reason:
+                            </span>
+                            <span className="italic font-serif leading-relaxed">
+                              &ldquo;{String(details.reason)}&rdquo;
+                            </span>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : (
+                      details &&
+                      Object.keys(details).length > 0 && (
+                        <p className="text-[11px] text-stone-500 font-mono truncate max-w-xl">
+                          {JSON.stringify(details)}
+                        </p>
+                      )
+                    )}
                   </div>
 
-                  {log.details && Object.keys(log.details).length > 0 && (
-                    <p className="text-[11px] text-stone-500 font-mono truncate max-w-xl">
-                      {JSON.stringify(log.details)}
-                    </p>
-                  )}
+                  <div className="flex items-center gap-2 text-stone-400 text-[11px] shrink-0 self-end sm:self-start pt-0.5">
+                    <Clock className="w-3 h-3" />
+                    <span>{new Date(log.timestamp).toLocaleString()}</span>
+                  </div>
                 </div>
-
-                <div className="flex items-center gap-2 text-stone-400 text-[11px] shrink-0 self-end sm:self-center">
-                  <Clock className="w-3 h-3" />
-                  <span>{new Date(log.timestamp).toLocaleString()}</span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

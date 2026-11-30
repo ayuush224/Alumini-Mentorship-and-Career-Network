@@ -43,20 +43,6 @@ export default async function StudentDashboardPage() {
       if (payload?.sub) {
         const studentId = payload.sub;
         const now = new Date();
-        const startOfToday = new Date();
-        startOfToday.setHours(0, 0, 0, 0);
-
-        // Background task cleanup (non-blocking for SSR render)
-        Action.updateMany(
-          {
-            studentId,
-            dueDate: { $lt: startOfToday },
-            status: { $ne: "archived" },
-          },
-          {
-            $set: { status: "archived", isDeleted: true },
-          }
-        ).catch(() => {});
 
         // 1. Fetch active mentorships using request-scoped cache
         const studentMentorships = await getCachedActiveMentorships(studentId);
@@ -95,8 +81,6 @@ export default async function StudentDashboardPage() {
           Goal.find({ studentId }).lean(),
           Action.find({
             studentId,
-            status: { $ne: "archived" },
-            dueDate: { $gte: startOfToday },
             isDeleted: { $ne: true },
           })
             .sort({ dueDate: 1 })

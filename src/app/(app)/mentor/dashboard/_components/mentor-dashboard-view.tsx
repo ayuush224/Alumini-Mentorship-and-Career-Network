@@ -20,6 +20,7 @@ import {
   Trash2,
   X,
   Clock,
+  ListChecks,
 } from "lucide-react";
 import {
   toggleActionCompletion,
@@ -27,7 +28,11 @@ import {
   updateTaskAction,
   deleteTaskAction,
 } from "@/actions/tasks";
-import { isTaskExpired, formatDateForInput } from "@/lib/utils/tasks";
+import {
+  categorizeTasks,
+  isTaskExpired,
+  formatDateForInput,
+} from "@/lib/utils/tasks";
 export { isTaskExpired };
 import { ScheduleSessionModal, ActiveMenteeOption } from "../../_components/schedule-session-modal";
 
@@ -143,6 +148,7 @@ export function MentorDashboardView({
   }, [initialTasks]);
 
   // New task form state
+  const [showAddForm, setShowAddForm] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
   const [newDueDate, setNewDueDate] = useState("");
@@ -156,24 +162,33 @@ export function MentorDashboardView({
   const [editDueDate, setEditDueDate] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
 
-  // Filter out expired tasks whose deadline day has fully passed (the very next day)
-  const activeTasks = useMemo(() => {
-    return tasks.filter((t) => !isTaskExpired(t.dueDate));
+  // Tab state matching Daily Planner UI specification
+  const [taskTab, setTaskTab] = useState<"ongoing" | "completed" | "missed">("ongoing");
+
+  // Categorize tasks using shared helper
+  const { ongoing, completed, missed } = useMemo(() => {
+    return categorizeTasks(tasks);
   }, [tasks]);
 
-  // Calculate completion percentage for personal administrative tasks
-  const completedCount = activeTasks.filter((t) => t.completed).length;
-  const totalCount = activeTasks.length;
-  const percentage = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+  // Arrange task checklist according to active tab
+  const displayedTasks = useMemo(() => {
+    if (taskTab === "ongoing") {
+      return [...ongoing].sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
+    }
+    if (taskTab === "completed") {
+      return [...completed].sort((a, b) => {
+        const timeA = a.completedAt ? new Date(a.completedAt).getTime() : new Date(a.dueDate).getTime();
+        const timeB = b.completedAt ? new Date(b.completedAt).getTime() : new Date(b.dueDate).getTime();
+        return timeB - timeA;
+      });
+    }
+    return [...missed].sort((a, b) => new Date(b.dueDate).getTime() - new Date(a.dueDate).getTime());
+  }, [taskTab, ongoing, completed, missed]);
 
-  // Arrange task checklist by nearest date first
-  const sortedTasks = useMemo(() => {
-    return [...activeTasks].sort((a, b) => {
-      const timeA = new Date(a.dueDate).getTime();
-      const timeB = new Date(b.dueDate).getTime();
-      return timeA - timeB;
-    });
-  }, [activeTasks]);
+  // Calculate completion percentage for personal administrative tasks
+  const completedCount = completed.length;
+  const totalCount = tasks.length;
+  const percentage = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
   // Toggle task completion
   const handleToggle = async (taskId: string, currentCompleted: boolean) => {
@@ -184,7 +199,15 @@ export function MentorDashboardView({
 
     // Optimistic UI update
     setTasks((prev) =>
-      prev.map((t) => (t.id === taskId ? { ...t, completed: nextState } : t))
+      prev.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              completed: nextState,
+              completedAt: nextState ? new Date().toISOString() : undefined,
+            }
+          : t
+      )
     );
 
     try {
@@ -227,7 +250,6 @@ export function MentorDashboardView({
       if (res.success && res.task) {
         const createdTask = res.task;
         setTasks((prev) => [
-          ...prev,
           {
             id: createdTask.id,
             title: createdTask.title,
@@ -235,10 +257,12 @@ export function MentorDashboardView({
             dueDate: createdTask.dueDate,
             completed: false,
           },
+          ...prev,
         ]);
         setNewTitle("");
         setNewDescription("");
         setNewDueDate("");
+        setShowAddForm(false);
       } else {
         setAddError(res.error || "Failed to add task.");
       }
@@ -604,57 +628,110 @@ export function MentorDashboardView({
             RIGHT COLUMN: ADMINISTRATIVE TASKS & PROGRESS RING (5 COLS)
         ==================================================================== */}
         <div className="lg:col-span-5 space-y-6">
-          <section className="bg-white rounded-3xl border border-stone-200/90 p-6 shadow-xs flex flex-col justify-between">
+          <section className="bg-white rounded-3xl border border-stone-200/90 p-6 shadow-xs space-y-4">
             <div>
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-primary-600">
-                    Administrative Tasks
-                  </span>
-                  <h2 className="text-lg font-bold font-serif text-stone-900 mt-0.5">
-                    Task Progress
+                  <h2 className="text-lg font-bold text-stone-900 tracking-tight">
+                    Daily Planner
                   </h2>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Manage administrative goals, reviews, and session preparations.
+                  </p>
                 </div>
                 <span className="px-2.5 py-0.5 rounded-full bg-primary-600/10 text-primary-600 text-[10px] font-mono font-semibold">
-                  Personal Tasks
+                  {totalCount} Total
                 </span>
               </div>
 
-              {/* ProgressRing Chart */}
-              <div className="flex flex-col items-center justify-center py-4 bg-stone-50/60 rounded-2xl border border-stone-100 mb-6">
+              {/* ProgressRing Chart & 3-Metric Summary */}
+              <div className="flex flex-col items-center justify-center p-4 bg-stone-50/60 rounded-2xl border border-stone-100 mb-4">
                 <ProgressRing
                   percentage={percentage}
-                  size={144}
-                  strokeWidth={11}
+                  size={130}
+                  strokeWidth={10}
                   strokeColor="#F58220"
                   trailColor="#e7e5e4"
                 />
-                <div className="text-center mt-3">
+                <div className="text-center mt-2.5">
                   <p className="text-xs font-bold text-stone-900">
-                    {completedCount} of {totalCount} Tasks Completed
+                    {completedCount} of {totalCount} Tasks Completed ({percentage}%)
                   </p>
-                  <p className="text-[11px] text-stone-500 mt-0.5">
-                    {totalCount - completedCount} administrative items pending
-                  </p>
+                </div>
+
+                {/* 3-Metric Breakdown Badges */}
+                <div className="grid grid-cols-3 gap-2 w-full mt-3.5 text-center">
+                  <div className="p-2 rounded-xl bg-blue-50/70 border border-blue-100/70">
+                    <p className="text-[10px] font-mono text-blue-700 uppercase font-semibold">Ongoing</p>
+                    <p className="text-sm font-bold text-blue-900">{ongoing.length}</p>
+                  </div>
+                  <div className="p-2 rounded-xl bg-emerald-50/70 border border-emerald-100/70">
+                    <p className="text-[10px] font-mono text-emerald-700 uppercase font-semibold">Completed</p>
+                    <p className="text-sm font-bold text-emerald-900">{completed.length}</p>
+                  </div>
+                  <div className="p-2 rounded-xl bg-rose-50/70 border border-rose-100/70">
+                    <p className="text-[10px] font-mono text-rose-700 uppercase font-semibold">Missed</p>
+                    <p className="text-sm font-bold text-rose-900">{missed.length}</p>
+                  </div>
                 </div>
               </div>
 
-              {/* Interactive Checklist */}
-              <div className="space-y-2 mb-6">
-                <div className="flex items-center justify-between text-xs font-bold font-mono uppercase tracking-wider text-stone-400 pb-1">
-                  <span>Task Checklist</span>
-                  <span>Due Date</span>
-                </div>
+              {/* Segmented 3-Tab Pill Control Bar (Matching Reference Image) */}
+              <div className="p-1 rounded-2xl bg-stone-100/80 border border-stone-200/90 flex items-center gap-1 mb-4">
+                <button
+                  type="button"
+                  onClick={() => setTaskTab("ongoing")}
+                  className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold transition-all text-center cursor-pointer ${
+                    taskTab === "ongoing"
+                      ? "bg-blue-100/80 text-blue-900 shadow-2xs border border-blue-200/60"
+                      : "text-stone-600 hover:text-stone-900 hover:bg-stone-200/50"
+                  }`}
+                >
+                  Ongoing ({ongoing.length})
+                </button>
 
-                {sortedTasks.length > 0 ? (
-                  sortedTasks.map((task) => {
+                <button
+                  type="button"
+                  onClick={() => setTaskTab("completed")}
+                  className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold transition-all text-center cursor-pointer ${
+                    taskTab === "completed"
+                      ? "bg-blue-100/80 text-blue-900 shadow-2xs border border-blue-200/60"
+                      : "text-stone-600 hover:text-stone-900 hover:bg-stone-200/50"
+                  }`}
+                >
+                  Completed ({completed.length})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTaskTab("missed")}
+                  className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold transition-all text-center cursor-pointer ${
+                    taskTab === "missed"
+                      ? "bg-blue-100/80 text-blue-900 shadow-2xs border border-blue-200/60"
+                      : missed.length > 0
+                      ? "text-rose-600 hover:text-rose-700 hover:bg-rose-50 font-bold"
+                      : "text-stone-600 hover:text-stone-900 hover:bg-stone-200/50"
+                  }`}
+                >
+                  Missed ({missed.length})
+                </button>
+              </div>
+
+              {/* Task Items / Centered Empty State */}
+              {displayedTasks.length > 0 ? (
+                <div className="space-y-2 mb-4">
+                  {displayedTasks.map((task) => {
                     const isToggling = togglingId === task.id;
+                    const isMissed = taskTab === "missed" || (!task.completed && isTaskExpired(task.dueDate));
+
                     return (
                       <div
                         key={task.id}
                         className={`group p-3 rounded-xl border transition-all flex items-start justify-between gap-3 ${
                           task.completed
                             ? "bg-stone-50/80 border-stone-200/70 text-stone-400"
+                            : isMissed
+                            ? "bg-rose-50/30 border-rose-200/60 hover:border-rose-300 shadow-2xs"
                             : "bg-white border-stone-200 hover:border-stone-300 shadow-2xs"
                         }`}
                       >
@@ -670,9 +747,18 @@ export function MentorDashboardView({
                               e.stopPropagation();
                               handleToggle(task.id, task.completed);
                             }}
+                            title={
+                              task.completed
+                                ? "Mark as incomplete"
+                                : isMissed
+                                ? "Click to complete late"
+                                : "Mark as complete"
+                            }
                           >
                             {task.completed ? (
                               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                            ) : isMissed ? (
+                              <Circle className="w-4 h-4 text-rose-400 group-hover:text-emerald-600" />
                             ) : (
                               <Circle className="w-4 h-4 text-stone-300" />
                             )}
@@ -690,16 +776,44 @@ export function MentorDashboardView({
                                 {task.description}
                               </p>
                             )}
+
+                            {/* Status and deadline badge */}
+                            <div className="mt-1 flex items-center gap-1.5">
+                              {task.completed ? (
+                                <span className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded font-mono flex items-center gap-1">
+                                  <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+                                  Completed on{" "}
+                                  {task.completedAt
+                                    ? new Date(task.completedAt).toLocaleDateString("en-US", {
+                                        month: "short",
+                                        day: "numeric",
+                                      })
+                                    : "Finished"}
+                                </span>
+                              ) : isMissed ? (
+                                <span className="text-[10px] text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded font-mono flex items-center gap-1 font-semibold">
+                                  <AlertCircle className="w-2.5 h-2.5 text-rose-600" />
+                                  Missed Deadline &bull;{" "}
+                                  {new Date(task.dueDate).toLocaleDateString("en-US", {
+                                    month: "short",
+                                    day: "numeric",
+                                  })}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] font-mono text-stone-400 flex items-center gap-1">
+                                  <Clock className="w-2.5 h-2.5" />
+                                  Due{" "}
+                                  {new Date(task.dueDate).toLocaleDateString("en-US", {
+                                    month: "short",
+                                    day: "numeric",
+                                  })}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5 flex-shrink-0 pt-0.5">
-                          <span className="text-[10px] font-mono text-stone-400 mr-1">
-                            {new Date(task.dueDate).toLocaleDateString("en-US", {
-                              month: "short",
-                              day: "numeric",
-                            })}
-                          </span>
+                        <div className="flex items-center gap-1 flex-shrink-0 pt-0.5">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -725,60 +839,107 @@ export function MentorDashboardView({
                         </div>
                       </div>
                     );
-                  })
-                ) : (
-                  <p className="text-xs text-stone-400 py-3 text-center">
-                    No administrative tasks recorded yet.
+                  })}
+                </div>
+              ) : (
+                /* Centered Empty State (Matching Reference UI) */
+                <div className="py-8 flex flex-col items-center justify-center text-center animate-in fade-in duration-150 mb-4">
+                  <div className="w-14 h-14 rounded-full bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 mb-3 shadow-2xs">
+                    <ListChecks className="w-7 h-7" />
+                  </div>
+                  <h3 className="text-sm font-bold text-stone-900">
+                    {taskTab === "ongoing"
+                      ? "No tasks for today"
+                      : taskTab === "completed"
+                      ? "No completed tasks yet"
+                      : "No missed deadlines"}
+                  </h3>
+                  <p className="text-xs text-stone-500 mt-1 max-w-xs leading-relaxed">
+                    {taskTab === "ongoing"
+                      ? "Add your tasks to see your daily plan here"
+                      : taskTab === "completed"
+                      ? "Complete an ongoing or missed task to track your progress"
+                      : "Great job! All administrative tasks are on track"}
                   </p>
-                )}
-              </div>
+                </div>
+              )}
 
-              {/* Quick Add Administrative Task Form */}
-              <form onSubmit={handleCreateTask} className="pt-4 border-t border-stone-100 space-y-3">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-stone-400 block">
-                  Add Administrative Task
-                </span>
-
-                {addError && (
-                  <p className="text-xs text-red-600 flex items-center gap-1">
-                    <AlertCircle className="w-3 h-3" />
-                    <span>{addError}</span>
-                  </p>
-                )}
-
-                <div className="space-y-2">
-                  <input
-                    type="text"
-                    placeholder="e.g., Review Q3 mentee project architectures"
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:ring-1 focus:ring-primary-600"
-                  />
-                  <textarea
-                    rows={2}
-                    placeholder="Optional details or instructions..."
-                    value={newDescription}
-                    onChange={(e) => setNewDescription(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:ring-1 focus:ring-primary-600"
-                  />
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="date"
-                      value={newDueDate}
-                      onChange={(e) => setNewDueDate(e.target.value)}
-                      className="flex-1 px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-800 focus:outline-none focus:ring-1 focus:ring-primary-600"
-                    />
+              {/* Add Task Toggle or Inline Form */}
+              {showAddForm ? (
+                <form onSubmit={handleCreateTask} className="pt-3 border-t border-stone-200/80 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-stone-400">
+                      New Administrative Task
+                    </span>
                     <button
-                      type="submit"
-                      disabled={isAdding}
-                      className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                      type="button"
+                      onClick={() => setShowAddForm(false)}
+                      className="text-stone-400 hover:text-stone-600 p-0.5 cursor-pointer"
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>{isAdding ? "Adding..." : "Add"}</span>
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
+
+                  {addError && (
+                    <p className="text-xs text-red-600 flex items-center gap-1">
+                      <AlertCircle className="w-3 h-3" />
+                      <span>{addError}</span>
+                    </p>
+                  )}
+
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      placeholder="e.g., Review Q3 mentee project architectures"
+                      value={newTitle}
+                      onChange={(e) => setNewTitle(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:ring-1 focus:ring-primary-600"
+                    />
+                    <textarea
+                      rows={2}
+                      placeholder="Optional details or instructions..."
+                      value={newDescription}
+                      onChange={(e) => setNewDescription(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:ring-1 focus:ring-primary-600"
+                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="date"
+                        value={newDueDate}
+                        onChange={(e) => setNewDueDate(e.target.value)}
+                        className="flex-1 px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-800 focus:outline-none focus:ring-1 focus:ring-primary-600"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowAddForm(false)}
+                        className="px-3 py-2 rounded-xl border border-stone-200 text-xs text-stone-600 hover:bg-stone-100 transition-colors cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isAdding}
+                        className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{isAdding ? "Adding..." : "Add"}</span>
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              ) : (
+                /* Bottom Action Footer (Matching Reference UI) */
+                <div className="pt-3 border-t border-stone-200/80">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddForm(true)}
+                    className="w-full py-2.5 px-4 rounded-xl border border-dashed border-stone-300 hover:border-primary-400 bg-stone-50/50 hover:bg-stone-50 text-stone-700 hover:text-primary-600 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+                  >
+                    <Plus className="w-4 h-4 text-stone-500" />
+                    <span>Add tasks</span>
+                  </button>
                 </div>
-              </form>
+              )}
             </div>
           </section>
         </div>
