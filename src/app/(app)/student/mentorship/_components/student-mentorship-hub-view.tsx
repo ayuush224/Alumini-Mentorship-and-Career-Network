@@ -21,7 +21,9 @@ import {
   Copy,
   Check,
   LogOut,
+  Volume2,
 } from "lucide-react";
+import { StudentBroadcastFeed } from "./student-broadcast-feed";
 import {
   getFileTypeInfo,
   getAttachmentDownloadUrl,
@@ -94,7 +96,7 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
   const router = useRouter();
   const [mentorshipList, setMentorshipList] = useState(initialMentorships);
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [activeTab, setActiveTab] = useState<"overview" | "notes" | "timeline" | "sessions">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "broadcasts" | "notes" | "timeline" | "sessions">("overview");
   const [sessionFilter, setSessionFilter] = useState<"all" | "completed" | "scheduled">("all");
   const [viewingNote, setViewingNote] = useState<MentorshipSharedNoteItem | null>(null);
   const [copiedNoteId, setCopiedNoteId] = useState<string | null>(null);
@@ -300,6 +302,19 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
 
         <button
           type="button"
+          onClick={() => setActiveTab("broadcasts")}
+          className={`px-4 py-2.5 rounded-t-xl text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-2 shrink-0 ${
+            activeTab === "broadcasts"
+              ? "border-amber-600 text-amber-800 bg-white shadow-2xs"
+              : "border-transparent text-stone-500 hover:text-stone-900"
+          }`}
+        >
+          <Volume2 className="w-4 h-4 text-amber-600" />
+          <span>Announcements &amp; Polls</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab("sessions")}
           className={`px-4 py-2.5 rounded-t-xl text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-2 shrink-0 ${
             activeTab === "sessions"
@@ -362,6 +377,31 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
                 <span>Open Chat</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
+            </div>
+
+            {/* Announcements & Polls Shortcut Card */}
+            <div className="p-5 rounded-3xl bg-amber-50/50 border border-amber-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-100 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0">
+                  <Volume2 className="w-5 h-5 text-amber-700" />
+                </div>
+                <div>
+                  <h4 className="text-xs sm:text-sm font-bold text-stone-900">
+                    Mentor Announcements &amp; Group Polls
+                  </h4>
+                  <p className="text-[11px] text-stone-500 mt-0.5">
+                    View official updates and vote on group topics published by {current.mentorName}.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab("broadcasts")}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-2xs transition-colors shrink-0 cursor-pointer self-start sm:self-auto"
+              >
+                <span>View Polls &amp; Updates</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             </div>
 
             {/* Recent Shared Notes preview */}
@@ -474,7 +514,15 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
         </div>
       )}
 
-      {/* 2. SHARED NOTES FEED */}
+      {/* 2. ANNOUNCEMENTS & POLLS */}
+      {activeTab === "broadcasts" && (
+        <StudentBroadcastFeed
+          mentorId={current.mentorId}
+          mentorName={current.mentorName}
+        />
+      )}
+
+      {/* 3. SHARED NOTES FEED */}
       {activeTab === "notes" && (
         <div className="bg-white rounded-3xl border border-stone-200/90 p-6 sm:p-8 shadow-xs space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-stone-100">

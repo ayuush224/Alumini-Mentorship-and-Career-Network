@@ -19,7 +19,9 @@ import {
   X,
   Crop,
   ArrowUp,
+  Volume2,
 } from "lucide-react";
+import { MentorBroadcastFeed } from "./mentor-broadcast-feed";
 import {
   sendMessageAction,
   fetchMessagesAction,
@@ -90,6 +92,7 @@ export function MentorChatWorkspace({
     }
   }, [initialSelectedMentorshipId, initialSelectedStudentId, initialMentees]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [isBroadcastMode, setIsBroadcastMode] = useState(false);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [inputValue, setInputValue] = useState("");
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
@@ -426,10 +429,43 @@ export function MentorChatWorkspace({
             </div>
           </div>
 
+          {/* Pinned Broadcast Channel Item */}
+          <button
+            type="button"
+            onClick={() => setIsBroadcastMode(true)}
+            className={`w-full p-3.5 text-left flex items-start gap-3 transition-colors border-b border-stone-200/90 ${
+              isBroadcastMode
+                ? "bg-amber-500/10 border-l-4 border-amber-600"
+                : "hover:bg-amber-50/40 border-l-4 border-transparent bg-stone-50/50"
+            }`}
+          >
+            <div className="w-9 h-9 rounded-2xl bg-amber-100 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0 shadow-2xs">
+              <Volume2 className="w-4 h-4 text-amber-700" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between mb-0.5">
+                <p className="text-xs font-bold text-stone-900 truncate flex items-center gap-1.5">
+                  <span>All Mentees</span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-semibold border border-amber-200/70">
+                    Broadcast
+                  </span>
+                </p>
+              </div>
+              <p className="text-[11px] text-stone-500 truncate">
+                {initialMentees.length > 0
+                  ? `Broadcasting to ${initialMentees.length} ${initialMentees.length === 1 ? "mentee" : "mentees"}`
+                  : "No active mentees yet"}
+              </p>
+              <p className="text-[10px] text-amber-700/80 truncate mt-0.5 font-medium">
+                Announcements &amp; Polls &rarr;
+              </p>
+            </div>
+          </button>
+
           <div className="flex-1 overflow-y-auto divide-y divide-stone-100">
             {filteredMentees.length > 0 ? (
               filteredMentees.map((mentee) => {
-                const isSelected = selectedMentee?.mentorshipId === mentee.mentorshipId;
+                const isSelected = !isBroadcastMode && selectedMentee?.mentorshipId === mentee.mentorshipId;
                 const initials = mentee.name
                   .split(" ")
                   .map((n) => n[0])
@@ -441,7 +477,10 @@ export function MentorChatWorkspace({
                   <button
                     key={mentee.mentorshipId}
                     type="button"
-                    onClick={() => setSelectedMentee(mentee)}
+                    onClick={() => {
+                      setSelectedMentee(mentee);
+                      setIsBroadcastMode(false);
+                    }}
                     className={`w-full p-3.5 text-left flex items-start gap-3 transition-colors ${
                       isSelected
                         ? "bg-primary-600/5 border-l-4 border-primary-600"
@@ -487,9 +526,14 @@ export function MentorChatWorkspace({
           </div>
         </aside>
 
-        {/* Right Pane: Active Chat Room */}
+        {/* Right Pane: Active Chat Room or Broadcast Feed */}
         <section className="flex-1 flex flex-col bg-stone-50/70 overflow-hidden">
-          {selectedMentee ? (
+          {isBroadcastMode ? (
+            <MentorBroadcastFeed
+              mentorId={currentUserId}
+              activeMenteesCount={initialMentees.length}
+            />
+          ) : selectedMentee ? (
             <>
               {/* Mentee Header */}
               <div className="p-4 bg-white border-b border-stone-200 flex items-center justify-between">

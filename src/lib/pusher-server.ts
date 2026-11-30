@@ -55,3 +55,27 @@ export async function broadcastMessage(
     return false;
   }
 }
+
+export async function broadcastToMentorChannel(
+  mentorId: string,
+  event: string,
+  data: unknown
+): Promise<boolean> {
+  const server = getPusherServer();
+  const channel = `mentor-broadcast-${mentorId}`;
+
+  if (!server) {
+    if (process.env.NODE_ENV === "development") {
+      console.log(`[Pusher Mock Broadcast] Channel: ${channel}, Event: ${event}`, data);
+    }
+    return false;
+  }
+
+  try {
+    await server.trigger(channel, event, data);
+    return true;
+  } catch (err) {
+    console.error(`[Pusher Server Error] Failed to trigger event on ${channel}:`, err);
+    return false;
+  }
+}

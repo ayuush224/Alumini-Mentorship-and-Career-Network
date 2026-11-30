@@ -18,6 +18,7 @@ import {
   X,
   Crop,
   ArrowUp,
+  Volume2,
 } from "lucide-react";
 import {
   sendMessageAction,
@@ -352,8 +353,17 @@ export function StudentChatView({
           </div>
         </div>
 
-        {/* Real-time Status Badge */}
-        <div className="flex items-center gap-3">
+        {/* Real-time Status Badge & Announcements Quick Link */}
+        <div className="flex items-center gap-2.5">
+          <NextLink
+            href="/student/mentorship"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-semibold shadow-2xs transition-all"
+            title="View group announcements & polls"
+          >
+            <Volume2 className="w-3.5 h-3.5 text-amber-700" />
+            <span className="hidden sm:inline">Announcements &amp; Polls</span>
+          </NextLink>
+
           {isConnected ? (
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-mono font-medium">
               <Wifi className="w-3.5 h-3.5 text-emerald-600" />
