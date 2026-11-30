@@ -165,6 +165,12 @@ export function isMentorRole(role?: string): boolean {
   );
 }
 
+export function isAdminRole(role?: string): boolean {
+  if (!role) return false;
+  const normalized = role.toLowerCase();
+  return normalized === "administrator" || normalized === "admin";
+}
+
 export function isOfficerRole(role?: string): boolean {
   if (!role) return false;
   const normalized = role.toLowerCase();
@@ -186,6 +192,9 @@ export function isStudentRole(role?: string): boolean {
  * Returns the canonical dashboard route for a given user role.
  */
 export function getRoleDashboard(role?: string): string {
+  if (isAdminRole(role)) {
+    return "/admin";
+  }
   if (isMentorRole(role)) {
     return "/mentor/dashboard";
   }
