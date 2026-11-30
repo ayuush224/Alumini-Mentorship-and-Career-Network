@@ -763,22 +763,49 @@ export function OfficerDashboardView({
             </p>
           ) : (
             <div className="divide-y divide-stone-100">
-              {auditLogs.slice(0, 5).map((log) => (
-                <div key={log.id} className="py-3 px-2 flex items-center justify-between gap-3 text-xs hover:bg-stone-50/60 rounded-xl transition-colors">
-                  <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
-                    <span className="font-mono text-[11px] font-semibold text-stone-800 bg-stone-100 border border-stone-200/70 px-2.5 py-0.5 rounded-lg shadow-2xs">
-                      {log.action}
-                    </span>
-                    <span className="text-stone-600 font-medium truncate">{log.resource}</span>
-                    <span className="text-stone-400 text-[11px]">by {log.actorRole}</span>
-                  </div>
+              {auditLogs.slice(0, 5).map((log) => {
+                const isTermination = log.action.includes("TERMINATED");
+                const details = log.details as Record<string, unknown> | undefined;
 
-                  <div className="flex items-center gap-1 text-stone-400 text-[11px] font-mono shrink-0">
-                    <Clock className="w-3 h-3 text-stone-400" />
-                    <span>{formatAuditTime(log.timestamp)}</span>
+                return (
+                  <div
+                    key={log.id}
+                    className={`py-3 px-2 rounded-xl transition-colors space-y-1 ${
+                      isTermination ? "bg-rose-50/20 hover:bg-rose-50/40" : "hover:bg-stone-50/60"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-3 text-xs">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+                        <span
+                          className={`font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-lg shadow-2xs border ${
+                            isTermination
+                              ? "bg-rose-50 text-rose-700 border-rose-200"
+                              : "bg-stone-100 text-stone-800 border-stone-200/70"
+                          }`}
+                        >
+                          {log.action}
+                        </span>
+                        <span className="text-stone-600 font-medium truncate">{log.resource}</span>
+                        <span className="text-stone-400 text-[11px]">by {log.actorRole}</span>
+                      </div>
+
+                      <div className="flex items-center gap-1 text-stone-400 text-[11px] font-mono shrink-0">
+                        <Clock className="w-3 h-3 text-stone-400" />
+                        <span>{formatAuditTime(log.timestamp)}</span>
+                      </div>
+                    </div>
+
+                    {isTermination && details?.reason ? (
+                      <p className="text-[11px] text-rose-900/90 pl-1 italic font-serif">
+                        &ldquo;{String(details.reason)}&rdquo;{" "}
+                        <span className="text-stone-500 font-sans not-italic text-[10px]">
+                          ({String(details.studentName || "Student")} &amp; {String(details.mentorName || "Mentor")})
+                        </span>
+                      </p>
+                    ) : null}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

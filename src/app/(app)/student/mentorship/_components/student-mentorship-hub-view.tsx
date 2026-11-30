@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import {
   ChevronDown,
   MessageSquare,
@@ -19,6 +20,7 @@ import {
   X,
   Copy,
   Check,
+  LogOut,
 } from "lucide-react";
 import {
   getFileTypeInfo,
@@ -26,6 +28,7 @@ import {
   getAttachmentViewUrl,
   formatAttachmentBytes,
 } from "@/lib/chat-attachments";
+import { TerminateMentorshipModal } from "@/components/shared/terminate-mentorship-modal";
 
 export interface MentorshipSessionItem {
   id: string;
@@ -87,14 +90,29 @@ interface StudentMentorshipHubViewProps {
   mentorships: ActiveMentorshipData[];
 }
 
-export function StudentMentorshipHubView({ mentorships }: StudentMentorshipHubViewProps) {
+export function StudentMentorshipHubView({ mentorships: initialMentorships }: StudentMentorshipHubViewProps) {
+  const router = useRouter();
+  const [mentorshipList, setMentorshipList] = useState(initialMentorships);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [activeTab, setActiveTab] = useState<"overview" | "notes" | "timeline" | "sessions">("overview");
   const [sessionFilter, setSessionFilter] = useState<"all" | "completed" | "scheduled">("all");
   const [viewingNote, setViewingNote] = useState<MentorshipSharedNoteItem | null>(null);
   const [copiedNoteId, setCopiedNoteId] = useState<string | null>(null);
+  const [isTerminateModalOpen, setIsTerminateModalOpen] = useState(false);
 
-  const current = mentorships[selectedIdx] || mentorships[0];
+  useEffect(() => {
+    setMentorshipList(initialMentorships);
+  }, [initialMentorships]);
+
+  const current = mentorshipList[selectedIdx] || mentorshipList[0];
+
+  const handleTerminationSuccess = () => {
+    if (!current) return;
+    const remaining = mentorshipList.filter((m) => m.mentorshipId !== current.mentorshipId);
+    setMentorshipList(remaining);
+    setSelectedIdx(0);
+    router.refresh();
+  };
 
   const handleDownloadTextNote = (note: MentorshipSharedNoteItem) => {
     const textContent = `${note.title}\nAuthored by: ${current?.mentorName || "Mentor"}\nDate: ${new Date(note.createdAt).toLocaleDateString()}\n\n${note.content || ""}`;
@@ -190,14 +208,14 @@ export function StudentMentorshipHubView({ mentorships }: StudentMentorshipHubVi
               </div>
 
               {/* Context Switcher Dropdown (if multiple mentors) */}
-              {mentorships.length > 1 ? (
+              {mentorshipList.length > 1 ? (
                 <div className="relative inline-block mt-1">
                   <select
                     value={selectedIdx}
                     onChange={(e) => setSelectedIdx(Number(e.target.value))}
                     className="appearance-none bg-stone-50 border border-stone-200 rounded-xl py-1.5 pl-3 pr-8 text-base font-bold font-serif text-stone-900 focus:outline-hidden focus:border-primary-600 cursor-pointer"
                   >
-                    {mentorships.map((m, idx) => (
+                    {mentorshipList.map((m, idx) => (
                       <option key={m.mentorshipId} value={idx}>
                         {m.mentorName} ({m.mentorCompany})
                       </option>
@@ -217,8 +235,18 @@ export function StudentMentorshipHubView({ mentorships }: StudentMentorshipHubVi
             </div>
           </div>
 
-          {/* Primary CTA: Launch Full-Screen Chat Room */}
-          <div className="flex items-center gap-3">
+          {/* Primary CTA: Launch Full-Screen Chat Room & Leave Mentorship */}
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setIsTerminateModalOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-stone-200 hover:border-rose-300 hover:bg-rose-50/60 text-stone-600 hover:text-rose-700 text-xs sm:text-sm font-semibold shadow-2xs transition-all cursor-pointer group"
+              title={`Leave mentorship with ${current.mentorName}`}
+            >
+              <LogOut className="w-4 h-4 text-stone-400 group-hover:text-rose-600 transition-colors" />
+              <span>Leave Mentorship</span>
+            </button>
+
             <Link
               href={`/student/mentorship/${current.mentorId}/chat`}
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all hover:shadow-md"
@@ -1069,6 +1097,18 @@ export function StudentMentorshipHubView({ mentorships }: StudentMentorshipHubVi
             </div>
           </div>
         </div>
+      )}
+
+      {/* Terminate Mentorship Confirmation Modal */}
+      {current && (
+        <TerminateMentorshipModal
+          isOpen={isTerminateModalOpen}
+          onClose={() => setIsTerminateModalOpen(false)}
+          mentorshipId={current.mentorshipId}
+          targetName={current.mentorName}
+          role="student"
+          onSuccess={handleTerminationSuccess}
+        />
       )}
     </div>
   );

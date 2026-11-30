@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Users,
   ArrowRight,
@@ -10,6 +11,7 @@ import {
   ExternalLink,
   CheckCircle2,
   BarChart3,
+  UserMinus,
 } from "lucide-react";
 import { StudentCareerProfileViewData } from "@/actions/profile";
 import { StudentCareerProfileModal } from "../../requests/_components/student-career-profile-modal";
@@ -18,6 +20,7 @@ import {
   MenteeReportModal,
   MenteeReportData,
 } from "./mentee-report-modal";
+import { TerminateMentorshipModal } from "@/components/shared/terminate-mentorship-modal";
 
 export interface ActiveMenteeItem {
   id: string; // student user id
@@ -36,7 +39,9 @@ interface MentorMenteesViewProps {
   mentees: ActiveMenteeItem[];
 }
 
-export function MentorMenteesView({ mentees }: MentorMenteesViewProps) {
+export function MentorMenteesView({ mentees: initialMentees }: MentorMenteesViewProps) {
+  const router = useRouter();
+  const [menteesList, setMenteesList] = useState(initialMentees);
   // Modal states
   const [selectedMenteeForProfile, setSelectedMenteeForProfile] =
     useState<ActiveMenteeItem | null>(null);
@@ -44,7 +49,13 @@ export function MentorMenteesView({ mentees }: MentorMenteesViewProps) {
     useState<ActiveMenteeItem | null>(null);
   const [selectedMenteeForReport, setSelectedMenteeForReport] =
     useState<ActiveMenteeItem | null>(null);
+  const [selectedMenteeForRemoval, setSelectedMenteeForRemoval] =
+    useState<ActiveMenteeItem | null>(null);
   const [toastNotification, setToastNotification] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMenteesList(initialMentees);
+  }, [initialMentees]);
 
   const handleTaskSuccess = (taskTitle: string) => {
     if (selectedMenteeForTask) {
@@ -53,6 +64,17 @@ export function MentorMenteesView({ mentees }: MentorMenteesViewProps) {
       );
       setTimeout(() => setToastNotification(null), 5000);
     }
+  };
+
+  const handleRemovalSuccess = () => {
+    if (!selectedMenteeForRemoval) return;
+    const removedName = selectedMenteeForRemoval.name;
+    const removedId = selectedMenteeForRemoval.mentorshipId;
+    setMenteesList((prev) => prev.filter((m) => m.mentorshipId !== removedId));
+    setToastNotification(`✓ Removed ${removedName} from your mentees. Your capacity spot has been restored.`);
+    setTimeout(() => setToastNotification(null), 5000);
+    setSelectedMenteeForRemoval(null);
+    router.refresh();
   };
 
   return (
@@ -87,9 +109,9 @@ export function MentorMenteesView({ mentees }: MentorMenteesViewProps) {
         </div>
       )}
 
-      {mentees.length > 0 ? (
+      {menteesList.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {mentees.map((m) => {
+          {menteesList.map((m) => {
             const initials = m.name
               .split(" ")
               .map((p) => p[0])
@@ -173,6 +195,16 @@ export function MentorMenteesView({ mentees }: MentorMenteesViewProps) {
                       <BarChart3 className="w-3.5 h-3.5 text-primary-600" />
                       <span>Report</span>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMenteeForRemoval(m)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 hover:border-rose-300 hover:bg-rose-50/60 text-stone-600 hover:text-rose-700 font-semibold transition-colors shadow-2xs cursor-pointer group"
+                      title={`Remove ${m.name} from your mentees`}
+                    >
+                      <UserMinus className="w-3.5 h-3.5 text-stone-400 group-hover:text-rose-600 transition-colors" />
+                      <span>Remove</span>
+                    </button>
                   </div>
 
                   <Link
@@ -245,6 +277,18 @@ export function MentorMenteesView({ mentees }: MentorMenteesViewProps) {
             setSelectedMenteeForReport(null);
             setSelectedMenteeForTask(m);
           }}
+        />
+      )}
+
+      {/* 4. Remove Mentee Confirmation Modal */}
+      {selectedMenteeForRemoval && (
+        <TerminateMentorshipModal
+          isOpen={Boolean(selectedMenteeForRemoval)}
+          onClose={() => setSelectedMenteeForRemoval(null)}
+          mentorshipId={selectedMenteeForRemoval.mentorshipId}
+          targetName={selectedMenteeForRemoval.name}
+          role="mentor"
+          onSuccess={handleRemovalSuccess}
         />
       )}
     </div>

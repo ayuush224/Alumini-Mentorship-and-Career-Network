@@ -8,10 +8,14 @@ import { MentorshipRequest, MentorCapacity, Mentorship, User, MentorProfile } fr
 import { Session } from "@/lib/models/Mentorship";
 import { SharedNote } from "@/lib/models/Communication";
 import { MentorSession } from "@/lib/models/MentorSession";
+import { Action } from "@/lib/models/Tasks";
+import { AuditLog } from "@/lib/models/Analytics";
+import { broadcastMessage } from "@/lib/pusher-server";
 import { checkSessionOverlap, calculateSessionInterval } from "@/lib/utils/scheduling";
 import { verifyAccess } from "@/lib/app-tokens";
 import { MAX_PENDING_REQUESTS_PER_STUDENT } from "@/lib/config";
 import { invalidateMentorDirectoryCache } from "@/lib/dal";
+import { invalidateCache } from "@/lib/redis";
 import { STANDARD_INDUSTRIES } from "@/lib/recommendation/taxonomy";
 
 export interface RequestMentorshipResult {
@@ -844,6 +848,243 @@ export async function declineMentorshipRequest(requestId: string): Promise<{
     return {
       success: false,
       error: "Failed to decline the mentorship request.",
+    };
+  }
+}
+
+export interface TerminateMentorshipResult {
+  success: boolean;
+  message?: string;
+  error?: string;
+}
+
+/**
+ * Bilateral Mentorship Termination & Disconnection Action.
+ *
+ * Allows either student or alumni mentor to terminate an active pairing.
+ * 1. Authenticates caller & verifies participation in mentorship.
+ * 2. Atomically sets Mentorship status to "terminated" and isDeleted = true.
+ * 3. Archives previous requests so student can re-request freshly in the future.
+ * 4. Safely decrements MentorCapacity activeMentees count (restores spot).
+ * 5. Cancels future scheduled sessions in both Session and MentorSession.
+ * 6. Archives incomplete Action sub-tasks for this mentorship.
+ * 7. Broadcasts Pusher event to close/lock open chat windows.
+ * 8. Records M10 compliance AuditLog entry.
+ * 9. Invalidates mentor directory cache and revalidates relevant paths.
+ */
+export async function terminateMentorshipAction(
+  mentorshipId: string,
+  reason: string
+): Promise<TerminateMentorshipResult> {
+  try {
+    await connectDB();
+
+    // 0. Mandatory Reason Check
+    const trimmedReason = typeof reason === "string" ? reason.trim() : "";
+    if (!trimmedReason || trimmedReason.length < 5) {
+      return {
+        success: false,
+        error: "A valid reason (minimum 5 characters) is required to end the mentorship.",
+      };
+    }
+
+    // 1. Authenticate user
+    const cookieStore = await cookies();
+    const token = cookieStore.get("access_token")?.value;
+    if (!token) {
+      return { success: false, error: "Authentication required to end mentorship." };
+    }
+
+    const payload = await verifyAccess(token);
+    if (!payload?.sub) {
+      return { success: false, error: "Session expired. Please sign in again." };
+    }
+
+    const userId = payload.sub;
+
+    if (!mentorshipId || !mongoose.Types.ObjectId.isValid(mentorshipId)) {
+      return { success: false, error: "Invalid mentorship ID." };
+    }
+
+    // 2. Fetch mentorship & verify caller is a participant
+    const existingMentorship = await Mentorship.findById(mentorshipId);
+    if (!existingMentorship) {
+      return { success: false, error: "Mentorship record not found." };
+    }
+
+    const isStudent = String(existingMentorship.studentId) === userId;
+    const isMentor = String(existingMentorship.mentorId) === userId;
+
+    if (!isStudent && !isMentor) {
+      return { success: false, error: "Forbidden: You are not a participant in this mentorship." };
+    }
+
+    if (existingMentorship.status !== "active") {
+      return { success: false, error: "Mentorship is already inactive or ended." };
+    }
+
+    // 3. Atomic termination of Mentorship record (Guarantees Idempotency)
+    const updatedMentorship = await Mentorship.findOneAndUpdate(
+      { _id: mentorshipId, status: "active" },
+      {
+        $set: {
+          status: "terminated",
+          isDeleted: true,
+          terminatedAt: new Date(),
+          terminatedBy: userId,
+          terminationReason: trimmedReason,
+        },
+      },
+      { new: true }
+    );
+
+    if (!updatedMentorship) {
+      return { success: false, error: "Mentorship was already ended." };
+    }
+
+    const studentId = updatedMentorship.studentId;
+    const mentorId = updatedMentorship.mentorId;
+
+    // 4. Archive previous requests so student can re-request freshly
+    await MentorshipRequest.updateMany(
+      { studentId, mentorId },
+      { $set: { status: "declined" } }
+    );
+
+    // 5. Decrement MentorCapacity safely
+    const capacity = await MentorCapacity.findOne({ mentorId });
+    if (capacity) {
+      capacity.activeMentees = Math.max(0, capacity.activeMentees - 1);
+      if (capacity.status === "at_capacity" && capacity.activeMentees < capacity.maxMentees) {
+        capacity.status = "available";
+      }
+      await capacity.save();
+    }
+
+    // 6. Cancel upcoming sessions in both Session and MentorSession collections
+    const now = new Date();
+    await Promise.all([
+      Session.updateMany(
+        {
+          mentorId,
+          menteeId: studentId,
+          date: { $gte: now },
+          status: "scheduled",
+        },
+        {
+          $set: { status: "cancelled" },
+        }
+      ),
+      MentorSession.updateMany(
+        {
+          mentorId,
+          menteeIds: studentId,
+          startTime: { $gte: now },
+          status: "scheduled",
+        },
+        {
+          $set: { status: "cancelled" },
+        }
+      ),
+    ]);
+
+    // 7. Archive incomplete sub-tasks for this mentorship
+    await Action.updateMany(
+      {
+        mentorshipId,
+        completed: false,
+      },
+      {
+        $set: {
+          status: "archived",
+          isDeleted: true,
+        },
+      }
+    );
+
+    // 8. Broadcast Pusher event to close/lock open chat windows
+    try {
+      await broadcastMessage(mentorshipId, "mentorship-terminated", {
+        terminatedBy: isStudent ? "student" : "mentor",
+        reason: trimmedReason,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (pErr) {
+      console.warn("Pusher broadcast error (non-fatal):", pErr);
+    }
+
+    // 9. Institutional Audit Log for Placement & Alumni Relations Officer (M10 Compliance)
+    try {
+      const [studentUser, mentorUser] = await Promise.all([
+        User.findById(studentId).select("name email").lean(),
+        User.findById(mentorId).select("name mentorProfile.company").lean(),
+      ]);
+
+      const studentName = studentUser?.name || "Student";
+      const mentorName = mentorUser?.name || "Alumni Mentor";
+      const mentorCompany =
+        (mentorUser?.mentorProfile as { company?: string } | undefined)?.company || "Independent";
+
+      const auditAction = isStudent
+        ? "MENTORSHIP_TERMINATED_BY_STUDENT"
+        : "MENTORSHIP_TERMINATED_BY_MENTOR";
+
+      const institutionId = (payload as { institutionId?: string })?.institutionId || "INST-001";
+
+      await AuditLog.create({
+        institutionId,
+        action: auditAction,
+        actorId: new mongoose.Types.ObjectId(userId),
+        actorRole: isStudent ? "student" : "alumni",
+        resource: "Mentorship",
+        resourceId: String(mentorshipId),
+        details: {
+          actionType: auditAction,
+          terminatedBy: isStudent ? "student" : "mentor",
+          studentName,
+          studentId: String(studentId),
+          mentorName,
+          mentorCompany,
+          mentorId: String(mentorId),
+          reason: trimmedReason,
+          timestamp: new Date().toISOString(),
+        },
+        timestamp: new Date(),
+      });
+    } catch (auditErr) {
+      console.warn("AuditLog creation error (non-fatal):", auditErr);
+    }
+
+    // 10. Invalidate distributed mentor directory & officer dashboard caches
+    const instId = (payload as { institutionId?: string })?.institutionId || "INST-001";
+    await Promise.all([
+      invalidateMentorDirectoryCache(),
+      invalidateCache(`officer:dashboard:${instId}`, "officer:dashboard:INST-001"),
+    ]);
+
+    // 11. Revalidate Next.js paths for participants and officers
+    revalidatePath("/student/mentorship");
+    revalidatePath("/student/mentors");
+    revalidatePath("/student/dashboard");
+    revalidatePath("/mentor/mentees");
+    revalidatePath("/mentor/dashboard");
+    revalidatePath("/mentor/requests");
+    revalidatePath("/mentor/sessions");
+    revalidatePath("/officer");
+    revalidatePath("/officer/reports");
+    revalidatePath("/officer/momentum");
+
+    return {
+      success: true,
+      message: isStudent
+        ? "You have left the mentorship. You can request mentorship again anytime."
+        : "Mentee successfully removed. Your capacity spot has been restored.",
+    };
+  } catch (error) {
+    console.error("terminateMentorshipAction error:", error);
+    return {
+      success: false,
+      error: "An unexpected error occurred while ending the mentorship.",
     };
   }
 }
