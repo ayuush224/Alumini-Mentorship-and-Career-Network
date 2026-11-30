@@ -4,6 +4,7 @@ import {
   verifyAccessToken,
   clearResponseAuthCookies,
   redirectToLoginWithCleanCookies,
+  isAdminRole,
   isMentorRole,
   isOfficerRole,
   isStudentRole,
@@ -157,6 +158,14 @@ export async function middleware(request: NextRequest) {
     }
     if (isOfficerRole(role) && role !== "administrator") {
       return NextResponse.redirect(new URL("/officer", request.url));
+    }
+    return NextResponse.next();
+  }
+
+  // Admin routes (/admin/*): only administrators
+  if (pathname.startsWith("/admin")) {
+    if (!isAdminRole(role)) {
+      return NextResponse.redirect(new URL(getRoleDashboard(role), request.url));
     }
     return NextResponse.next();
   }

@@ -23,10 +23,10 @@ export default async function AuthLayout({
           payload.role === "alumni_mentor"
         ) {
           redirect("/mentor/dashboard");
+        } else if (payload.role === "administrator" || payload.role === "admin") {
+          redirect("/admin");
         } else if (
           payload.role === "alumni_relations_officer" ||
-          payload.role === "administrator" ||
-          payload.role === "admin" ||
           payload.role === "placement_officer"
         ) {
           redirect("/officer");
