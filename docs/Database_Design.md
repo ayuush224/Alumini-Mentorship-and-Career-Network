@@ -199,10 +199,12 @@ requirements.
 | ActionItem | M7 | Relationship item | Goal action |
 | Feedback | M7 | Historical | Student/mentor feedback |
 | EngagementSnapshot | M8 | Time-series | Engagement assessment |
-| Message | M9 | Conversation | Relationship message |
+| Message | M9 | Conversation | Relationship message with edit/delete governance |
+| BroadcastMessage | M9 | Broadcast | Mentor announcements and community polls |
+| PollVote | M9 | Event | Mentee poll ballot submissions (unique per student) |
 | ProgrammeConfiguration | Cross-cutting | Versioned configuration | Institution-scoped administrator policies |
 | PlacementOutcome | M10 | Imported/long-lived | Authorized placement-outcome correlation data |
-| AuditEntry | Cross-cutting | Append-only | Privileged-action audit |
+| AuditEntry / AuditLog | Cross-cutting / M10 | Append-only | Privileged-action audit trail with mandatory reasons |
 | OutboxEvent | Cross-cutting | Dispatch workflow | Durable asynchronous event |
 
 ---
@@ -705,6 +707,16 @@ The `Action` model represents concrete actionable items created either by studen
 - Deleting an action with `completed === true` is rejected for hard-delete; it is transitioned to `status: "archived"`.
 - This ensures historical milestone completion metrics in institutional program analytics (M10) remain durable and immutable.
 
+### 12.2.4 Daily Planner 3-Ledger Architecture (Ongoing, Completed, Missed)
+Both student and mentor dashboards categorize task records dynamically into three unambiguous operational ledgers:
+1. **Ongoing:** `completed === false` and `dueDate` falls on or after the start of the current local day (active deadline at `23:59:59.999`).
+2. **Completed:** `completed === true` (ordered latest completion timestamp first).
+3. **Missed:** `completed === false` and `dueDate` falls before the start of the current local day.
+
+**Data Retention & Late Completion:**
+- Automated destructive purging of overdue tasks is strictly prohibited. Missed tasks remain visible in the "Missed" ledger to preserve historical accountability.
+- Users can toggle missed tasks late; upon completion, `completed: true` is stamped, `completedAt` is recorded, and reputation points (+20 pts) are awarded idempotently.
+
 ## 12.3 SharedNote Model (`sharedNotes`)
 
 Shared notes allow mentors to publish guidance notes, code review comments, and resource links directly into the student's mentorship workspace.
@@ -778,6 +790,10 @@ The `Message` model supports bilateral, real-time communication scoped strictly 
 | `fileName` | String | No | Original client filename |
 | `fileType` | String | No | MIME type (e.g. `image/png`, `application/pdf`, `text/plain`) |
 | `fileSize` | Number | No | File size in bytes (max 10MB enforced at API boundary) |
+| `isEdited` | Boolean | Yes | Indicates whether message content was edited (default: false) |
+| `editedAt` | Date | No | Exact UTC timestamp when the edit occurred |
+| `isDeleted` | Boolean | Yes | Soft-delete flag displaying "This message was deleted" (default: false) |
+| `deletedAt` | Date | No | Exact UTC timestamp of deletion |
 | `createdAt` | Date | Yes | Creation timestamp (used for reverse-chronological indexing) |
 | `updatedAt` | Date | Yes | Last update timestamp |
 
@@ -785,7 +801,7 @@ The `Message` model supports bilateral, real-time communication scoped strictly 
 
 Alma delivers sub-millisecond bilateral message dispatch via Pusher WebSockets with graceful HTTP long-polling fallback:
 - **Private Channel Naming:** `private-mentorship-${mentorshipId}`
-- **Event Name:** `new-message`
+- **Event Names:** `new-message`, `message-edited`, `message-deleted`
 - **Security Boundary:** Channel authorization requires an active session cookie and enforces that `requestUser._id` equals either `mentorship.studentId` or `mentorship.mentorId`. Third parties cannot subscribe to or listen on private channels.
 
 ## 14.3 Privacy & Contact Detail Shielding (Invariant 2)
@@ -793,6 +809,46 @@ Alma delivers sub-millisecond bilateral message dispatch via Pusher WebSockets w
 - In adherence to Invariant 2, the `Message` document contains only platform user IDs (`senderId`) and role tags.
 - Direct alumni email addresses, phone numbers, and social coordinates are never stored in or returned from message queries.
 - Real-time events publish sanitized message payloads stripped of personal identifiers.
+
+## 14.4 WhatsApp-Style Message Governance & Edit Window
+Sent messages are editable only within an institution-configured time window:
+- Governed by `NEXT_PUBLIC_CHAT_MESSAGE_EDIT_WINDOW_MINUTES` (defaults to 15 minutes if unset).
+- After the window elapses, the server rejects edit mutations with an HTTP 400 error.
+- Deletions are soft (`isDeleted: true`); UI shows `"This message was deleted"` and attachments are purged.
+
+## 14.5 Mentor Broadcasts & Community Polling
+
+Mentors can dispatch broadcast announcements or interactive community polls to all their active mentees simultaneously.
+
+### 14.5.1 BroadcastMessage Model (`broadcastMessages`)
+| Field | Type | Required | Notes |
+|---|---|---:|---|
+| `_id` | ObjectId | Yes | Primary identifier |
+| `mentorId` | ObjectId | Yes | References author mentor `User._id` (indexed) |
+| `type` | String | Yes | `"announcement"` or `"poll"` |
+| `title` | String | Yes | Broadcast topic or poll question |
+| `content` | String | No | Detailed announcement body |
+| `pollOptions` | Array[Object] | No | Array of `{ text: string, votes: number }` |
+| `allowMultipleVotes` | Boolean | No | Allows selecting multiple poll options |
+| `pollExpiresAt` | Date | No | Optional ballot closing date |
+| `isDeleted` | Boolean | Yes | Soft-delete flag (default: false) |
+| `createdAt` | Date | Yes | Creation timestamp |
+| `updatedAt` | Date | Yes | Update timestamp |
+
+### 14.5.2 PollVote Model (`pollVotes`)
+| Field | Type | Required | Notes |
+|---|---|---:|---|
+| `_id` | ObjectId | Yes | Primary identifier |
+| `broadcastId` | ObjectId | Yes | References parent `BroadcastMessage._id` (indexed) |
+| `studentId` | ObjectId | Yes | References voting student `User._id` (indexed) |
+| `selectedOptionIndices`| Array[Number] | Yes | Zero-based indices of chosen options |
+| `createdAt` | Date | Yes | Ballot submission timestamp |
+
+**Unique Voting Constraint:**
+```javascript
+PollVoteSchema.index({ broadcastId: 1, studentId: 1 }, { unique: true });
+```
+Prevents ballot stuffing by ensuring each student votes at most once per poll.
 
 ---
 
@@ -907,6 +963,20 @@ unnecessary personal or restricted contact data.
 
 Audit entries are append-only and must not contain unnecessary personal information.
 
+## 15.5 AuditLog Model (`auditLogs`) — Mandatory Officer Justification Trail
+
+Alma implements an immutable audit log collection specifically recording privileged officer operations, verification decisions, and relationship terminations. Every mutation requires a mandatory, non-empty justification reason.
+
+| Field | Type | Required | Notes |
+|---|---|---:|---|
+| `_id` | ObjectId | Yes | Primary identifier |
+| `officerId` | ObjectId | Yes | References executing officer / user `User._id` (indexed) |
+| `actionType` | String | Yes | `"approve_verification"`, `"reject_verification"`, `"override_capacity"`, `"terminate_mentorship"` |
+| `targetId` | String | Yes | Identifier of target verification request, user, or mentorship |
+| `reason` | String | Yes | Mandatory non-empty justification reason string (trimmed, min 3 chars) |
+| `metadata` | Object | No | Contextual audit metadata (e.g. mentor name, graduation year, prior status) |
+| `createdAt` | Date | Yes | Immutable creation timestamp |
+
 ---
 
 # 16. Entity Relationships and ERD
@@ -942,6 +1012,10 @@ erDiagram
     MENTORSHIP ||--o{ FEEDBACK : receives
     MENTORSHIP ||--o{ ENGAGEMENT_SNAPSHOT : assessed
     MENTORSHIP ||--o{ MESSAGE : contains
+    USER ||--o{ BROADCAST_MESSAGE : creates
+    BROADCAST_MESSAGE ||--o{ POLL_VOTE : collects
+    USER ||--o{ POLL_VOTE : submits
+    USER ||--o{ AUDIT_LOG : audits
 
     INSTITUTION ||--o{ PLACEMENT_OUTCOME : records
     USER ||--o{ PLACEMENT_OUTCOME : has

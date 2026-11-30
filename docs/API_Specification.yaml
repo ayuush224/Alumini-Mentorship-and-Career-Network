@@ -4,11 +4,13 @@ info:
   version: 1.0.0
   description: |
     REST API contract for Project P11 — Verified Alumni Mentorship Matching and Engagement Platform.
-    The API is versioned under /api/v1 and is derived from the P11 PRD, SRS,
-    HLD, and the P11 project specification.
-    Cookie-authenticated state-changing requests require a valid X-CSRF-Token,
-    SameSite cookie policy, and Origin/Referer validation. Access tokens are
-    short-lived; refresh tokens are rotated and revoked server-side.
+    The API is versioned under /api/v1 (with supporting root endpoints under /api/) and is derived from the P11 PRD, SRS, HLD, and live codebase reality.
+    
+    Architecture Note:
+    In Alma's Next.js 16 App Router architecture, web UI mutations (such as messaging, task management, mentor broadcasts, poll voting, and verification reviews) are implemented directly via typed Server Actions in `src/actions/` backed by CSRF validation, Better Auth session cookies, Upstash Redis distributed mutex locks, and atomic MongoDB operations.
+    The REST endpoints documented here provide programmatic access, token lifecycle rotation, discovery retrieval, session slot management, Pusher WebSocket channel authorization, and secure Cloudinary media streaming.
+    
+    Cookie-authenticated state-changing requests require a valid X-CSRF-Token, SameSite cookie policy, and Origin/Referer validation. Access tokens are short-lived; refresh tokens are rotated and revoked server-side.
 
 servers:
   - url: /api/v1

@@ -211,27 +211,30 @@ src/
 * **Approved Meeting Link Allow-List:** [`validateMeetingLink`](file:///D:/nextjs%20project/alma/Alumni-Mentorship-and-Career-Network/src/lib/session-service.ts) validates URLs against secure hosts: `meet.google.com`, `zoom.us`, `meet.jit.si`, and `8x8.vc`, rejecting unsafe protocols or credentials.
 * **15-Minute Link Unlock Gate:** [`serializeSession`](file:///D:/nextjs%20project/alma/Alumni-Mentorship-and-Career-Network/src/lib/session-service.ts) ensures mentees only see the meeting link starting **15 minutes prior to session start time**; prior to that, `meetingLink` is returned as `null` with an informational notice.
 
-### M7 — Goals, Action Items & Gamified Points
-* **Action Subtasks:** Created via [`createTaskAction`](file:///D:/nextjs%20project/alma/Alumni-Mentorship-and-Career-Network/src/app/actions/tasks.ts) with attributes `dueDate`, `addedBy: 'mentor' | 'student'`, and `title`.
-* **Idempotent Point Awarding:** In [`toggleActionCompletion`](file:///D:/nextjs%20project/alma/Alumni-Mentorship-and-Career-Network/src/app/actions/tasks.ts), when a student completes a mentor-assigned task, the system performs a transactional update:
+### M7 — Goals, Action Items & Daily Planner Gamification
+* **Daily Planner 3-Ledger System:** Subtasks are categorized dynamically into **Ongoing** ($\ge$ today), **Completed**, and **Missed** ($<$ today). Overdue tasks are never automatically purged, allowing historical accountability and late completion.
+* **Idempotent Point Awarding (+20 Pts):** In `src/actions/tasks.ts`, when a student completes a mentor-assigned task, the system performs an atomic update:
   $$\text{completedAt} = \text{new Date()}, \quad \$inc: \{ \text{totalPoints}: 20 \}$$
-  The `pointsAwarded` boolean flag prevents duplicate awards if toggled repeatedly.
-* **Shared Notes:** Chronological session notes created via [`createSharedNoteAction`](file:///D:/nextjs%20project/alma/Alumni-Mentorship-and-Career-Network/src/app/actions/chat.ts) attached directly to sessions or active pairings.
+  The `pointsAwarded` boolean flag prevents duplicate awards if toggled repeatedly, even when completed after the scheduled deadline.
+* **Shared Notes:** Chronological session guidance and technical resources created via `createSharedNoteAction` attached directly to sessions or active pairings.
 
 ### M8 — Engagement Health & Inactivity Nudges
 * **Health Categorization:** Evaluated into `thriving`, `healthy`, `at_risk`, and `stalled` based on days since last session, message, or task completion.
 * **Automated Nudge Trigger:** Mentorships with zero meaningful activity for 14+ days are flagged, generating notification alerts via Resend and updating `engagement_snapshots`.
 
-### M9 — Scoped Real-Time Chat & Secure Media Pipeline
-* **Handshake Security:** [`POST /api/pusher/auth`](file:///D:/nextjs%20project/alma/Alumni-Mentorship-and-Career-Network/src/app/api/pusher/auth/route.ts) authorizes Pusher channel subscriptions only after validating the caller's JWT and verifying they are the active `studentId` or `mentorId` on that specific mentorship.
-* **Direct Cloudinary Uploads:** Attachments up to 10MB upload directly to Cloudinary via signed signatures ([`src/lib/cloudinary.ts`](file:///D:/nextjs%20project/alma/Alumni-Mentorship-and-Career-Network/src/lib/cloudinary.ts)), preventing Node.js thread blocking.
-* **Signed Proxy Stream:** [`GET /api/v1/chat/download`](file:///D:/nextjs%20project/alma/Alumni-Mentorship-and-Career-Network/src/app/api/v1/chat/download/route.ts) generates server-signed HMAC URLs and streams files with custom `Content-Disposition`, bypassing Cloudinary free-tier ACL blocks on PDFs and cross-origin download restrictions.
+### M9 — Scoped Real-Time Chat, WhatsApp Governance & Community Polling
+* **Handshake Security:** `POST /api/pusher/auth` authorizes Pusher channel subscriptions only after validating the caller's JWT and verifying they are the active `studentId` or `mentorId` on that specific mentorship.
+* **WhatsApp-Style Chat Governance:** Sent text messages can be modified within an institution-configured time window (`NEXT_PUBLIC_CHAT_MESSAGE_EDIT_WINDOW_MINUTES`, default 15 mins). Senders can soft-delete messages displaying `"This message was deleted"`.
+* **Direct Cloudinary Uploads & Proxy Stream:** Attachments up to 10MB upload directly to Cloudinary. `GET /api/v1/chat/download` generates server-signed HMAC URLs and streams files with custom `Content-Disposition`, bypassing Cloudinary free-tier ACL blocks on PDFs.
+* **Mentor Broadcast Announcements & Live Polling:** Mentors dispatch announcements to all active mentees simultaneously and publish single- or multi-choice polls with live vote tallying and voter breakdown inspection.
 
-### M10 — Program Analytics & Native MongoDB Aggregations
-* **Native 12-Month Pipeline:** [`fetchStudent12MonthAnalytics`](file:///D:/nextjs%20project/alma/Alumni-Mentorship-and-Career-Network/src/lib/utils/analytics.ts) executes a native MongoDB aggregation grouping by `YYYY-MM` using `$dateToString`.
+### M10 — Program Analytics, Officer Command Center & Immutable Audit Trail
+* **Dedicated Officer Portal (`/officer`):** Features a verification review queue, department capacity watchdog, relationship momentum tracker, and program reports.
+* **Mandatory Officer Justifications:** Every verification approval, rejection, or capacity override strictly mandates a non-empty justification reason recorded permanently in the append-only `AuditLog` collection.
+* **Bilateral Mentorship Termination:** Allows students or mentors to disconnect an active pairing with structured closure reasons, atomically decrementing mentor capacity.
+* **Native 12-Month Pipeline:** `fetchStudent12MonthAnalytics` executes a native MongoDB aggregation grouping by `YYYY-MM` using `$dateToString`.
 * **80/20 Weighted Score:** Computes weighted performance inside the aggregation pipeline:
   $$\text{WeightedScore} = (\text{MentorCompletionRate} \times 0.8) + (\text{StudentCompletionRate} \times 0.2)$$
-* **Next.js Caching:** Utilizes `unstable_cache` tagged with `student-analytics-${studentId}` for sub-50ms dashboard page loads.
 
 ---
 
