@@ -20,12 +20,19 @@ import {
   Crop,
   ArrowUp,
   Volume2,
+  Pencil,
+  Trash2,
+  MoreVertical,
+  Ban,
+  Check,
 } from "lucide-react";
 import { MentorBroadcastFeed } from "./mentor-broadcast-feed";
 import {
   sendMessageAction,
   fetchMessagesAction,
   uploadChatAttachmentAction,
+  editMessageAction,
+  deleteMessageAction,
   ChatMessageItem,
 } from "@/actions/chat";
 import { getPusherClient } from "@/lib/pusher-client";
@@ -99,6 +106,12 @@ export function MentorChatWorkspace({
   const [isSending, setIsSending] = useState(false);
   const [isConnected, setIsConnected] = useState(false);
 
+  // WhatsApp-Style Edit and Delete States
+  const [editingMessage, setEditingMessage] = useState<{ id: string; text: string } | null>(null);
+  const [activeMenuMessageId, setActiveMenuMessageId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const draftBackupRef = useRef<string>("");
+
   const [pendingAttachment, setPendingAttachment] = useState<{
     file: File;
     previewUrl?: string;
@@ -108,6 +121,33 @@ export function MentorChatWorkspace({
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Click-outside and Escape key listener for message action menus and edit mode
+  useEffect(() => {
+    const handleGlobalClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest("[data-message-menu]")) {
+        setActiveMenuMessageId(null);
+      }
+    };
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setActiveMenuMessageId(null);
+        if (editingMessage) {
+          setEditingMessage(null);
+          setInputValue(draftBackupRef.current);
+          setActionError(null);
+        }
+      }
+    };
+
+    window.addEventListener("click", handleGlobalClick);
+    window.addEventListener("keydown", handleGlobalKeyDown);
+    return () => {
+      window.removeEventListener("click", handleGlobalClick);
+      window.removeEventListener("keydown", handleGlobalKeyDown);
+    };
+  }, [editingMessage]);
 
   // Restore saved draft from localStorage when switching mentees
   useEffect(() => {
@@ -153,6 +193,9 @@ export function MentorChatWorkspace({
     let isMounted = true;
     setIsLoadingMessages(true);
     setPendingAttachment(null);
+    setEditingMessage(null);
+    setActiveMenuMessageId(null);
+    setActionError(null);
 
     fetchMessagesAction(selectedMentee.mentorshipId)
       .then((res) => {
@@ -204,6 +247,33 @@ export function MentorChatWorkspace({
         }
         return [...prev, incoming];
       });
+    });
+
+    channel.bind("message-edited", (payload: { messageId: string; content: string; isEdited: boolean; editedAt: string }) => {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === payload.messageId
+            ? { ...m, content: payload.content, isEdited: true, editedAt: payload.editedAt }
+            : m
+        )
+      );
+    });
+
+    channel.bind("message-deleted", (payload: { messageId: string; isDeleted: boolean; deletedAt: string }) => {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === payload.messageId
+            ? {
+                ...m,
+                isDeleted: true,
+                deletedAt: payload.deletedAt,
+                content: "",
+                fileUrl: undefined,
+                fileName: undefined,
+              }
+            : m
+        )
+      );
     });
 
     // MEMORY LEAK PREVENTION: Cleanup subscription on unmount or mentorshipId switch
@@ -282,6 +352,63 @@ export function MentorChatWorkspace({
   };
 
   // =========================================================================
+  // WHATSAPP-STYLE EDIT & DELETE HANDLERS
+  // =========================================================================
+  const handleStartEdit = (msg: ChatMessageItem) => {
+    const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
+    const timeElapsed = Date.now() - new Date(msg.createdAt).getTime();
+    if (timeElapsed > FIFTEEN_MINUTES_MS) {
+      alert("Messages can only be edited within 15 minutes of sending.");
+      setActiveMenuMessageId(null);
+      return;
+    }
+
+    draftBackupRef.current = inputValue;
+    setPendingAttachment(null);
+    setEditingMessage({ id: msg.id, text: msg.content || "" });
+    setInputValue(msg.content || "");
+    setActiveMenuMessageId(null);
+    setActionError(null);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingMessage(null);
+    setInputValue(draftBackupRef.current);
+    setActionError(null);
+  };
+
+  const handleDeleteMessage = async (msgId: string) => {
+    if (!window.confirm("Delete message for everyone? This will replace the message content.")) {
+      return;
+    }
+    setActiveMenuMessageId(null);
+    setActionError(null);
+    try {
+      const res = await deleteMessageAction(msgId);
+      if (!res.success) {
+        alert(res.error || "Failed to delete message.");
+      } else {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === msgId
+              ? {
+                  ...m,
+                  isDeleted: true,
+                  deletedAt: new Date().toISOString(),
+                  content: "",
+                  fileUrl: undefined,
+                  fileName: undefined,
+                }
+              : m
+          )
+        );
+      }
+    } catch {
+      alert("Network error deleting message.");
+    }
+  };
+
+  // =========================================================================
   // OPTIMISTIC MESSAGE TRANSMISSION + WHATSAPP-STYLE UPLOAD
   // =========================================================================
   const handleSendMessage = async (e?: React.FormEvent) => {
@@ -289,6 +416,39 @@ export function MentorChatWorkspace({
     if (!selectedMentee || isSending) return;
 
     const content = inputValue.trim();
+
+    // Handle Edit Submission
+    if (editingMessage) {
+      if (!content) {
+        setActionError("Message cannot be empty. Please enter text or cancel editing.");
+        return;
+      }
+      setIsSending(true);
+      setActionError(null);
+      try {
+        const res = await editMessageAction(editingMessage.id, content);
+        if (!res.success || !res.message) {
+          setActionError(res.error || "Failed to edit message.");
+        } else {
+          const updated = res.message;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === updated.id
+                ? { ...m, content: updated.content, isEdited: true, editedAt: updated.editedAt }
+                : m
+            )
+          );
+          setEditingMessage(null);
+          setInputValue(draftBackupRef.current);
+        }
+      } catch {
+        setActionError("Network error editing message.");
+      } finally {
+        setIsSending(false);
+      }
+      return;
+    }
+
     const attachment = pendingAttachment;
 
     if (!content && !attachment) return;
@@ -592,162 +752,265 @@ export function MentorChatWorkspace({
                     });
                     const isImage = isImageFile(msg.fileType, msg.fileName, msg.fileUrl);
 
+                    // WhatsApp-Style Tombstone for Deleted Messages
+                    if (msg.isDeleted) {
+                      return (
+                        <div
+                          key={msg.id}
+                          className={`flex flex-col ${isFromMe ? "items-end" : "items-start"}`}
+                        >
+                          <div
+                            className={`max-w-md px-3.5 py-2 rounded-2xl text-xs sm:text-sm italic flex items-center gap-2 select-none border ${
+                              isFromMe
+                                ? "bg-stone-100/90 border-dashed border-stone-300 text-stone-500 rounded-tr-none"
+                                : "bg-stone-100/70 border-dashed border-stone-200 text-stone-500 rounded-tl-none"
+                            }`}
+                          >
+                            <Ban className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                            <span>
+                              {isFromMe ? "You deleted this message" : "This message was deleted"}
+                            </span>
+                          </div>
+                          <span className="text-[10px] text-stone-400 mt-1 font-mono px-1">
+                            {timeFormatted}
+                          </span>
+                        </div>
+                      );
+                    }
+
                     return (
                       <div
                         key={msg.id}
                         className={`flex flex-col ${isFromMe ? "items-end" : "items-start"}`}
                       >
-                        <div
-                          className={`max-w-md px-4 py-2.5 rounded-2xl text-xs sm:text-sm leading-relaxed shadow-2xs ${
-                            isFromMe
-                              ? "bg-primary-600 text-white rounded-tr-none"
-                              : "bg-white border border-stone-200 text-stone-900 rounded-tl-none"
-                          }`}
-                        >
-                          {msg.content && (
-                            <p className="whitespace-pre-wrap break-words">{msg.content}</p>
-                          )}
+                        <div className={`relative group flex items-center gap-1.5 ${isFromMe ? "flex-row-reverse" : "flex-row"}`}>
+                          {/* Message Bubble */}
+                          <div
+                            className={`max-w-md px-4 py-2.5 rounded-2xl text-xs sm:text-sm leading-relaxed shadow-2xs ${
+                              isFromMe
+                                ? "bg-primary-600 text-white rounded-tr-none"
+                                : "bg-white border border-stone-200 text-stone-900 rounded-tl-none"
+                            }`}
+                          >
+                            {msg.content && (
+                              <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+                            )}
 
-                          {/* Cloudinary File Attachment Preview */}
-                          {msg.fileUrl && (
-                            <div
-                              className={
-                                msg.content
-                                  ? `mt-2 pt-2 border-t ${isFromMe ? "border-white/20" : "border-stone-100"}`
-                                  : ""
-                              }
-                            >
-                              {isImage ? (
-                                <div className="relative group rounded-xl overflow-hidden border border-stone-200/80 bg-stone-900/5">
-                                  <a
-                                    href={msg.fileUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="block hover:opacity-95 transition-opacity"
-                                  >
-                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img
-                                      src={msg.fileUrl}
-                                      alt={msg.fileName || "Image attachment"}
-                                      className="max-h-60 max-w-full rounded-xl object-contain mx-auto"
-                                      loading="lazy"
-                                    />
-                                  </a>
-
-                                  {/* WhatsApp-Style Round Uploading Overlay */}
-                                  {msg.isUploading && (
-                                    <div className="absolute inset-0 bg-black/55 backdrop-blur-2xs flex flex-col items-center justify-center transition-all z-10">
-                                      <div className="relative w-12 h-12 rounded-full bg-black/80 border border-white/40 flex items-center justify-center text-white shadow-2xl">
-                                        <svg className="w-12 h-12 -rotate-90 animate-spin text-primary-400" viewBox="0 0 48 48">
-                                          <circle
-                                            cx="24"
-                                            cy="24"
-                                            r="18"
-                                            stroke="currentColor"
-                                            strokeWidth="3.5"
-                                            fill="none"
-                                            strokeDasharray="113.1"
-                                            strokeDashoffset="38"
-                                            strokeLinecap="round"
-                                          />
-                                        </svg>
-                                        <div className="absolute inset-0 flex items-center justify-center">
-                                          <ArrowUp className="w-4.5 h-4.5 text-white animate-bounce" />
-                                        </div>
-                                      </div>
-                                      <span className="text-[10px] font-semibold text-white/95 mt-2 bg-black/70 px-2.5 py-0.5 rounded-full border border-white/20 shadow-sm">
-                                        Uploading...
-                                      </span>
-                                    </div>
-                                  )}
-
-                                  {/* Quick download button for images */}
-                                  {!msg.isUploading && (
+                            {/* Cloudinary File Attachment Preview */}
+                            {msg.fileUrl && (
+                              <div
+                                className={
+                                  msg.content
+                                    ? `mt-2 pt-2 border-t ${isFromMe ? "border-white/20" : "border-stone-100"}`
+                                    : ""
+                                }
+                              >
+                                {isImage ? (
+                                  <div className="relative group/img rounded-xl overflow-hidden border border-stone-200/80 bg-stone-900/5">
                                     <a
-                                      href={getAttachmentDownloadUrl(msg.fileUrl, msg.fileName)}
-                                      download={msg.fileName || "image"}
+                                      href={msg.fileUrl}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="absolute top-2 right-2 p-1.5 rounded-lg bg-stone-900/70 hover:bg-stone-900 text-white opacity-0 group-hover:opacity-100 transition-opacity shadow-md"
-                                      title="Download full image"
+                                      className="block hover:opacity-95 transition-opacity"
                                     >
-                                      <Download className="w-3.5 h-3.5" />
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img
+                                        src={msg.fileUrl}
+                                        alt={msg.fileName || "Image attachment"}
+                                        className="max-h-60 max-w-full rounded-xl object-contain mx-auto"
+                                        loading="lazy"
+                                      />
                                     </a>
-                                  )}
-                                </div>
-                              ) : (
-                                (() => {
-                                  const fileInfo = getFileTypeInfo(msg.fileName, msg.fileType);
-                                  const downloadUrl = getAttachmentDownloadUrl(msg.fileUrl, msg.fileName);
 
-                                  return (
-                                    <div
-                                      className={`flex items-center gap-3 p-2.5 rounded-xl border transition-all ${
-                                        isFromMe
-                                          ? "bg-white/15 border-white/25 text-white"
-                                          : "bg-stone-50 border-stone-200 text-stone-800"
-                                      }`}
-                                    >
+                                    {/* WhatsApp-Style Round Uploading Overlay */}
+                                    {msg.isUploading && (
+                                      <div className="absolute inset-0 bg-black/55 backdrop-blur-2xs flex flex-col items-center justify-center transition-all z-10">
+                                        <div className="relative w-12 h-12 rounded-full bg-black/80 border border-white/40 flex items-center justify-center text-white shadow-2xl">
+                                          <svg className="w-12 h-12 -rotate-90 animate-spin text-primary-400" viewBox="0 0 48 48">
+                                            <circle
+                                              cx="24"
+                                              cy="24"
+                                              r="18"
+                                              stroke="currentColor"
+                                              strokeWidth="3.5"
+                                              fill="none"
+                                              strokeDasharray="113.1"
+                                              strokeDashoffset="38"
+                                              strokeLinecap="round"
+                                            />
+                                          </svg>
+                                          <div className="absolute inset-0 flex items-center justify-center">
+                                            <ArrowUp className="w-4.5 h-4.5 text-white animate-bounce" />
+                                          </div>
+                                        </div>
+                                        <span className="text-[10px] font-semibold text-white/95 mt-2 bg-black/70 px-2.5 py-0.5 rounded-full border border-white/20 shadow-sm">
+                                          Uploading...
+                                        </span>
+                                      </div>
+                                    )}
+
+                                    {/* Quick download button for images */}
+                                    {!msg.isUploading && (
+                                      <a
+                                        href={getAttachmentDownloadUrl(msg.fileUrl, msg.fileName)}
+                                        download={msg.fileName || "image"}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="absolute top-2 right-2 p-1.5 rounded-lg bg-stone-900/70 hover:bg-stone-900 text-white opacity-0 group-hover/img:opacity-100 transition-opacity shadow-md"
+                                        title="Download full image"
+                                      >
+                                        <Download className="w-3.5 h-3.5" />
+                                      </a>
+                                    )}
+                                  </div>
+                                ) : (
+                                  (() => {
+                                    const fileInfo = getFileTypeInfo(msg.fileName, msg.fileType);
+                                    const downloadUrl = getAttachmentDownloadUrl(msg.fileUrl, msg.fileName);
+
+                                    return (
                                       <div
-                                        className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border text-[10px] font-black tracking-wider ${
+                                        className={`flex items-center gap-3 p-2.5 rounded-xl border transition-all ${
                                           isFromMe
-                                            ? "bg-white/20 border-white/30 text-white"
-                                            : `${fileInfo.badgeBg} ${fileInfo.badgeText}`
+                                            ? "bg-white/15 border-white/25 text-white"
+                                            : "bg-stone-50 border-stone-200 text-stone-800"
                                         }`}
                                       >
-                                        {fileInfo.badge}
-                                      </div>
-                                      <div className="flex-1 min-w-0 pr-2">
-                                        <p className="text-xs font-semibold truncate leading-tight">
-                                          {msg.fileName || "Attached Document"}
-                                        </p>
-                                        <p
-                                          className={`text-[10px] mt-0.5 font-mono ${
-                                            isFromMe ? "text-white/80" : "text-stone-400"
-                                          }`}
-                                        >
-                                          {fileInfo.label} &bull; {formatAttachmentBytes(msg.fileSize) || "Download"}
-                                        </p>
-                                      </div>
-                                      <div className="flex items-center gap-1 shrink-0">
-                                        <a
-                                          href={getAttachmentViewUrl(msg.fileUrl, msg.fileName)}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                        <div
+                                          className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border text-[10px] font-black tracking-wider ${
                                             isFromMe
-                                              ? "hover:bg-white/20 text-white/90 hover:text-white"
-                                              : "hover:bg-stone-200 text-stone-500 hover:text-stone-800"
+                                              ? "bg-white/20 border-white/30 text-white"
+                                              : `${fileInfo.badgeBg} ${fileInfo.badgeText}`
                                           }`}
-                                          title="Open / View document"
                                         >
-                                          <ExternalLink className="w-3.5 h-3.5" />
-                                        </a>
-                                        <a
-                                          href={downloadUrl}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          download={msg.fileName || "document"}
-                                          className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                                            isFromMe
-                                              ? "hover:bg-white/20 text-white/90 hover:text-white"
-                                              : "hover:bg-stone-200 text-stone-500 hover:text-stone-800"
-                                          }`}
-                                          title="Download to computer"
-                                        >
-                                          <Download className="w-3.5 h-3.5" />
-                                        </a>
+                                          {fileInfo.badge}
+                                        </div>
+                                        <div className="flex-1 min-w-0 pr-2">
+                                          <p className="text-xs font-semibold truncate leading-tight">
+                                            {msg.fileName || "Attached Document"}
+                                          </p>
+                                          <p
+                                            className={`text-[10px] mt-0.5 font-mono ${
+                                              isFromMe ? "text-white/80" : "text-stone-400"
+                                            }`}
+                                          >
+                                            {fileInfo.label} &bull; {formatAttachmentBytes(msg.fileSize) || "Download"}
+                                          </p>
+                                        </div>
+                                        <div className="flex items-center gap-1 shrink-0">
+                                          <a
+                                            href={getAttachmentViewUrl(msg.fileUrl, msg.fileName)}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                              isFromMe
+                                                ? "hover:bg-white/20 text-white/90 hover:text-white"
+                                                : "hover:bg-stone-200 text-stone-500 hover:text-stone-800"
+                                            }`}
+                                            title="Open / View document"
+                                          >
+                                            <ExternalLink className="w-3.5 h-3.5" />
+                                          </a>
+                                          <a
+                                            href={downloadUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            download={msg.fileName || "document"}
+                                            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                              isFromMe
+                                                ? "hover:bg-white/20 text-white/90 hover:text-white"
+                                                : "hover:bg-stone-200 text-stone-500 hover:text-stone-800"
+                                            }`}
+                                            title="Download to computer"
+                                          >
+                                            <Download className="w-3.5 h-3.5" />
+                                          </a>
+                                        </div>
                                       </div>
-                                    </div>
-                                  );
-                                })()
+                                    );
+                                  })()
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* 3-Dots Action Menu for Sender */}
+                          {isFromMe && !msg.isUploading && !msg.id.startsWith("temp-") && (
+                            <div className="relative shrink-0" data-message-menu>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveMenuMessageId(activeMenuMessageId === msg.id ? null : msg.id);
+                                }}
+                                className={`p-1 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-200/80 transition-all cursor-pointer ${
+                                  activeMenuMessageId === msg.id
+                                    ? "opacity-100 bg-stone-200/80"
+                                    : "opacity-0 group-hover:opacity-100 focus:opacity-100"
+                                }`}
+                                title="Message options"
+                              >
+                                <MoreVertical className="w-3.5 h-3.5" />
+                              </button>
+
+                              {/* Dropdown Menu */}
+                              {activeMenuMessageId === msg.id && (
+                                <div
+                                  className="absolute right-0 bottom-full mb-1 z-30 w-44 bg-white rounded-xl shadow-lg border border-stone-200 py-1 text-xs animate-in fade-in-50 zoom-in-95"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {/* Text-Only Edit: Blocked if file attachment exists or >15 min */}
+                                  {!msg.fileUrl && (
+                                    (() => {
+                                      const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
+                                      const isWithinWindow = Date.now() - new Date(msg.createdAt).getTime() <= FIFTEEN_MINUTES_MS;
+                                      return (
+                                        <button
+                                          type="button"
+                                          disabled={!isWithinWindow}
+                                          onClick={() => handleStartEdit(msg)}
+                                          className={`w-full px-3 py-2 flex items-center gap-2 text-left transition-colors cursor-pointer ${
+                                            isWithinWindow
+                                              ? "text-stone-700 hover:bg-stone-50 hover:text-stone-900"
+                                              : "text-stone-400 opacity-60 cursor-not-allowed"
+                                          }`}
+                                          title={isWithinWindow ? "Edit message" : "Edit window expired (15 min limit)"}
+                                        >
+                                          <Pencil className="w-3.5 h-3.5 text-stone-500" />
+                                          <div className="flex-1 min-w-0">
+                                            <span className="font-medium">Edit</span>
+                                            {!isWithinWindow && (
+                                              <span className="block text-[10px] text-stone-400 font-mono">&gt;15m ago</span>
+                                            )}
+                                          </div>
+                                        </button>
+                                      );
+                                    })()
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteMessage(msg.id)}
+                                    className="w-full px-3 py-2 flex items-center gap-2 text-left text-red-600 hover:bg-red-50 hover:text-red-700 font-medium transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                                    <span>Delete for everyone</span>
+                                  </button>
+                                </div>
                               )}
                             </div>
                           )}
                         </div>
-                        <span className="text-[10px] text-stone-400 mt-1 font-mono px-1">
-                          {timeFormatted}
-                        </span>
+
+                        {/* Message Timestamp & Edited Tag */}
+                        <div className="flex items-center gap-1 text-[10px] text-stone-400 mt-1 font-mono px-1">
+                          <span>{timeFormatted}</span>
+                          {msg.isEdited && (
+                            <span className="text-stone-400 font-sans italic font-normal">
+                              &bull; Edited
+                            </span>
+                          )}
+                        </div>
                       </div>
                     );
                   })
@@ -757,8 +1020,51 @@ export function MentorChatWorkspace({
 
               {/* Message Input Bar */}
               <div className="p-4 bg-white border-t border-stone-200">
+                {/* Action Error Notification */}
+                {actionError && (
+                  <div className="max-w-4xl mx-auto mb-2 px-3 py-1.5 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs flex items-center justify-between gap-2">
+                    <span>{actionError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setActionError(null)}
+                      className="text-red-500 hover:text-red-700"
+                      title="Dismiss error"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {/* WhatsApp-Style Editing Banner */}
+                {editingMessage && (
+                  <div className="max-w-4xl mx-auto mb-2 px-3 py-2 bg-amber-50/90 border border-amber-200/90 rounded-xl flex items-center justify-between gap-3 text-xs animate-in slide-in-from-bottom-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-6 h-6 rounded-lg bg-amber-200/60 text-amber-800 flex items-center justify-center shrink-0">
+                        <Pencil className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold text-amber-900 uppercase tracking-wide">
+                          Editing Message
+                        </p>
+                        <p className="text-xs text-amber-800/90 truncate italic">
+                          &ldquo;{editingMessage.text}&rdquo;
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCancelEdit}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-amber-100 text-amber-800 font-semibold text-[11px] transition-colors cursor-pointer shrink-0"
+                      title="Cancel editing (Esc)"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Cancel</span>
+                    </button>
+                  </div>
+                )}
+
                 {/* Pending Attachment Preview Bar */}
-                {pendingAttachment && (
+                {!editingMessage && pendingAttachment && (
                   <div className="max-w-4xl mx-auto mb-2.5 p-2.5 bg-stone-50 rounded-xl border border-stone-200 flex items-center justify-between gap-3 text-xs shadow-xs animate-in fade-in slide-in-from-bottom-1 duration-150">
                     <div className="flex items-center gap-2.5 min-w-0">
                       {pendingAttachment.previewUrl ? (
@@ -827,23 +1133,27 @@ export function MentorChatWorkspace({
                     className="hidden"
                   />
 
-                  {/* Attachment Button */}
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={isSending}
-                    className="p-2.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-500 hover:text-stone-800 transition-colors disabled:opacity-50"
-                    title="Attach image or document"
-                  >
-                    <Paperclip className="w-4 h-4" />
-                  </button>
+                  {/* Attachment Button: Hidden when editing text */}
+                  {!editingMessage && (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={isSending}
+                      className="p-2.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-500 hover:text-stone-800 transition-colors disabled:opacity-50"
+                      title="Attach image or document"
+                    >
+                      <Paperclip className="w-4 h-4" />
+                    </button>
+                  )}
 
                   <input
                     type="text"
                     value={inputValue}
                     onChange={(e) => handleInputChange(e.target.value)}
                     placeholder={
-                      pendingAttachment
+                      editingMessage
+                        ? "Edit message... (Press Esc to cancel)"
+                        : pendingAttachment
                         ? "Add an optional caption..."
                         : `Type message to ${selectedMentee.name}...`
                     }
@@ -854,12 +1164,27 @@ export function MentorChatWorkspace({
                     type="submit"
                     disabled={
                       isSending ||
-                      (!inputValue.trim() && !pendingAttachment)
+                      (editingMessage
+                        ? !inputValue.trim()
+                        : !inputValue.trim() && !pendingAttachment)
                     }
-                    className="inline-flex items-center justify-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-semibold text-xs sm:text-sm transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                    className={`inline-flex items-center justify-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-xl text-white font-semibold text-xs sm:text-sm transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed ${
+                      editingMessage
+                        ? "bg-amber-600 hover:bg-amber-700"
+                        : "bg-primary-600 hover:bg-primary-700"
+                    }`}
                   >
-                    <Send className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Send</span>
+                    {editingMessage ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Update</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Send</span>
+                      </>
+                    )}
                   </button>
                 </form>
               </div>

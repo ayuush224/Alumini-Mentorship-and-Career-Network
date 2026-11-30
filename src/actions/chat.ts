@@ -21,6 +21,10 @@ export interface ChatMessageItem {
   fileSize?: number;
   createdAt: string; // ISO
   isUploading?: boolean;
+  isEdited?: boolean;
+  editedAt?: string;
+  isDeleted?: boolean;
+  deletedAt?: string;
 }
 
 export interface SharedNoteItem {
@@ -271,6 +275,10 @@ export async function fetchMessagesAction(
       fileType: m.fileType || undefined,
       fileSize: m.fileSize || undefined,
       createdAt: m.createdAt.toISOString(),
+      isEdited: Boolean(m.isEdited),
+      editedAt: m.editedAt ? new Date(m.editedAt).toISOString() : undefined,
+      isDeleted: Boolean(m.isDeleted),
+      deletedAt: m.deletedAt ? new Date(m.deletedAt).toISOString() : undefined,
     }));
 
     return {
@@ -280,6 +288,160 @@ export async function fetchMessagesAction(
   } catch (error) {
     console.error("fetchMessagesAction error:", error);
     return { success: false, error: "Failed to load message history." };
+  }
+}
+
+/**
+ * WhatsApp-style Edit Message Action:
+ * - Text messages only (media attachments cannot be edited).
+ * - Only author can edit within a 15-minute window from send time.
+ * - Broadcasts real-time "message-edited" Pusher event.
+ */
+export async function editMessageAction(
+  messageId: string,
+  newContent: string
+): Promise<{ success: boolean; message?: ChatMessageItem; error?: string }> {
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUser();
+    if (!userId) {
+      return { success: false, error: "Authentication required to edit messages." };
+    }
+
+    if (!messageId || !mongoose.Types.ObjectId.isValid(messageId)) {
+      return { success: false, error: "Invalid message ID." };
+    }
+
+    const message = await Message.findById(messageId);
+    if (!message) {
+      return { success: false, error: "Message not found." };
+    }
+
+    // Only the original author can edit
+    if (String(message.senderId) !== userId) {
+      return { success: false, error: "Forbidden: You can only edit your own messages." };
+    }
+
+    // Deleted messages cannot be edited
+    if (message.isDeleted) {
+      return { success: false, error: "Cannot edit a deleted message." };
+    }
+
+    // Files/photos cannot be edited (WhatsApp rule)
+    if (message.fileUrl) {
+      return {
+        success: false,
+        error: "Media attachments cannot be edited. You can delete the message instead.",
+      };
+    }
+
+    // 15-Minute Edit Window Ceiling
+    const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
+    const timeElapsed = Date.now() - message.createdAt.getTime();
+    if (timeElapsed > FIFTEEN_MINUTES_MS) {
+      return {
+        success: false,
+        error: "Messages can only be edited within 15 minutes of sending.",
+      };
+    }
+
+    const trimmed = newContent.trim();
+    if (!trimmed) {
+      return {
+        success: false,
+        error: "Message content cannot be empty. Use delete instead.",
+      };
+    }
+
+    message.content = trimmed;
+    message.isEdited = true;
+    message.editedAt = new Date();
+    await message.save();
+
+    const serialized: ChatMessageItem = {
+      id: String(message._id),
+      mentorshipId: String(message.mentorshipId),
+      senderId: String(message.senderId),
+      senderRole: message.senderRole,
+      content: message.content,
+      createdAt: message.createdAt.toISOString(),
+      isEdited: true,
+      editedAt: message.editedAt.toISOString(),
+      isDeleted: false,
+    };
+
+    // Broadcast in-place update via Pusher
+    await broadcastMessage(String(message.mentorshipId), "message-edited", {
+      messageId: String(message._id),
+      mentorshipId: String(message.mentorshipId),
+      content: serialized.content,
+      isEdited: true,
+      editedAt: serialized.editedAt,
+    });
+
+    return { success: true, message: serialized };
+  } catch (error) {
+    console.error("editMessageAction error:", error);
+    return { success: false, error: "Failed to edit message." };
+  }
+}
+
+/**
+ * WhatsApp-style Delete Message Action ("Delete for Everyone"):
+ * - Author wipes content and marks message as deleted.
+ * - Preserves sequence and timestamp with "You deleted this message" tombstone.
+ * - Broadcasts real-time "message-deleted" Pusher event.
+ */
+export async function deleteMessageAction(
+  messageId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUser();
+    if (!userId) {
+      return { success: false, error: "Authentication required to delete messages." };
+    }
+
+    if (!messageId || !mongoose.Types.ObjectId.isValid(messageId)) {
+      return { success: false, error: "Invalid message ID." };
+    }
+
+    const message = await Message.findById(messageId);
+    if (!message) {
+      return { success: false, error: "Message not found." };
+    }
+
+    // Only the original author can delete
+    if (String(message.senderId) !== userId) {
+      return { success: false, error: "Forbidden: You can only delete your own messages." };
+    }
+
+    if (message.isDeleted) {
+      return { success: false, error: "Message is already deleted." };
+    }
+
+    // Wipe sensitive payload data
+    message.isDeleted = true;
+    message.deletedAt = new Date();
+    message.content = "";
+    message.fileUrl = null;
+    message.fileName = null;
+    message.fileType = null;
+    message.fileSize = null;
+    await message.save();
+
+    // Broadcast in-place tombstone update via Pusher
+    await broadcastMessage(String(message.mentorshipId), "message-deleted", {
+      messageId: String(message._id),
+      mentorshipId: String(message.mentorshipId),
+      isDeleted: true,
+      deletedAt: message.deletedAt.toISOString(),
+    });
+
+    return { success: true };
+  } catch (error) {
+    console.error("deleteMessageAction error:", error);
+    return { success: false, error: "Failed to delete message." };
   }
 }
 

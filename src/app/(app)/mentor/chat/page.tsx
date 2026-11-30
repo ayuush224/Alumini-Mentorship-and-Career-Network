@@ -105,7 +105,9 @@ export default async function MentorChatPage(props: MentorChatPageProps) {
               name: (studentUser.name as string) || "Student Mentee",
               major,
               avatarUrl,
-              lastMessage: lastMsg?.content
+              lastMessage: lastMsg?.isDeleted
+                ? "🚫 This message was deleted"
+                : lastMsg?.content
                 ? lastMsg.content
                 : lastMsg?.fileUrl
                 ? "📎 Sent an attachment"
