@@ -16,11 +16,10 @@ export default async function DashboardPage() {
       ) {
         redirect("/mentor/dashboard");
       }
-      if (payload?.role === "administrator" || payload?.role === "admin") {
-        redirect("/admin");
-      }
       if (
         payload?.role === "alumni_relations_officer" ||
+        payload?.role === "administrator" ||
+        payload?.role === "admin" ||
         payload?.role === "placement_officer"
       ) {
         redirect("/officer");
