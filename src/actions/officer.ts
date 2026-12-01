@@ -392,6 +392,25 @@ export async function getOfficerDashboardData(): Promise<OfficerDashboardResult>
       }
     }
 
+    // Resolve alumnus names for recent audit logs
+    const alumnusIdsToLookup = [
+      ...new Set(
+        recentAuditLogs
+          .map((l) => (l.details as Record<string, unknown> | undefined)?.alumnusId)
+          .filter((id): id is string => typeof id === "string" && Boolean(id))
+      ),
+    ];
+    const alumnusNameMap: Record<string, string> = {};
+    if (alumnusIdsToLookup.length > 0) {
+      const validObjectIds = alumnusIdsToLookup.filter((id) => mongoose.Types.ObjectId.isValid(id));
+      if (validObjectIds.length > 0) {
+        const foundUsers = await User.find({ _id: { $in: validObjectIds } }).select("_id name email").lean();
+        foundUsers.forEach((u) => {
+          alumnusNameMap[String(u._id)] = u.name || (u.email ? u.email.split("@")[0] : "Alumnus");
+        });
+      }
+    }
+
     const result: OfficerDashboardSuccess = {
       success: true,
       officer: {
@@ -428,14 +447,20 @@ export async function getOfficerDashboardData(): Promise<OfficerDashboardResult>
       saturatedMentors: saturatedMentors.slice(0, 5),
       recentVerifications,
       recentPairings,
-      auditLogs: recentAuditLogs.map((log) => ({
-        id: String(log._id),
-        action: log.action,
-        resource: log.resource,
-        timestamp: log.timestamp ? log.timestamp.toISOString() : new Date().toISOString(),
-        actorRole: log.actorRole || "alumni_relations_officer",
-        details: log.details || {},
-      })),
+      auditLogs: recentAuditLogs.map((log) => {
+        const details = { ...((log.details as Record<string, unknown>) || {}) };
+        if (details.alumnusId && !details.alumnusName && alumnusNameMap[String(details.alumnusId)]) {
+          details.alumnusName = alumnusNameMap[String(details.alumnusId)];
+        }
+        return {
+          id: String(log._id),
+          action: log.action,
+          resource: log.resource,
+          timestamp: log.timestamp ? log.timestamp.toISOString() : new Date().toISOString(),
+          actorRole: log.actorRole || "alumni_relations_officer",
+          details,
+        };
+      }),
     };
 
     // Cache computed snapshot in Upstash Redis
@@ -607,20 +632,30 @@ export async function decideVerification(
     }
 
     // Send email notification to Alumnus via Resend
+    let alumnusName = "Alumnus";
     try {
-      const alumnus = await User.findById(verificationReq.userId).lean();
+      const [alumnus, instDoc] = await Promise.all([
+        User.findById(verificationReq.userId).lean(),
+        Institution.findOne({ code: institutionId }).lean(),
+      ]);
+      const institutionName = instDoc?.name || "Apex Institute of Technology";
+
+      if (alumnus?.name) {
+        alumnusName = alumnus.name;
+      }
+
       if (alumnus?.email) {
         const resendApiKey = process.env.RESEND_API_KEY;
         const fromEmail = process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev";
         const appUrl = process.env.BETTER_AUTH_URL || "http://localhost:3000";
 
         if (decision === "verified") {
-          const subject = "Congratulations! Your Alma Alumni Verification is Approved 🎉";
-          const bodyText = `Hello ${alumnus.name || "Alumnus"},\n\nGreat news! Your alumni verification request for Lovely Professional University has been reviewed and approved by the Alumni Relations Office.\n\nYour Mentor Workspace is now unlocked, and students can now discover you in the mentor directory.\n\nSign in to your account\n\nWarm regards,\nAlumni Relations Office\nLovely Professional University`;
+          const subject = `Congratulations! Your ${institutionName} Alumni Verification is Approved 🎉`;
+          const bodyText = `Hello ${alumnusName},\n\nGreat news! Your alumni verification request for ${institutionName} has been reviewed and approved by the Alumni Relations Office.\n\nYour Mentor Workspace is now unlocked, and students can now discover you in the mentor directory.\n\nSign in to your account\n\nWarm regards,\nAlumni Relations Office\n${institutionName}`;
           const bodyHtml = `
             <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #1e293b; line-height: 1.6;">
-              <p style="font-size: 16px; margin-bottom: 16px;">Hello ${alumnus.name || "Alumnus"},</p>
-              <p style="font-size: 16px; margin-bottom: 16px;">Great news! Your alumni verification request for Lovely Professional University has been reviewed and approved by the Alumni Relations Office.</p>
+              <p style="font-size: 16px; margin-bottom: 16px;">Hello ${alumnusName},</p>
+              <p style="font-size: 16px; margin-bottom: 16px;">Great news! Your alumni verification request for ${institutionName} has been reviewed and approved by the Alumni Relations Office.</p>
               <p style="font-size: 16px; margin-bottom: 24px;">Your Mentor Workspace is now unlocked, and students can now discover you in the mentor directory.</p>
               <div style="margin: 28px 0;">
                 <a href="${appUrl}/mentor/dashboard" style="background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 15px; display: inline-block;">
@@ -630,7 +665,7 @@ export async function decideVerification(
               <p style="font-size: 14px; color: #64748b; margin-top: 32px; border-top: 1px solid #e2e8f0; padding-top: 16px;">
                 Warm regards,<br />
                 <strong>Alumni Relations Office</strong><br />
-                Lovely Professional University
+                ${institutionName}
               </p>
             </div>
           `;
@@ -647,13 +682,13 @@ export async function decideVerification(
           }
           console.log(`[ALMA EMAIL] Verification approval email dispatched to ${alumnus.email}`);
         } else {
-          const subject = "Update regarding your Alma Alumni Verification Request";
+          const subject = `Update regarding your ${institutionName} Alumni Verification Request`;
           const reasonText = rejectionReason || "Credential mismatch with institutional records";
-          const bodyText = `Hello ${alumnus.name || "Alumnus"},\n\nYour alumni verification request for Lovely Professional University could not be verified at this time.\n\nReason: ${reasonText}\n\nPlease log in to review your submission or contact the Alumni Relations Office at alumni@university.edu for assistance.\n\nSign in to your account\n\nWarm regards,\nAlumni Relations Office\nLovely Professional University`;
+          const bodyText = `Hello ${alumnusName},\n\nYour alumni verification request for ${institutionName} could not be verified at this time.\n\nReason: ${reasonText}\n\nPlease log in to review your submission or contact the Alumni Relations Office at alumni@university.edu for assistance.\n\nSign in to your account\n\nWarm regards,\nAlumni Relations Office\n${institutionName}`;
           const bodyHtml = `
             <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #1e293b; line-height: 1.6;">
-              <p style="font-size: 16px; margin-bottom: 16px;">Hello ${alumnus.name || "Alumnus"},</p>
-              <p style="font-size: 16px; margin-bottom: 16px;">Your alumni verification request for Lovely Professional University could not be verified at this time.</p>
+              <p style="font-size: 16px; margin-bottom: 16px;">Hello ${alumnusName},</p>
+              <p style="font-size: 16px; margin-bottom: 16px;">Your alumni verification request for ${institutionName} could not be verified at this time.</p>
               <div style="background-color: #fef2f2; border-left: 4px solid #ef4444; padding: 12px 16px; margin: 20px 0; border-radius: 4px;">
                 <p style="margin: 0; font-size: 14px; color: #991b1b;"><strong>Reason:</strong> ${reasonText}</p>
               </div>
@@ -666,7 +701,7 @@ export async function decideVerification(
               <p style="font-size: 14px; color: #64748b; margin-top: 32px; border-top: 1px solid #e2e8f0; padding-top: 16px;">
                 Warm regards,<br />
                 <strong>Alumni Relations Office</strong><br />
-                Lovely Professional University
+                ${institutionName}
               </p>
             </div>
           `;
@@ -698,6 +733,7 @@ export async function decideVerification(
       resourceId: requestId,
       details: {
         alumnusId: String(verificationReq.userId),
+        alumnusName,
         decision,
         rejectionReason: rejectionReason || null,
         decidedBy: officerName,
@@ -1132,6 +1168,25 @@ export async function getAuditReportsData() {
     const satisfactionScore =
       satisfactionCount > 0 ? Math.round(feedbackAgg[0].avgRating * 10) / 10 : null;
 
+    // Resolve alumnus names for audit logs
+    const alumnusIdsToLookup = [
+      ...new Set(
+        logs
+          .map((l) => (l.details as Record<string, unknown> | undefined)?.alumnusId)
+          .filter((id): id is string => typeof id === "string" && Boolean(id))
+      ),
+    ];
+    const alumnusNameMap: Record<string, string> = {};
+    if (alumnusIdsToLookup.length > 0) {
+      const validObjectIds = alumnusIdsToLookup.filter((id) => mongoose.Types.ObjectId.isValid(id));
+      if (validObjectIds.length > 0) {
+        const foundUsers = await User.find({ _id: { $in: validObjectIds } }).select("_id name email").lean();
+        foundUsers.forEach((u) => {
+          alumnusNameMap[String(u._id)] = u.name || (u.email ? u.email.split("@")[0] : "Alumnus");
+        });
+      }
+    }
+
     return {
       success: true,
       stats: {
@@ -1142,15 +1197,21 @@ export async function getAuditReportsData() {
         satisfactionScore,
         satisfactionCount,
       },
-      auditLogs: logs.map((log) => ({
-        id: String(log._id),
-        action: log.action,
-        resource: log.resource,
-        resourceId: log.resourceId,
-        actorRole: log.actorRole || "alumni_relations_officer",
-        timestamp: log.timestamp ? log.timestamp.toISOString() : new Date().toISOString(),
-        details: log.details || {},
-      })),
+      auditLogs: logs.map((log) => {
+        const details = { ...((log.details as Record<string, unknown>) || {}) };
+        if (details.alumnusId && !details.alumnusName && alumnusNameMap[String(details.alumnusId)]) {
+          details.alumnusName = alumnusNameMap[String(details.alumnusId)];
+        }
+        return {
+          id: String(log._id),
+          action: log.action,
+          resource: log.resource,
+          resourceId: log.resourceId,
+          actorRole: log.actorRole || "alumni_relations_officer",
+          timestamp: log.timestamp ? log.timestamp.toISOString() : new Date().toISOString(),
+          details,
+        };
+      }),
     };
   } catch (error) {
     if (error && typeof error === "object" && "digest" in error) {

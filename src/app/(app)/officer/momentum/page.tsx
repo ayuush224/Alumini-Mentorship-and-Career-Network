@@ -18,7 +18,7 @@ export default async function MomentumPage() {
       <div className="space-y-1">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-xs font-semibold">
           <Activity className="w-3.5 h-3.5" />
-          <span>Module M8 • Relationship Health</span>
+          <span>Relationship Health</span>
         </div>
         <h1 className="text-2xl font-bold font-serif text-stone-900 tracking-tight">
           Relationship Momentum Watchdog
