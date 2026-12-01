@@ -162,10 +162,10 @@ export default function LoginPage() {
 
       if (data.user?.role === "alumni" || data.user?.role === "mentor" || data.user?.role === "alumni_mentor") {
         router.push("/mentor/dashboard");
-      } else if (data.user?.role === "administrator" || data.user?.role === "admin") {
-        router.push("/admin");
-      } else if (data.user?.role === "alumni_relations_officer" || data.user?.role === "placement_officer") {
+      } else if (data.user?.role === "alumni_relations_officer") {
         router.push("/officer");
+      } else if (data.user?.role === "administrator" || data.user?.role === "admin" || data.user?.role === "placement_officer") {
+        router.push("/analytics");
       } else {
         router.push("/student/dashboard");
       }
@@ -254,10 +254,10 @@ export default function LoginPage() {
 
       if (data.user?.role === "alumni" || data.user?.role === "mentor" || data.user?.role === "alumni_mentor") {
         router.push("/mentor/dashboard");
-      } else if (data.user?.role === "administrator" || data.user?.role === "admin") {
-        router.push("/admin");
-      } else if (data.user?.role === "alumni_relations_officer" || data.user?.role === "placement_officer") {
+      } else if (data.user?.role === "alumni_relations_officer") {
         router.push("/officer");
+      } else if (data.user?.role === "administrator" || data.user?.role === "admin" || data.user?.role === "placement_officer") {
+        router.push("/analytics");
       } else {
         router.push("/student/dashboard");
       }
