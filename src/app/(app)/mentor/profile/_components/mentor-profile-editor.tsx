@@ -48,7 +48,8 @@ export interface MentorProfileData {
   activeMentees?: number;
   maxMentees?: number;
   sessionsCompleted: number;
-  averageRating: number;
+  averageRating: number | null;
+  reviewCount: number;
   skills: Array<{ name: string; endorsements: number }>;
   mentorshipAreas: Array<{ title: string; description?: string; icon?: string }>;
   experience: Array<{
@@ -592,13 +593,19 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
               Average Rating
             </p>
             <p className="text-2xl font-bold text-stone-900 mt-1 flex items-center gap-1.5">
-              <span>{data.averageRating ? data.averageRating.toFixed(1) : "4.9"}</span>
+              <span>
+                {data.averageRating !== null && data.averageRating !== undefined && data.reviewCount > 0
+                  ? data.averageRating.toFixed(1)
+                  : "—"}
+              </span>
               <span className="text-amber-400 flex items-center">
                 <Star className="w-5 h-5 fill-amber-400" />
               </span>
             </p>
             <p className="text-[11px] text-stone-600 mt-0.5">
-              Verified post-session feedback
+              {data.reviewCount > 0
+                ? `${data.reviewCount} verified session rating${data.reviewCount === 1 ? "" : "s"}`
+                : "No session ratings yet"}
             </p>
           </div>
           <div className="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600">

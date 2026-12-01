@@ -6,7 +6,6 @@ import {
   X,
   RotateCcw,
   Sparkles,
-  ChevronDown,
   Clock,
 } from "lucide-react";
 import { MentorCard, type Mentor } from "./mentor-card";

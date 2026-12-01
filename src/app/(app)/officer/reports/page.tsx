@@ -16,7 +16,8 @@ export default async function ReportsPage() {
     completedPairings: 0,
     totalVerifiedAlumni: 0,
     completionRate: 0,
-    satisfactionScore: 4.8,
+    satisfactionScore: null,
+    satisfactionCount: 0,
   };
   const logs = res.auditLogs || [];
 

@@ -27,7 +27,8 @@ export interface ProgramStats {
   completedPairings: number;
   totalVerifiedAlumni: number;
   completionRate: number;
-  satisfactionScore: number;
+  satisfactionScore: number | null;
+  satisfactionCount?: number;
 }
 
 interface AuditReportsProps {
@@ -126,8 +127,18 @@ export function AuditReports({ initialStats, initialLogs }: AuditReportsProps) {
             <span>Student Satisfaction</span>
             <Sparkles className="w-4 h-4 text-amber-500" />
           </div>
-          <p className="text-2xl font-bold text-stone-900">{initialStats.satisfactionScore} / 5.0</p>
-          <p className="text-[11px] text-stone-500">Accredited benchmark score</p>
+          <p className="text-2xl font-bold text-stone-900">
+            {initialStats.satisfactionScore !== null &&
+            initialStats.satisfactionScore !== undefined &&
+            (initialStats.satisfactionCount ?? 0) > 0
+              ? `${initialStats.satisfactionScore.toFixed(1)} / 5.0`
+              : "—"}
+          </p>
+          <p className="text-[11px] text-stone-500">
+            {(initialStats.satisfactionCount ?? 0) > 0
+              ? `Across ${initialStats.satisfactionCount} verified session rating${initialStats.satisfactionCount === 1 ? "" : "s"}`
+              : "No session ratings yet"}
+          </p>
         </div>
       </div>
 

@@ -93,7 +93,7 @@ The codebase strictly enforces two fundamental architectural invariants across a
 | **Language** | **TypeScript 5 (Strict)** | Strict types across all Mongoose documents, Zod payload schemas, and client props. Zero loose `any`. |
 | **UI & Styling** | **Tailwind CSS v4 + Lucide React** | Warm typography-first design system; custom SVG progress rings, accessible badges, responsive modals. |
 | **Database** | **MongoDB 7+ with Mongoose ODM** | Authoritative durable store; multi-tenant indexing on `institutionId`, compound indices, TTL indices, and transaction boundaries. |
-| **Authentication & Tokens** | **Better Auth + Jose JWT** | 15-minute stateless JWT in `HttpOnly` cookie; 30-day rotating refresh token families in `auth_refresh_tokens` with replay revocation. |
+| **Authentication & Tokens** | **Better Auth + Jose JWT** | 7-day stateless JWT in `HttpOnly` cookie; 30-day rotating refresh token families in `auth_refresh_tokens` with replay revocation. |
 | **Security & Guardrails** | **Zod 4 & CSRF Protection** | Strict `.strict()` input schema validation; double-submit cookie CSRF validation (`timingSafeEqual`); rate limiting via MongoDB TTL buckets (`auth_rate_limits`). |
 | **Real-time WebSockets** | **Pusher Channels (`pusher` & `pusher-js`)** | Private scoped channels (`private-chat-${mentorshipId}`) authenticated via JWT and MongoDB relationship checks. |
 | **Media & File Storage** | **Cloudinary CDN** | Cryptographically signed direct uploads for resumes, images, and project files (up to 10MB); secure proxy download handler in `src/app/api/v1/chat/download`. |
@@ -280,7 +280,7 @@ Browser Request
   │
   ├─► [1. CSRF Verification] ──► timingSafeEqual(X-CSRF-Token, csrf_token cookie)
   ├─► [2. Rate Limit Guard]  ──► auth_rate_limits collection (auto-reset via Mongo TTL index)
-  ├─► [3. JWT Access Token]  ──► 15-minute Jose JWT in HttpOnly cookie (sub, role, institutionId)
+  ├─► [3. JWT Access Token]  ──► 7-day Jose JWT in HttpOnly cookie (sub, role, institutionId)
   │     │
   │     └─► If Expired:
   │           └─► POST /api/v1/auth/refresh
@@ -669,7 +669,7 @@ Use this 12-slide template to present the Alma platform with complete technical 
 * **Key Bullet Points:**
   - **Full-Stack Framework:** Next.js 16.3+ App Router with React 19 Server Components and Server Actions.
   - **Database & Multi-Tenancy:** MongoDB 7+ with Mongoose, indexed with tenant `institutionId`, compound keys, and TTL auto-resets.
-  - **Stateless & Rotating Auth:** 15-minute Jose JWT access tokens + 30-day rotating refresh token families in `auth_refresh_tokens`.
+  - **Stateless & Rotating Auth:** 7-day Jose JWT access tokens + 30-day rotating refresh token families in `auth_refresh_tokens`.
   - **Real-Time Communication:** Pusher WebSockets on scoped private channels (`private-chat-${mentorshipId}`).
   - **Media & File Handling:** Direct-to-Cloudinary signed uploads (up to 10MB) with custom signed proxy download handlers.
 * **Visual Elements:** Use **Diagram 1: Full-Stack Codebase Architecture**.
@@ -770,7 +770,7 @@ Use this 12-slide template to present the Alma platform with complete technical 
 * **Slide Title:** Defense in Depth: Security, CSRF & Multi-Tenancy
 * **Key Bullet Points:**
   - **Multi-Tenant Isolation:** Every collection document strictly enforces `institutionId`.
-  - **Token Rotation with Replay Detection:** 15-minute access tokens + rotating 30-day refresh tokens; reuse of an old token revokes the entire family.
+  - **Token Rotation with Replay Detection:** 7-day access tokens + rotating 30-day refresh tokens; reuse of an old token revokes the entire family.
   - **CSRF Double-Submit Validation:** Mutating methods verify `X-CSRF-Token` against cookies via timing-safe comparison (`timingSafeEqual`).
   - **Strict Server Boundary Sanitization:** Mentor contact details are stripped at the database query level (`select: "name _id"`).
 * **Visual Elements:** Diagram illustrating the CSRF double-submit check and token family rotation lifecycle.

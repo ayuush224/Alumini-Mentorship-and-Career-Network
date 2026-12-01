@@ -16,8 +16,12 @@ import { verifyAccess } from "@/lib/app-tokens";
 import { connectDB } from "@/lib/db";
 import { MentorProfile } from "@/lib/models/User";
 import { Mentorship, MentorshipRequest, Session } from "@/lib/models/Mentorship";
+import { MentorSession } from "@/lib/models/MentorSession";
+import { Feedback } from "@/lib/models/Feedback";
 import { SharedNote } from "@/lib/models/Communication";
 import { Action } from "@/lib/models/Tasks";
+import { calculateSessionInterval } from "@/lib/utils/scheduling";
+import { evaluateSessionRatingWindow, type SessionRatingStatus } from "@/lib/utils/session-rating";
 import {
   StudentMentorshipHubView,
   ActiveMentorshipData,
@@ -168,7 +172,7 @@ export default async function StudentMentorshipPage() {
                 }
               }
 
-              // 2. Previous & Upcoming Sessions Sub-query (Defensively isolated)
+              // 2. Previous & Upcoming Sessions Sub-query (Merging Session + MentorSession + Feedback Ratings)
               let sessions: Array<{
                 id: string;
                 title: string;
@@ -179,6 +183,14 @@ export default async function StudentMentorshipPage() {
                 location?: string | null;
                 status: "scheduled" | "completed" | "cancelled";
                 isCohort?: boolean;
+                endTimeIso?: string;
+                ratingStatus?: SessionRatingStatus;
+                ratingDeadlineIso?: string;
+                userRating?: {
+                  rating: number;
+                  comments?: string;
+                  submittedAt: string;
+                };
                 attachedNote?: {
                   id: string;
                   title: string;
@@ -191,43 +203,85 @@ export default async function StudentMentorshipPage() {
 
               if (mentorObjectId || mentorUserId) {
                 try {
-                  const rawSessions = await Session.find({
-                    mentorId: mentorObjectId || mentorUserId,
-                    $or: [
-                      ...(studentObjectId ? [{ menteeId: studentObjectId }] : []),
-                      { menteeId: currentStudentId },
-                      { isAllMentees: true },
-                    ],
-                    isDeleted: { $ne: true },
-                  })
-                    .sort({ date: -1 })
-                    .lean();
+                  const [rawSessions, rawMentorSessions] = await Promise.all([
+                    Session.find({
+                      mentorId: mentorObjectId || mentorUserId,
+                      $or: [
+                        ...(studentObjectId ? [{ menteeId: studentObjectId }] : []),
+                        { menteeId: currentStudentId },
+                        { isAllMentees: true },
+                      ],
+                      isDeleted: { $ne: true },
+                    })
+                      .sort({ date: -1 })
+                      .lean(),
+                    MentorSession.find({
+                      mentorId: mentorObjectId || mentorUserId,
+                      $or: [
+                        ...(studentObjectId ? [{ menteeIds: studentObjectId }] : []),
+                        { menteeIds: currentStudentId },
+                      ],
+                    })
+                      .sort({ startTime: -1 })
+                      .lean(),
+                  ]);
+
+                  const allSessionIds = [
+                    ...rawSessions.map((s) => s._id),
+                    ...rawMentorSessions.map((ms) => ms._id),
+                  ];
+
+                  const existingRatings =
+                    allSessionIds.length > 0 && studentObjectId
+                      ? await Feedback.find({
+                          submittedBy: studentObjectId,
+                          sessionId: { $in: allSessionIds },
+                        }).lean()
+                      : [];
+
+                  const ratingBySessionId = new Map(
+                    existingRatings.map((r) => [
+                      String(r.sessionId),
+                      {
+                        rating: r.rating,
+                        comments: r.comments,
+                        submittedAt: (r.submittedAt || r.createdAt || new Date()).toISOString(),
+                      },
+                    ])
+                  );
 
                   const nowTime = Date.now();
+                  const seenMeetingLinks = new Set<string>();
+                  const seenIds = new Set<string>();
+
                   sessions = rawSessions.map((s) => {
                     const sessionDate = s.date ? new Date(s.date) : new Date();
                     const isCohort = Boolean(s.isAllMentees);
                     const noteObj = notesBySessionId.get(String(s._id));
-
-                    // 15-Minute Link Gating Rule (Invariant 2)
-                    let startMs = !isNaN(sessionDate.getTime()) ? sessionDate.getTime() : nowTime;
-                    if (s.time) {
-                      const match = s.time.match(/(\d+):(\d+)\s*(AM|PM)?/i);
-                      if (match) {
-                        let hh = parseInt(match[1], 10);
-                        const mm = parseInt(match[2], 10);
-                        const ampm = match[3]?.toUpperCase();
-                        if (ampm === "PM" && hh < 12) hh += 12;
-                        if (ampm === "AM" && hh === 12) hh = 0;
-                        const d = new Date(sessionDate);
-                        d.setHours(hh, mm, 0, 0);
-                        startMs = d.getTime();
-                      }
-                    }
+                    const { start: intervalStart, end: intervalEnd } = calculateSessionInterval(
+                      sessionDate,
+                      s.time || "12:00 PM",
+                      s.durationMinutes || 45
+                    );
+                    const startMs = intervalStart.getTime();
+                    const endMs = intervalEnd.getTime();
                     const isLinkAvailable = nowTime >= startMs - 15 * 60 * 1000;
 
+                    const idStr = String(s._id);
+                    seenIds.add(idStr);
+                    if (s.location) seenMeetingLinks.add(s.location);
+
+                    const sessionStatus = (s.status || "scheduled") as "scheduled" | "completed" | "cancelled";
+                    const userRating = ratingBySessionId.get(idStr);
+                    const ratingEval = evaluateSessionRatingWindow({
+                      sessionStatus,
+                      endTimeMs: endMs,
+                      hasUserRated: Boolean(userRating),
+                      nowMs: nowTime,
+                    });
+
                     return {
-                      id: String(s._id),
+                      id: idStr,
                       title: s.title || "Mentoring Session",
                       date: !isNaN(sessionDate.getTime())
                         ? sessionDate.toLocaleDateString("en-US", {
@@ -241,8 +295,12 @@ export default async function StudentMentorshipPage() {
                       time: s.time || "12:00 PM",
                       durationMinutes: s.durationMinutes || 45,
                       location: isLinkAvailable ? s.location : null,
-                      status: (s.status || "scheduled") as "scheduled" | "completed" | "cancelled",
+                      status: sessionStatus,
                       isCohort,
+                      endTimeIso: new Date(endMs).toISOString(),
+                      ratingStatus: ratingEval.status,
+                      ratingDeadlineIso: ratingEval.deadlineIso,
+                      userRating,
                       attachedNote: noteObj
                         ? {
                             id: String(noteObj._id),
@@ -255,6 +313,52 @@ export default async function StudentMentorshipPage() {
                         : undefined,
                     };
                   });
+
+                  for (const ms of rawMentorSessions) {
+                    const msIdStr = String(ms._id);
+                    if (seenIds.has(msIdStr) || (ms.meetingLink && seenMeetingLinks.has(ms.meetingLink))) {
+                      continue;
+                    }
+                    const msStart = new Date(ms.startTime);
+                    const msEnd = new Date(ms.endTime);
+                    const isCohort = ms.menteeIds.length > 1 || ms.menteeIds.length === 0;
+                    const isLinkAvailable = nowTime >= msStart.getTime() - 15 * 60 * 1000;
+                    const sessionStatus = (ms.status || "scheduled") as "scheduled" | "completed" | "cancelled";
+                    const userRating = ratingBySessionId.get(msIdStr);
+                    const ratingEval = evaluateSessionRatingWindow({
+                      sessionStatus,
+                      endTimeMs: msEnd.getTime(),
+                      hasUserRated: Boolean(userRating),
+                      nowMs: nowTime,
+                    });
+
+                    sessions.push({
+                      id: msIdStr,
+                      title: ms.topic || (isCohort ? "Cohort Mentoring Session" : "1-on-1 Consultation"),
+                      date: msStart.toLocaleDateString("en-US", {
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      }),
+                      rawDate: msStart.toISOString(),
+                      time: msStart.toLocaleTimeString("en-US", {
+                        hour: "numeric",
+                        minute: "2-digit",
+                        hour12: true,
+                      }),
+                      durationMinutes: ms.durationMinutes || 45,
+                      location: isLinkAvailable ? ms.meetingLink : null,
+                      status: sessionStatus,
+                      isCohort,
+                      endTimeIso: msEnd.toISOString(),
+                      ratingStatus: ratingEval.status,
+                      ratingDeadlineIso: ratingEval.deadlineIso,
+                      userRating,
+                    });
+                  }
+
+                  sessions.sort((a, b) => new Date(b.rawDate).getTime() - new Date(a.rawDate).getTime());
                 } catch (sessionsErr) {
                   console.warn("Could not load sessions for mentor:", mentorUserId, sessionsErr);
                 }

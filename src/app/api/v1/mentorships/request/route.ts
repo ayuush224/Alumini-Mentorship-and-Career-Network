@@ -1,10 +1,10 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { MentorshipRequest, MentorCapacity, User, MentorProfile } from "@/lib/models";
-import { verifyAccess } from "@/lib/app-tokens";
+import { extractAuthenticatedUser } from "@/lib/app-tokens";
+import { checkOriginIfPresent } from "@/lib/auth-security";
 import { MAX_PENDING_REQUESTS_PER_STUDENT } from "@/lib/config";
 import { acquireMentorLock, releaseMentorLock } from "@/lib/redis";
 
@@ -17,36 +17,15 @@ const requestBodySchema = z
   })
   .strict();
 
-async function getAuthenticatedUser(request: Request) {
-  let token: string | undefined;
-
-  try {
-    const cookieStore = await cookies();
-    token = cookieStore.get("access_token")?.value;
-  } catch {
-    const cookieHeader = request.headers.get("cookie") || "";
-    token = cookieHeader.match(/(?:^|;\s*)access_token=([^;]+)/)?.[1];
-  }
-
-  if (!token) {
-    const authHeader = request.headers.get("authorization");
-    if (authHeader?.startsWith("Bearer ")) {
-      token = authHeader.slice(7).trim();
-    }
-  }
-
-  if (!token) return null;
-
-  const payload = await verifyAccess(token);
-  if (!payload || typeof payload.sub !== "string") return null;
-  return payload;
-}
-
 export async function POST(request: Request) {
   try {
+    if (!checkOriginIfPresent(request)) {
+      return NextResponse.json({ error: "Untrusted request origin" }, { status: 403 });
+    }
+
     await connectDB();
 
-    const authUser = await getAuthenticatedUser(request);
+    const authUser = await extractAuthenticatedUser(request);
     if (!authUser) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }

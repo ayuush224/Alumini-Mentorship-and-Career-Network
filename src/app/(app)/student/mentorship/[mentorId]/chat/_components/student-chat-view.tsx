@@ -286,7 +286,7 @@ export function StudentChatView({
   };
 
   // =========================================================================
-  // WHATSAPP-STYLE EDIT & DELETE HANDLERS
+  // EDIT & DELETE HANDLERS
   // =========================================================================
   const handleStartEdit = (msg: ChatMessageItem) => {
     if (!isMessageWithinEditWindow(msg.createdAt)) {
@@ -341,7 +341,7 @@ export function StudentChatView({
   };
 
   // =========================================================================
-  // OPTIMISTIC MESSAGE TRANSMISSION + WHATSAPP-STYLE UPLOAD
+  // OPTIMISTIC MESSAGE TRANSMISSION + UPLOAD
   // =========================================================================
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -563,7 +563,7 @@ export function StudentChatView({
             });
             const isImage = isImageFile(msg.fileType, msg.fileName, msg.fileUrl);
 
-            // WhatsApp-Style Tombstone for Deleted Messages
+            // Tombstone for Deleted Messages
             if (msg.isDeleted) {
               return (
                 <div
@@ -633,7 +633,7 @@ export function StudentChatView({
                               />
                             </a>
 
-                            {/* WhatsApp-Style Round Uploading Overlay */}
+                            {/* Round Uploading Overlay */}
                             {msg.isUploading && (
                               <div className="absolute inset-0 bg-black/55 backdrop-blur-2xs flex flex-col items-center justify-center transition-all z-10">
                                 <div className="relative w-12 h-12 rounded-full bg-black/80 border border-white/40 flex items-center justify-center text-white shadow-2xl">
@@ -851,7 +851,7 @@ export function StudentChatView({
           </div>
         )}
 
-        {/* WhatsApp-Style Editing Banner */}
+        {/* Editing Banner */}
         {editingMessage && (
           <div className="max-w-4xl mx-auto mb-2 px-3 py-2 bg-amber-50/90 border border-amber-200/90 rounded-xl flex items-center justify-between gap-3 text-xs animate-in slide-in-from-bottom-1">
             <div className="flex items-center gap-2 min-w-0">

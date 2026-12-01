@@ -124,9 +124,6 @@ export async function getBaseMentorDirectory(): Promise<CachedMentorBase[]> {
   }
 
   const availableMentorIds: string[] = availableCapacities.map((c) => String(c.mentorId));
-  const capacityMap = new Map(
-    availableCapacities.map((c) => [String(c.mentorId), c])
-  );
 
   const combinedProfiles = (await AlumniProfile.find({
     userId: { $in: availableMentorIds },

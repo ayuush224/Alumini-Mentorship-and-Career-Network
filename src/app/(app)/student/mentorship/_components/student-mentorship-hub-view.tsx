@@ -22,6 +22,9 @@ import {
   Check,
   LogOut,
   Volume2,
+  Star,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
 import { StudentBroadcastFeed } from "./student-broadcast-feed";
 import {
@@ -32,6 +35,12 @@ import {
 } from "@/lib/chat-attachments";
 import { TerminateMentorshipModal } from "@/components/shared/terminate-mentorship-modal";
 import { isTaskExpired } from "@/lib/utils/tasks";
+import { submitSessionRatingAction } from "@/actions/feedback";
+import {
+  evaluateSessionRatingWindow,
+  formatRemainingRatingTime,
+  type SessionRatingStatus,
+} from "@/lib/utils/session-rating";
 
 export interface MentorshipSessionItem {
   id: string;
@@ -43,6 +52,14 @@ export interface MentorshipSessionItem {
   location?: string | null;
   status: "scheduled" | "completed" | "cancelled";
   isCohort?: boolean;
+  endTimeIso?: string;
+  ratingStatus?: SessionRatingStatus;
+  ratingDeadlineIso?: string;
+  userRating?: {
+    rating: number;
+    comments?: string;
+    submittedAt: string;
+  };
   attachedNote?: {
     id: string;
     title: string;
@@ -103,11 +120,77 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
   const [copiedNoteId, setCopiedNoteId] = useState<string | null>(null);
   const [isTerminateModalOpen, setIsTerminateModalOpen] = useState(false);
 
+  // Post-Session 24h Rating Modal State
+  const [ratingTargetSession, setRatingTargetSession] = useState<MentorshipSessionItem | null>(null);
+  const [selectedStars, setSelectedStars] = useState<number>(5);
+  const [hoveredStar, setHoveredStar] = useState<number>(0);
+  const [ratingComments, setRatingComments] = useState("");
+  const [isSubmittingRating, setIsSubmittingRating] = useState(false);
+  const [ratingError, setRatingError] = useState<string | null>(null);
+
   useEffect(() => {
     setMentorshipList(initialMentorships);
   }, [initialMentorships]);
 
   const current = mentorshipList[selectedIdx] || mentorshipList[0];
+
+  const handleOpenRatingModal = (sess: MentorshipSessionItem) => {
+    setRatingTargetSession(sess);
+    setSelectedStars(5);
+    setHoveredStar(0);
+    setRatingComments("");
+    setRatingError(null);
+  };
+
+  const handleSubmitSessionRating = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!current || !ratingTargetSession || isSubmittingRating) return;
+
+    setIsSubmittingRating(true);
+    setRatingError(null);
+
+    try {
+      const res = await submitSessionRatingAction({
+        mentorshipId: current.mentorshipId,
+        sessionId: ratingTargetSession.id,
+        rating: selectedStars,
+        comments: ratingComments.trim() || undefined,
+      });
+
+      if (!res.success) {
+        setRatingError(res.error || "Unable to submit rating.");
+        setIsSubmittingRating(false);
+        return;
+      }
+
+      // Optimistically update session rating state in list
+      setMentorshipList((prev) =>
+        prev.map((m) =>
+          m.mentorshipId === current.mentorshipId
+            ? {
+                ...m,
+                sessions: m.sessions.map((s) =>
+                  s.id === ratingTargetSession.id
+                    ? {
+                        ...s,
+                        ratingStatus: "rated",
+                        userRating: res.rating,
+                      }
+                    : s
+                ),
+              }
+            : m
+        )
+      );
+
+      setRatingTargetSession(null);
+      router.refresh();
+    } catch {
+      setRatingError("Network error submitting rating. Please try again.");
+    } finally {
+      setIsSubmittingRating(false);
+    }
+  };
 
   const handleTerminationSuccess = () => {
     if (!current) return;
@@ -930,6 +1013,88 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
                           )}
                         </div>
                       )}
+
+                      {/* Post-Session 24-Hour Student Rating Footer */}
+                      {!isCancelled && (() => {
+                        const evalResult = sess.endTimeIso
+                          ? evaluateSessionRatingWindow({
+                              sessionStatus: sess.status,
+                              endTimeMs: new Date(sess.endTimeIso).getTime(),
+                              hasUserRated: Boolean(sess.userRating),
+                            })
+                          : {
+                              status: sess.ratingStatus || (isCompleted ? "open" : "upcoming"),
+                              deadlineMs: 0,
+                              deadlineIso: sess.ratingDeadlineIso || "",
+                              remainingMs: 0,
+                            };
+
+                        if (evalResult.status === "rated" && sess.userRating) {
+                          return (
+                            <div className="pt-2.5 border-t border-stone-200/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+                                <div className="flex items-center gap-0.5">
+                                  {[1, 2, 3, 4, 5].map((star) => (
+                                    <Star
+                                      key={star}
+                                      className={`w-3.5 h-3.5 ${
+                                        star <= sess.userRating!.rating
+                                          ? "fill-amber-400 text-amber-400"
+                                          : "text-stone-300"
+                                      }`}
+                                    />
+                                  ))}
+                                </div>
+                                <span>Rated {sess.userRating.rating}/5</span>
+                              </div>
+                              {sess.userRating.comments && (
+                                <span className="text-[11px] text-stone-500 italic truncate max-w-md">
+                                  &ldquo;{sess.userRating.comments}&rdquo;
+                                </span>
+                              )}
+                            </div>
+                          );
+                        }
+
+                        if (evalResult.status === "open") {
+                          return (
+                            <div className="pt-2.5 border-t border-stone-200/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                              <div className="flex items-center gap-2 text-stone-600">
+                                <Star className="w-4 h-4 text-amber-500" />
+                                <span>
+                                  How was this session? Rate within 24h{" "}
+                                  {evalResult.remainingMs > 0 && (
+                                    <span className="font-mono text-[11px] text-amber-700 font-semibold">
+                                      ({formatRemainingRatingTime(evalResult.remainingMs)})
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenRatingModal(sess)}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shadow-xs self-start sm:self-center transition-colors cursor-pointer"
+                              >
+                                <Star className="w-3.5 h-3.5 fill-white" />
+                                <span>Rate Session</span>
+                              </button>
+                            </div>
+                          );
+                        }
+
+                        if (evalResult.status === "expired") {
+                          return (
+                            <div className="pt-2.5 border-t border-stone-200/60 flex items-center justify-between gap-2 text-xs">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-100 text-stone-500 border border-stone-200 text-[11px] font-medium">
+                                <Clock className="w-3 h-3" />
+                                <span>Rating window closed (24h limit passed)</span>
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        return null;
+                      })()}
                     </div>
                   );
                 })}
@@ -1185,6 +1350,126 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
                 Close
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Post-Session Rating Modal (24-Hour Window) */}
+      {ratingTargetSession && current && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rate-session-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-xs animate-fadeIn"
+        >
+          <div className="bg-white rounded-3xl border border-stone-200 max-w-md w-full p-6 shadow-xl space-y-5">
+            <div className="flex items-start justify-between border-b border-stone-100 pb-3">
+              <div>
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-600">
+                  Post-Session Feedback
+                </span>
+                <h3 id="rate-session-modal-title" className="text-base font-bold text-stone-900 mt-0.5">
+                  Rate session with {current.mentorName}
+                </h3>
+                <p className="text-xs text-stone-500 mt-0.5 truncate max-w-xs">
+                  {ratingTargetSession.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isSubmittingRating}
+                onClick={() => setRatingTargetSession(null)}
+                className="p-1.5 text-stone-400 hover:text-stone-600 rounded-lg hover:bg-stone-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitSessionRating} className="space-y-4">
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-stone-700">
+                  Overall Session Rating
+                </label>
+                <div className="flex items-center gap-2">
+                  {[1, 2, 3, 4, 5].map((star) => {
+                    const active = (hoveredStar || selectedStars) >= star;
+                    return (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setSelectedStars(star)}
+                        onMouseEnter={() => setHoveredStar(star)}
+                        onMouseLeave={() => setHoveredStar(0)}
+                        aria-label={`Rate ${star} star${star > 1 ? "s" : ""}`}
+                        className="p-1.5 rounded-xl hover:bg-amber-50 transition-transform hover:scale-110 cursor-pointer"
+                      >
+                        <Star
+                          className={`w-7 h-7 transition-colors ${
+                            active ? "fill-amber-400 text-amber-400" : "text-stone-300"
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                  <span className="ml-2 text-xs font-mono font-semibold text-stone-700">
+                    {selectedStars} / 5
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="session-rating-comments"
+                  className="block text-xs font-semibold text-stone-700"
+                >
+                  Written Feedback <span className="text-stone-400 font-normal">(Optional)</span>
+                </label>
+                <textarea
+                  id="session-rating-comments"
+                  rows={3}
+                  maxLength={1000}
+                  value={ratingComments}
+                  onChange={(e) => setRatingComments(e.target.value)}
+                  placeholder="Share what was helpful or key takeaways from this session..."
+                  className="w-full rounded-xl border border-stone-200 px-3 py-2 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-hidden focus:border-primary-600 resize-none"
+                />
+              </div>
+
+              {ratingError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{ratingError}</span>
+                </div>
+              )}
+
+              <div className="pt-2 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={isSubmittingRating}
+                  onClick={() => setRatingTargetSession(null)}
+                  className="px-4 py-2 rounded-xl border border-stone-200 text-xs font-semibold text-stone-600 hover:bg-stone-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingRating}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60 text-white text-xs font-semibold shadow-xs cursor-pointer"
+                >
+                  {isSubmittingRating ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Submitting...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Star className="w-3.5 h-3.5 fill-white" />
+                      <span>Submit Rating</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
