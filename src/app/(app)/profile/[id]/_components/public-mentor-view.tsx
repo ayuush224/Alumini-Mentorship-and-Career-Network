@@ -39,7 +39,8 @@ export interface PublicMentorData {
   activeMentees: number;
   maxMentees: number;
   sessionsCompleted: number;
-  averageRating: number;
+  averageRating: number | null;
+  reviewCount?: number;
   skills: Array<{ name: string; endorsements: number }>;
   mentorshipAreas: Array<{ title: string; description?: string; icon?: string }>;
   experience: Array<{
@@ -92,7 +93,6 @@ export function PublicMentorView({
 
   const isStopped = mentor.availability === "stopped" || mentor.availability === "waitlist";
   const isAtCapacity = mentor.activeMentees >= mentor.maxMentees;
-  const isWaitlistOnly = isStopped || isAtCapacity;
 
   const handleSendRequest = (e: React.FormEvent) => {
     e.preventDefault();
@@ -282,11 +282,19 @@ export function PublicMentorView({
               Mentee Satisfaction
             </p>
             <p className="text-2xl font-bold text-stone-900 mt-1 flex items-center gap-1.5">
-              <span>{mentor.averageRating.toFixed(1)}</span>
+              <span>
+                {mentor.averageRating !== null &&
+                mentor.averageRating !== undefined &&
+                (mentor.reviewCount ?? 0) > 0
+                  ? mentor.averageRating.toFixed(1)
+                  : "—"}
+              </span>
               <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
             </p>
             <p className="text-[11px] text-stone-500 mt-0.5">
-              Rated across curriculum & guidance
+              {(mentor.reviewCount ?? 0) > 0
+                ? `${mentor.reviewCount} verified session rating${mentor.reviewCount === 1 ? "" : "s"}`
+                : "No session ratings yet"}
             </p>
           </div>
           <div className="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600">

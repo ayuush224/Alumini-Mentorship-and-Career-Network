@@ -4,9 +4,7 @@ import {
   MenteeGoalInput,
   MentorCandidate,
   ScoreBreakdown,
-  normalizeSkills,
   canonicalSkillOverlap,
-  calculateSkillCoverage,
 } from "@/lib/recommendation";
 
 export interface StudentProfileMatchInput {

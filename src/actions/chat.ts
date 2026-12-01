@@ -296,7 +296,7 @@ export async function fetchMessagesAction(
 }
 
 /**
- * WhatsApp-style Edit Message Action:
+ * Edit Message Action:
  * - Text messages only (media attachments cannot be edited).
  * - Only author can edit within a 15-minute window from send time.
  * - Broadcasts real-time "message-edited" Pusher event.
@@ -331,7 +331,7 @@ export async function editMessageAction(
       return { success: false, error: "Cannot edit a deleted message." };
     }
 
-    // Files/photos cannot be edited (WhatsApp rule)
+    // Files/photos cannot be edited (WebSite rule)
     if (message.fileUrl) {
       return {
         success: false,
@@ -389,7 +389,7 @@ export async function editMessageAction(
 }
 
 /**
- * WhatsApp-style Delete Message Action ("Delete for Everyone"):
+ * Delete Message Action ("Delete for Everyone"):
  * - Author wipes content and marks message as deleted.
  * - Preserves sequence and timestamp with "You deleted this message" tombstone.
  * - Broadcasts real-time "message-deleted" Pusher event.

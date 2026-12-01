@@ -1,10 +1,10 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import mongoose from "mongoose";
 import { connectDB, startSafeTransaction } from "@/lib/db";
 import { MentorshipRequest, MentorCapacity, Mentorship } from "@/lib/models";
-import { verifyAccess } from "@/lib/app-tokens";
+import { extractAuthenticatedUser } from "@/lib/app-tokens";
+import { checkOriginIfPresent } from "@/lib/auth-security";
 import { invalidateMentorDirectoryCache } from "@/lib/dal";
 import { acquireMentorLock, releaseMentorLock } from "@/lib/redis";
 
@@ -16,38 +16,17 @@ const acceptBodySchema = z
   })
   .strict();
 
-async function getAuthenticatedUser(request: Request) {
-  let token: string | undefined;
-
-  try {
-    const cookieStore = await cookies();
-    token = cookieStore.get("access_token")?.value;
-  } catch {
-    const cookieHeader = request.headers.get("cookie") || "";
-    token = cookieHeader.match(/(?:^|;\s*)access_token=([^;]+)/)?.[1];
-  }
-
-  if (!token) {
-    const authHeader = request.headers.get("authorization");
-    if (authHeader?.startsWith("Bearer ")) {
-      token = authHeader.slice(7).trim();
-    }
-  }
-
-  if (!token) return null;
-
-  const payload = await verifyAccess(token);
-  if (!payload || typeof payload.sub !== "string") return null;
-  return payload;
-}
-
 export async function POST(request: Request) {
   let session: mongoose.ClientSession | null = null;
 
   try {
+    if (!checkOriginIfPresent(request)) {
+      return NextResponse.json({ error: "Untrusted request origin" }, { status: 403 });
+    }
+
     await connectDB();
 
-    const authUser = await getAuthenticatedUser(request);
+    const authUser = await extractAuthenticatedUser(request);
     if (!authUser) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
@@ -143,38 +122,65 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. ATOMIC CAPACITY INVARIANT: Reject if activeMentees >= maxMentees
-    if (capacity.activeMentees >= capacity.maxMentees) {
-      if (session) {
-        await session.abortTransaction();
-        session.endSession();
-        session = null;
-      }
-      return NextResponse.json(
-        { error: "Mentor has reached their maximum active mentee capacity" },
-        { status: 400 }
-      );
-    }
-
-    // 4. Increment activeMentees
-    capacity.activeMentees += 1;
-    await capacity.save(session ? { session } : {});
-
-    // 5. Update request status to 'accepted'
-    mentorshipRequest.status = "accepted";
-    await mentorshipRequest.save(session ? { session } : {});
-
-    // 6. Insert new Mentorship document
-    const [newMentorship] = await Mentorship.create(
-      [
+      // 3. ATOMIC CAPACITY INVARIANT: Atomically increment activeMentees ONLY if activeMentees < maxMentees
+      const updatedCapacity = await MentorCapacity.findOneAndUpdate(
         {
-          studentId: mentorshipRequest.studentId,
           mentorId: mentorshipRequest.mentorId,
-          status: "active",
+          $expr: { $lt: ["$activeMentees", "$maxMentees"] },
         },
-      ],
-      session ? { session } : {}
-    );
+        { $inc: { activeMentees: 1 } },
+        { new: true, ...(session ? { session } : {}) }
+      );
+
+      if (!updatedCapacity) {
+        if (session) {
+          await session.abortTransaction();
+          session.endSession();
+          session = null;
+        }
+        return NextResponse.json(
+          { error: "Mentor has reached their maximum active mentee capacity" },
+          { status: 400 }
+        );
+      }
+
+      if (
+        updatedCapacity.activeMentees >= updatedCapacity.maxMentees &&
+        updatedCapacity.status !== "paused"
+      ) {
+        await MentorCapacity.updateOne(
+          { _id: updatedCapacity._id },
+          { $set: { status: "at_capacity" } },
+          session ? { session } : {}
+        );
+      }
+
+      let newMentorship;
+      try {
+        // 4. Update request status to 'accepted'
+        mentorshipRequest.status = "accepted";
+        await mentorshipRequest.save(session ? { session } : {});
+
+        // 5. Insert new Mentorship document
+        [newMentorship] = await Mentorship.create(
+          [
+            {
+              studentId: mentorshipRequest.studentId,
+              mentorId: mentorshipRequest.mentorId,
+              status: "active",
+            },
+          ],
+          session ? { session } : {}
+        );
+      } catch (downstreamErr) {
+        if (!session) {
+          await MentorCapacity.updateOne(
+            { mentorId: mentorshipRequest.mentorId, activeMentees: { $gt: 0 } },
+            { $inc: { activeMentees: -1 } }
+          ).catch(() => {});
+        }
+        throw downstreamErr;
+      }
 
     // 7. Commit atomic transaction if replica set
     if (session) {

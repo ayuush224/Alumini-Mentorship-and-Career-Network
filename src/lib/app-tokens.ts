@@ -1,12 +1,17 @@
 import { createHash, randomBytes } from "node:crypto";
+import { cookies } from "next/headers";
 import { SignJWT } from "jose";
 import { ObjectId } from "mongodb";
 import { connectDB } from "@/lib/db";
 import { User, AuthRefreshToken } from "@/lib/models";
 import { db } from "@/lib/auth";
-import { verifyAccessToken, clearResponseAuthCookies } from "./token-verify";
+import {
+  verifyAccessToken,
+  clearResponseAuthCookies,
+  type VerifiedTokenPayload,
+} from "./token-verify";
 
-export { verifyAccessToken, clearResponseAuthCookies };
+export { verifyAccessToken, clearResponseAuthCookies, type VerifiedTokenPayload };
 
 const key = () => new TextEncoder().encode(process.env.BETTER_AUTH_SECRET || "default_development_secret_change_me");
 const accessSeconds = 7 * 24 * 60 * 60; // 7 days (604,800 seconds)
@@ -151,4 +156,35 @@ export async function getUserById(id: string) {
     if (user) return user;
   }
   return db.collection("user").findOne({ _id: id } as never);
+}
+
+/**
+ * Extracts and verifies the authenticated user payload from a Request
+ * via Next.js HttpOnly cookies, raw Cookie header, or Bearer token.
+ */
+export async function extractAuthenticatedUser(
+  request: Request
+): Promise<VerifiedTokenPayload | null> {
+  let token: string | undefined;
+
+  try {
+    const cookieStore = await cookies();
+    token = cookieStore.get("access_token")?.value;
+  } catch {
+    const cookieHeader = request.headers.get("cookie") || "";
+    token = cookieHeader.match(/(?:^|;\s*)access_token=([^;]+)/)?.[1];
+  }
+
+  if (!token) {
+    const authHeader = request.headers.get("authorization");
+    if (authHeader?.startsWith("Bearer ")) {
+      token = authHeader.slice(7).trim();
+    }
+  }
+
+  if (!token) return null;
+
+  const payload = await verifyAccess(token);
+  if (!payload || typeof payload.sub !== "string") return null;
+  return payload;
 }

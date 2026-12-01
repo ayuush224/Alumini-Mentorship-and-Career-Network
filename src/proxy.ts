@@ -54,7 +54,7 @@ function isPublicApiPath(pathname: string): boolean {
   return false;
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // 1. Skip public API authentication endpoints
@@ -109,7 +109,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // Case B: User is visiting a Public Marketing page (/, /features, /how-it-works, etc.)
-  // Fast path: bypass JWT verification completely so public pages render with 0ms middleware overhead
+  // Fast path: bypass JWT verification completely so public pages render with 0ms proxy overhead
   if (isPublicMarketingPath(pathname)) {
     return NextResponse.next();
   }

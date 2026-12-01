@@ -8,6 +8,7 @@ import { User, MentorProfile } from "@/lib/models/User";
 import { MentorCapacity } from "@/lib/models";
 import { Goal } from "@/lib/models/Tasks";
 import { MAX_MENTEES_PER_MENTOR } from "@/lib/config";
+import { getMentorRatingSummary } from "@/actions/feedback";
 import { PublicMentorView, PublicMentorData } from "./_components/public-mentor-view";
 
 interface PublicProfilePageProps {
@@ -65,10 +66,11 @@ export default async function PublicMentorProfilePage({ params }: PublicProfileP
 
   if (mongoose.Types.ObjectId.isValid(id)) {
     try {
-      const [mentorUser, standaloneProfile, capacity] = await Promise.all([
+      const [mentorUser, standaloneProfile, capacity, ratingSummary] = await Promise.all([
         User.findById(id).select("-password -email").lean(),
         MentorProfile.findOne({ userId: id }).lean(),
         MentorCapacity.findOne({ mentorId: id }).lean(),
+        getMentorRatingSummary(id),
       ]);
 
       const isPrivilegedViewer =
@@ -105,7 +107,8 @@ export default async function PublicMentorProfilePage({ params }: PublicProfileP
           activeMentees: capacity?.activeMentees ?? 0,
           maxMentees: capacity?.maxMentees ?? MAX_MENTEES_PER_MENTOR,
           sessionsCompleted: (standalone?.sessionsCompleted as number) ?? (embedded.sessionsCompleted as number) ?? 0,
-          averageRating: 5.0,
+          averageRating: ratingSummary.averageRating,
+          reviewCount: ratingSummary.reviewCount,
           skills: ((standalone?.skills as PublicMentorData["skills"]) || (embedded.skills as PublicMentorData["skills"]) || []),
           mentorshipAreas: ((standalone?.mentorshipAreas as PublicMentorData["mentorshipAreas"]) || (embedded.mentorshipAreas as PublicMentorData["mentorshipAreas"]) || []),
           experience: ((standalone?.experience as PublicMentorData["experience"]) || (embedded.experience as PublicMentorData["experience"]) || []),

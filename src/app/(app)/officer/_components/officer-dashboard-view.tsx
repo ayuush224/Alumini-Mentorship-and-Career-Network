@@ -84,6 +84,8 @@ interface OfficerDashboardViewProps {
     stalledMentorships: number;
     mentorSaturationRate: number;
     totalMentors: number;
+    satisfactionScore?: number | null;
+    satisfactionCount?: number;
   };
   momentumDistribution: Array<{ name: string; count: number; fill: string }>;
   capacityDistribution: Array<{ status: string; count: number; fill: string }>;
@@ -346,12 +348,24 @@ export function OfficerDashboardView({
             </span>
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-bold font-serif text-stone-900">4.8</span>
+            <span className="text-3xl font-bold font-serif text-stone-900">
+              {metrics.satisfactionScore !== null &&
+              metrics.satisfactionScore !== undefined &&
+              (metrics.satisfactionCount ?? 0) > 0
+                ? metrics.satisfactionScore.toFixed(1)
+                : "—"}
+            </span>
             <span className="text-xs text-stone-500 font-medium">/ 5.0 rating</span>
           </div>
           <p className="text-[11px] text-stone-500 flex items-center gap-1.5">
             <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
-            <span>96% student satisfaction index</span>
+            <span>
+              {metrics.satisfactionScore !== null &&
+              metrics.satisfactionScore !== undefined &&
+              (metrics.satisfactionCount ?? 0) > 0
+                ? `${Math.round((metrics.satisfactionScore / 5) * 100)}% satisfaction (${metrics.satisfactionCount} ratings)`
+                : "No session ratings yet"}
+            </span>
           </p>
         </div>
       </section>

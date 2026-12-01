@@ -23,6 +23,7 @@ import {
   EngagementSnapshot,
   AuditLog,
 } from "@/lib/models/Analytics";
+import { Feedback } from "@/lib/models/Feedback";
 import { Institution } from "@/lib/models/Institution";
 import { verifyAccess } from "@/lib/app-tokens";
 import { getCached, setCached, invalidateCache } from "@/lib/redis";
@@ -79,6 +80,8 @@ export type OfficerDashboardSuccess = {
     stalledMentorships: number;
     mentorSaturationRate: number;
     totalMentors: number;
+    satisfactionScore: number | null;
+    satisfactionCount: number;
   };
   momentumDistribution: Array<{ name: string; count: number; fill: string }>;
   capacityDistribution: Array<{ status: string; count: number; fill: string }>;
@@ -148,9 +151,21 @@ export async function getOfficerDashboardData(): Promise<OfficerDashboardResult>
       };
     }
 
-    // 1. Fetch institution metadata
-    const institution = await Institution.findOne({ code: institutionId }).lean();
+    // 1. Fetch institution metadata & scoped user IDs
+    const [institution, scopedUsers] = await Promise.all([
+      Institution.findOne({ code: institutionId }).lean(),
+      User.find({
+        $or: [
+          { institutionId: { $in: [institutionId, "INST-001", "Lovely Professional University"] } },
+          { institutionId: { $exists: false } },
+          { institutionId: null },
+        ],
+      })
+        .select("_id")
+        .lean(),
+    ]);
     const institutionName = institution?.name || "Apex Institute of Technology";
+    const scopedUserIds = scopedUsers.map((u) => u._id);
 
     // 2. Metrics aggregation
     const [
@@ -161,6 +176,7 @@ export async function getOfficerDashboardData(): Promise<OfficerDashboardResult>
       recentVerificationsRaw,
       recentMentorshipsRaw,
       recentAuditLogs,
+      feedbackAgg,
     ] = await Promise.all([
       // Count pending verifications
       VerificationRequest.countDocuments({
@@ -174,10 +190,11 @@ export async function getOfficerDashboardData(): Promise<OfficerDashboardResult>
       }),
       // Count active mentorship pairings
       Mentorship.countDocuments({
+        mentorId: { $in: scopedUserIds },
         status: "active",
       }),
-      // Get all mentor capacities
-      MentorCapacity.find().lean(),
+      // Get all mentor capacities scoped to institution
+      MentorCapacity.find({ mentorId: { $in: scopedUserIds } }).lean(),
       // Get 5 most recent pending verification requests
       VerificationRequest.find({
         institutionId: { $in: [institutionId, "INST-001", "Lovely Professional University"] },
@@ -189,7 +206,7 @@ export async function getOfficerDashboardData(): Promise<OfficerDashboardResult>
         .populate("documents")
         .lean(),
       // Get recent active mentorships
-      Mentorship.find({ status: "active" })
+      Mentorship.find({ mentorId: { $in: scopedUserIds }, status: "active" })
         .sort({ createdAt: -1 })
         .limit(5)
         .populate("studentId", "name")
@@ -200,6 +217,22 @@ export async function getOfficerDashboardData(): Promise<OfficerDashboardResult>
         .sort({ timestamp: -1 })
         .limit(10)
         .lean(),
+      // Aggregate real student post-session ratings
+      Feedback.aggregate<{ _id: null; avgRating: number; count: number }>([
+        {
+          $match: {
+            institutionId: { $in: [institutionId, "INST-001", "Lovely Professional University"] },
+            submittedByRole: "student",
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            avgRating: { $avg: "$rating" },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
     ]);
 
     // 3. Compute overall mentor capacity saturation
@@ -280,7 +313,10 @@ export async function getOfficerDashboardData(): Promise<OfficerDashboardResult>
     );
 
     // 6. Compute Diagrammatic Distributions for Visual Reports (Parallelized Batch)
-    const allActiveMentorships = await Mentorship.find({ status: "active" })
+    const allActiveMentorships = await Mentorship.find({
+      mentorId: { $in: scopedUserIds },
+      status: "active",
+    })
       .select("_id mentorId studentId createdAt")
       .lean();
 
@@ -391,6 +427,11 @@ export async function getOfficerDashboardData(): Promise<OfficerDashboardResult>
         stalledMentorships: totalStalled,
         mentorSaturationRate: saturationRate,
         totalMentors: capacities.length,
+        satisfactionScore:
+          feedbackAgg.length > 0 && feedbackAgg[0].count > 0
+            ? Math.round(feedbackAgg[0].avgRating * 10) / 10
+            : null,
+        satisfactionCount: feedbackAgg[0]?.count ?? 0,
       },
       momentumDistribution: [
         { name: "Healthy (≤7d)", count: totalHealthy, fill: "#10b981" },
@@ -721,9 +762,23 @@ export async function decideVerification(
 // ----------------------------------------------------------------------------
 export async function getMomentumPairings() {
   try {
-    await getOfficerContext();
+    const { institutionId } = await getOfficerContext();
 
-    const activePairings = await Mentorship.find({ status: "active" })
+    const scopedUsers = await User.find({
+      $or: [
+        { institutionId: { $in: [institutionId, "INST-001", "Lovely Professional University"] } },
+        { institutionId: { $exists: false } },
+        { institutionId: null },
+      ],
+    })
+      .select("_id")
+      .lean();
+    const scopedUserIds = scopedUsers.map((u) => u._id);
+
+    const activePairings = await Mentorship.find({
+      mentorId: { $in: scopedUserIds },
+      status: "active",
+    })
       .populate("studentId", "name createdAt")
       .populate("mentorId", "name createdAt")
       .lean();
@@ -947,10 +1002,21 @@ export async function nudgeMentorship(mentorshipId: string) {
 // ----------------------------------------------------------------------------
 export async function getMentorCapacitiesData() {
   try {
-    await getOfficerContext();
+    const { institutionId } = await getOfficerContext();
+
+    const scopedUsers = await User.find({
+      $or: [
+        { institutionId: { $in: [institutionId, "INST-001", "Lovely Professional University"] } },
+        { institutionId: { $exists: false } },
+        { institutionId: null },
+      ],
+    })
+      .select("_id")
+      .lean();
+    const scopedUserIds = scopedUsers.map((u) => u._id);
 
     // Query mentor capacities
-    const capacities = await MentorCapacity.find()
+    const capacities = await MentorCapacity.find({ mentorId: { $in: scopedUserIds } })
       .populate("mentorId", "name role createdAt")
       .lean();
 
@@ -1057,18 +1123,50 @@ export async function getAuditReportsData() {
   try {
     const { institutionId } = await getOfficerContext();
 
-    const [logs, totalActive, totalCompleted, totalVerified] = await Promise.all([
-      AuditLog.find({ institutionId: { $in: [institutionId, "INST-001"] } })
+    const scopedUsers = await User.find({
+      $or: [
+        { institutionId: { $in: [institutionId, "INST-001", "Lovely Professional University"] } },
+        { institutionId: { $exists: false } },
+        { institutionId: null },
+      ],
+    })
+      .select("_id")
+      .lean();
+    const scopedUserIds = scopedUsers.map((u) => u._id);
+
+    const [logs, totalActive, totalCompleted, totalVerified, feedbackAgg] = await Promise.all([
+      AuditLog.find({ institutionId })
         .sort({ timestamp: -1 })
         .limit(100)
         .lean(),
-      Mentorship.countDocuments({ status: "active" }),
-      Mentorship.countDocuments({ status: "completed" }),
-      VerificationRequest.countDocuments({ institutionId: { $in: [institutionId, "INST-001"] }, status: "verified" }),
+      Mentorship.countDocuments({ mentorId: { $in: scopedUserIds }, status: "active" }),
+      Mentorship.countDocuments({ mentorId: { $in: scopedUserIds }, status: "completed" }),
+      VerificationRequest.countDocuments({
+        institutionId: { $in: [institutionId, "INST-001", "Lovely Professional University"] },
+        status: "verified",
+      }),
+      Feedback.aggregate<{ _id: null; avgRating: number; count: number }>([
+        {
+          $match: {
+            institutionId: { $in: [institutionId, "INST-001", "Lovely Professional University"] },
+            submittedByRole: "student",
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            avgRating: { $avg: "$rating" },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
     ]);
 
     const totalPairings = totalActive + totalCompleted;
     const completionRate = totalPairings > 0 ? Math.round((totalCompleted / totalPairings) * 100) : 0;
+    const satisfactionCount = feedbackAgg[0]?.count ?? 0;
+    const satisfactionScore =
+      satisfactionCount > 0 ? Math.round(feedbackAgg[0].avgRating * 10) / 10 : null;
 
     // Resolve alumnus names for audit logs
     const alumnusIdsToLookup = [
@@ -1096,7 +1194,8 @@ export async function getAuditReportsData() {
         completedPairings: totalCompleted,
         totalVerifiedAlumni: totalVerified,
         completionRate,
-        satisfactionScore: 4.8, // Institutional benchmark
+        satisfactionScore,
+        satisfactionCount,
       },
       auditLogs: logs.map((log) => {
         const details = { ...((log.details as Record<string, unknown>) || {}) };

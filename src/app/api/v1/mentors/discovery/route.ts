@@ -1,43 +1,17 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { StudentProfile } from "@/lib/models";
-import { verifyAccess } from "@/lib/app-tokens";
+import { extractAuthenticatedUser } from "@/lib/app-tokens";
 import { calculateMatchScore } from "@/lib/matching";
 import { getBaseMentorDirectory } from "@/lib/dal";
 
 export const runtime = "nodejs";
 
-async function getAuthenticatedUser(request: Request) {
-  let token: string | undefined;
-
-  try {
-    const cookieStore = await cookies();
-    token = cookieStore.get("access_token")?.value;
-  } catch {
-    const cookieHeader = request.headers.get("cookie") || "";
-    token = cookieHeader.match(/(?:^|;\s*)access_token=([^;]+)/)?.[1];
-  }
-
-  if (!token) {
-    const authHeader = request.headers.get("authorization");
-    if (authHeader?.startsWith("Bearer ")) {
-      token = authHeader.slice(7).trim();
-    }
-  }
-
-  if (!token) return null;
-
-  const payload = await verifyAccess(token);
-  if (!payload || typeof payload.sub !== "string") return null;
-  return payload;
-}
-
 export async function GET(request: Request) {
   try {
     await connectDB();
 
-    const authUser = await getAuthenticatedUser(request);
+    const authUser = await extractAuthenticatedUser(request);
     if (!authUser) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
