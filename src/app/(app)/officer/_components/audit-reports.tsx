@@ -186,22 +186,33 @@ export function AuditReports({ initialStats, initialLogs }: AuditReportsProps) {
         ) : (
           <div className="divide-y divide-stone-100 overflow-x-auto">
             {filteredLogs.map((log) => {
+              const isVerified = log.action === "ALUMNI_VERIFIED";
+              const isRejected = log.action === "ALUMNI_REJECTED";
               const isTermination = log.action.includes("TERMINATED");
+              const isNudge = log.action.includes("NUDGE");
               const details = log.details as Record<string, unknown> | undefined;
 
               return (
                 <div
                   key={log.id}
                   className={`p-4 transition-colors flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-xs ${
-                    isTermination ? "bg-rose-50/20 hover:bg-rose-50/40" : "hover:bg-stone-50/70"
+                    isTermination || isRejected
+                      ? "bg-rose-50/20 hover:bg-rose-50/40"
+                      : isVerified
+                      ? "bg-emerald-50/15 hover:bg-emerald-50/30"
+                      : "hover:bg-stone-50/70"
                   }`}
                 >
                   <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span
-                        className={`font-mono font-semibold px-2 py-0.5 rounded text-[11px] border ${
-                          isTermination
+                        className={`font-mono font-semibold px-2.5 py-0.5 rounded text-[11px] border ${
+                          isVerified
+                            ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                            : isTermination || isRejected
                             ? "bg-rose-50 border-rose-200 text-rose-700"
+                            : isNudge
+                            ? "bg-amber-50 border-amber-200 text-amber-800"
                             : "bg-stone-100 border-stone-200 text-stone-900"
                         }`}
                       >
@@ -212,7 +223,50 @@ export function AuditReports({ initialStats, initialLogs }: AuditReportsProps) {
                       <span className="text-stone-400 text-[11px]">by {log.actorRole}</span>
                     </div>
 
-                    {isTermination && details ? (
+                    {log.action.startsWith("ALUMNI_") && details ? (
+                      <div className="space-y-1.5 pt-0.5">
+                        <div className="flex items-center gap-2 text-xs text-stone-700 flex-wrap">
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <strong className="text-stone-900 font-semibold">Alumnus:</strong>{" "}
+                            <span className="text-stone-950 font-bold bg-stone-100/90 px-2 py-0.5 rounded border border-stone-200/70">
+                              {String(details.alumnusName || details.name || "Alumnus")}
+                            </span>
+                          </span>
+                          <span className="text-stone-300">•</span>
+                          <span>
+                            <strong className="text-stone-700 font-medium">Decision:</strong>{" "}
+                            <span
+                              className={`font-semibold px-2 py-0.5 rounded text-[11px] capitalize ${
+                                isVerified
+                                  ? "bg-emerald-100/80 text-emerald-800 border border-emerald-200"
+                                  : "bg-rose-100/80 text-rose-800 border border-rose-200"
+                              }`}
+                            >
+                              {String(details.decision || (isVerified ? "verified" : "rejected"))}
+                            </span>
+                          </span>
+                          {details.decidedBy ? (
+                            <>
+                              <span className="text-stone-300">•</span>
+                              <span className="text-stone-600">
+                                <strong className="text-stone-700 font-medium">Reviewed by:</strong>{" "}
+                                {String(details.decidedBy)}
+                              </span>
+                            </>
+                          ) : null}
+                        </div>
+                        {details.rejectionReason ? (
+                          <div className="p-2.5 rounded-xl bg-white border border-rose-200/80 text-rose-950 text-xs shadow-2xs max-w-2xl">
+                            <span className="font-semibold text-rose-800 text-[11px] uppercase tracking-wider block mb-0.5">
+                              Rejection Reason:
+                            </span>
+                            <span className="italic font-serif leading-relaxed">
+                              &ldquo;{String(details.rejectionReason)}&rdquo;
+                            </span>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : isTermination && details ? (
                       <div className="space-y-1 pt-0.5">
                         <div className="flex items-center gap-2 text-[11px] text-stone-600 flex-wrap">
                           <span>
@@ -237,12 +291,30 @@ export function AuditReports({ initialStats, initialLogs }: AuditReportsProps) {
                           </div>
                         ) : null}
                       </div>
+                    ) : log.action === "INSTITUTION_DETAILS_UPDATED" && details ? (
+                      <div className="flex items-center gap-2 text-[11px] text-stone-600 flex-wrap pt-0.5">
+                        {details.name ? <span><strong className="text-stone-700 font-medium">Institution:</strong> {String(details.name)}</span> : null}
+                        {details.officeLocation ? <span><span className="text-stone-300">•</span> <strong className="text-stone-700 font-medium">Location:</strong> {String(details.officeLocation)}</span> : null}
+                        {details.officeHours ? <span><span className="text-stone-300">•</span> <strong className="text-stone-700 font-medium">Hours:</strong> {String(details.officeHours)}</span> : null}
+                      </div>
+                    ) : log.action === "MENTOR_BROADCAST_CREATED" && details ? (
+                      <div className="flex items-center gap-2 text-[11px] text-stone-600 flex-wrap pt-0.5">
+                        <span>Broadcast sent to <strong>{String(details.activeMenteesCount || 0)}</strong> active mentees</span>
+                        {details.hasPoll ? <span><span className="text-stone-300">•</span> Interactive poll attached</span> : null}
+                      </div>
                     ) : (
                       details &&
                       Object.keys(details).length > 0 && (
-                        <p className="text-[11px] text-stone-500 font-mono truncate max-w-xl">
-                          {JSON.stringify(details)}
-                        </p>
+                        <div className="flex items-center gap-2 text-[11px] text-stone-600 flex-wrap pt-0.5">
+                          {Object.entries(details)
+                            .filter(([key]) => !["timestamp", "alumnusId", "actorId"].includes(key))
+                            .map(([key, val]) => (
+                              <span key={key} className="bg-stone-100/70 px-2 py-0.5 rounded text-stone-700 border border-stone-200/50">
+                                <strong className="capitalize font-medium">{key.replace(/([A-Z])/g, " $1")}:</strong>{" "}
+                                {typeof val === "object" ? JSON.stringify(val) : String(val ?? "N/A")}
+                              </span>
+                            ))}
+                        </div>
                       )
                     )}
                   </div>

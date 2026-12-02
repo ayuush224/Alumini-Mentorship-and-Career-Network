@@ -26,7 +26,7 @@ export default async function ReportsPage() {
       <div className="space-y-1">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-stone-100 text-stone-800 border border-stone-200/80 text-xs font-semibold">
           <FileText className="w-3.5 h-3.5" />
-          <span>Module M10 • Institutional Governance</span>
+          <span>Institutional Governance</span>
         </div>
         <h1 className="text-2xl font-bold font-serif text-stone-900 tracking-tight">
           Program Accreditation Reports & Audit Logs
