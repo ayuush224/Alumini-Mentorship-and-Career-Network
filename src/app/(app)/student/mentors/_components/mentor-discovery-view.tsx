@@ -194,7 +194,7 @@ export function MentorDiscoveryView({
             Verified Alumni Mentors
           </h1>
           <p className="text-xs sm:text-sm text-stone-500 mt-1 max-w-xl">
-            Algorithmic matchmaking scores mentors based on your career interests (+60%) and shared skills (+40%), strictly filtered by verified capacity limits.
+            Semantic and skill-based hybrid ranking pairs you with verified alumni mentors while enforcing capacity limits.
           </p>
         </div>
 
@@ -271,7 +271,7 @@ export function MentorDiscoveryView({
           <span>
             Showing {mentors.length} of {total} available mentors
           </span>
-          <span>Sorted by match score (% descending)</span>
+          <span>Sorted by hybrid match score (descending)</span>
         </div>
       </div>
 
@@ -334,10 +334,10 @@ export function MentorDiscoveryView({
                       </div>
                     </div>
 
-                    {/* Match Score Badge (+X% Match) */}
+                    {/* Match Score Badge */}
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold font-mono bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
                       <Sparkles className="w-3 h-3 text-emerald-600" />
-                      +{mentor.score}% Match
+                      Score: {(mentor.score <= 1 ? mentor.score : mentor.score / 100).toFixed(2)}
                     </span>
                   </div>
 

@@ -393,6 +393,10 @@ export interface IMentorProfileData {
     sessionsCancelled?: number;
   };
   capabilityEmbedding?: number[];
+  embeddingModel?: string;
+  embeddingDimension?: number;
+  embeddingUpdatedAt?: Date;
+  profileTextHash?: string;
   isVerified?: boolean;
   verifiedAt?: Date;
 }
@@ -456,6 +460,10 @@ export const MentorProfileSchema = new Schema<IMentorProfileData>(
       default: {},
     },
     capabilityEmbedding: { type: [Number], default: undefined },
+    embeddingModel: { type: String, trim: true },
+    embeddingDimension: { type: Number },
+    embeddingUpdatedAt: { type: Date },
+    profileTextHash: { type: String, trim: true },
     isVerified: { type: Boolean, default: false },
     verifiedAt: { type: Date },
   },
@@ -534,6 +542,10 @@ const StandaloneMentorProfileSchema = new Schema<IMentorProfile>(
       default: {},
     },
     capabilityEmbedding: { type: [Number], default: undefined },
+    embeddingModel: { type: String, trim: true },
+    embeddingDimension: { type: Number },
+    embeddingUpdatedAt: { type: Date },
+    profileTextHash: { type: String, trim: true },
     isVerified: { type: Boolean, default: false },
     verifiedAt: { type: Date },
   },

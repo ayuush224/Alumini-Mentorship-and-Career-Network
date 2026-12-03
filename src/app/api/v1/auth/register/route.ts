@@ -16,6 +16,7 @@ import {
 } from "@/lib/models/Verification";
 import { uploadVerificationDocumentToCloudinary } from "@/lib/cloudinary";
 import { signAccessToken, generateRefreshToken } from "@/lib/app-tokens";
+import { syncMentorProfileToMlService } from "@/lib/recommendation/sync";
 
 export const runtime = "nodejs";
 
@@ -291,6 +292,9 @@ export async function POST(request: Request) {
         },
         { upsert: true }
       );
+
+      // Persist initial mentor profile & embedding in SQLite store (never computed at search time)
+      void syncMentorProfileToMlService(userId);
 
       // Process uploaded documents and create VerificationRequest
       const docIds: string[] = [];

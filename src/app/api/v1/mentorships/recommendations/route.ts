@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import {
   User,
+  StudentProfile,
   MentorProfile,
   MentorCapacity,
   MentorshipRequest,
@@ -14,6 +15,7 @@ import {
 import { verifyAccess } from "@/lib/app-tokens";
 import {
   recommendMentors,
+  DEFAULT_ENGINE_CONFIG,
   MenteeGoalInput,
   MentorCandidate,
 } from "@/lib/recommendation";
@@ -46,7 +48,8 @@ async function getAuthenticatedUser(request: Request) {
 }
 
 /**
- * Helper to fetch and map all verified mentors into MentorCandidate[] domain format.
+ * Helper to fetch and map all verified mentors into sanitized MentorCandidate[] domain format.
+ * Never exposes email, phone, or physical address (Invariant 2).
  */
 async function loadMentorCandidates(institutionId?: string): Promise<MentorCandidate[]> {
   const verifiedUsers = await User.find({
@@ -76,13 +79,24 @@ async function loadMentorCandidates(institutionId?: string): Promise<MentorCandi
     const embedded = (u.mentorProfile || {}) as Record<string, unknown>;
     const capacity = capacityMap.get(userIdStr);
 
-    const skillsRaw = (standalone?.skills as any[])?.length ? (standalone?.skills as any[]) : (embedded.skills as any[]) || [];
-    const extractedSkills = skillsRaw.map((s: any) => (typeof s === "string" ? s : s?.name)).filter(Boolean);
-    const expTags = ((standalone?.expertiseTags as string[]) || (embedded.expertiseTags as string[]) || []);
+    const skillsRaw = (standalone?.skills as unknown[])?.length
+      ? (standalone?.skills as unknown[])
+      : (embedded.skills as unknown[]) || [];
+    const extractedSkills = skillsRaw
+      .map((s) => (typeof s === "string" ? s : (s as { name?: string })?.name))
+      .filter((s): s is string => Boolean(s));
+    const expTags =
+      (standalone?.expertiseTags as string[]) || (embedded.expertiseTags as string[]) || [];
     const mergedSkills = Array.from(new Set([...extractedSkills, ...expTags]));
 
-    const canTeach = (standalone?.skillsCanTeach as string[]) || (embedded.skillsCanTeach as string[]) || mergedSkills;
-    const topics = (standalone?.topicsCanMentor as string[]) || (embedded.topicsCanMentor as string[]) || expTags;
+    const canTeach =
+      (standalone?.skillsCanTeach as string[]) ||
+      (embedded.skillsCanTeach as string[]) ||
+      mergedSkills;
+    const topics =
+      (standalone?.topicsCanMentor as string[]) ||
+      (embedded.topicsCanMentor as string[]) ||
+      expTags;
 
     return {
       mentorId: userIdStr,
@@ -91,26 +105,46 @@ async function loadMentorCandidates(institutionId?: string): Promise<MentorCandi
       isVerified: true,
       verificationStatus: "verified",
       isDeleted: false,
+      department: (standalone?.department as string) || (embedded.department as string) || "",
+      graduationYear:
+        (standalone?.graduationYear as number) || (embedded.graduationYear as number),
       avatarUrl: (standalone?.avatarUrl as string) || (embedded.avatarUrl as string | undefined),
-      headline: (standalone?.headline as string) || (embedded.headline as string) || "Alumni Mentor",
-      company: (standalone?.company as string) || (embedded.company as string) || "Independent",
-      jobTitle: (standalone?.jobTitle as string) || (embedded.jobTitle as string) || "Mentor",
-      industry: (standalone?.industry as string) || (embedded.industry as string) || "Technology",
-      yearsOfExperience: (standalone?.yearsOfExperience as number) || (embedded.yearsOfExperience as number) || 4,
+      headline: (standalone?.headline as string) || (embedded.headline as string) || "",
+      bio: (standalone?.bio as string) || (embedded.bio as string) || "",
+      company: (standalone?.company as string) || (embedded.company as string) || "",
+      jobTitle: (standalone?.jobTitle as string) || (embedded.jobTitle as string) || "",
+      industry: (standalone?.industry as string) || (embedded.industry as string) || "",
+      yearsOfExperience:
+        (standalone?.yearsOfExperience as number) || (embedded.yearsOfExperience as number) || 0,
       skills: mergedSkills,
       skillsCanTeach: canTeach,
       topicsCanMentor: topics,
-      preferredMentoringStyle: (standalone?.preferredMentoringStyle as string) || (embedded.preferredMentoringStyle as string),
+      interests: topics,
+      preferredMentoringStyle:
+        (standalone?.preferredMentoringStyle as string) ||
+        (embedded.preferredMentoringStyle as string),
       languages: (standalone?.languages as string[]) || (embedded.languages as string[]) || ["English"],
-      meetingPreference: (standalone?.meetingPreference as any) || (embedded.meetingPreference as any) || "remote",
+      meetingPreference:
+        (standalone?.meetingPreference as MentorCandidate["meetingPreference"]) ||
+        (embedded.meetingPreference as MentorCandidate["meetingPreference"]) ||
+        "remote",
       maxMentees: (capacity?.maxMentees as number) ?? 5,
       activeMentees: (capacity?.activeMentees as number) ?? 0,
       pendingReservations: (capacity?.pendingReservations as number) ?? 0,
       acceptingRequests: capacity?.acceptingRequests ?? true,
       status: capacity?.status ?? "available",
-      availability: (embedded?.availability as any) || (standalone?.availability as any) || "open",
-      availabilitySchedule: (standalone?.availabilitySchedule as any) || (embedded.availabilitySchedule as any) || [],
-      reliabilityStats: (standalone?.reliabilityStats as any) || (embedded.reliabilityStats as any) || undefined,
+      availability:
+        (embedded?.availability as MentorCandidate["availability"]) ||
+        (standalone?.availability as MentorCandidate["availability"]) ||
+        "open",
+      availabilitySchedule:
+        (standalone?.availabilitySchedule as MentorCandidate["availabilitySchedule"]) ||
+        (embedded.availabilitySchedule as MentorCandidate["availabilitySchedule"]) ||
+        [],
+      reliabilityStats:
+        (standalone?.reliabilityStats as MentorCandidate["reliabilityStats"]) ||
+        (embedded.reliabilityStats as MentorCandidate["reliabilityStats"]) ||
+        undefined,
       averageRating: (embedded?.averageRating as number) || 4.5,
       reviewCount: (embedded?.reviewCount as number) || 5,
       expertiseTags: expTags,
@@ -120,7 +154,7 @@ async function loadMentorCandidates(institutionId?: string): Promise<MentorCandi
 
 /**
  * POST /api/v1/mentorships/recommendations
- * Creates a request-centric mentorship goal and returns explainable recommendations.
+ * Creates a request-centric mentorship goal and returns explainable BGE recommendations.
  */
 export async function POST(request: Request) {
   try {
@@ -137,7 +171,9 @@ export async function POST(request: Request) {
 
     const title = typeof body.title === "string" ? body.title.trim() : "";
     const goal = typeof body.goal === "string" ? body.goal.trim() : "";
-    const needs = Array.isArray(body.needs) ? body.needs.filter((n: any) => typeof n === "string" && n.trim()) : [];
+    const needs = Array.isArray(body.needs)
+      ? body.needs.filter((n: unknown): n is string => typeof n === "string" && n.trim().length > 0)
+      : [];
 
     if (!title || !goal) {
       return NextResponse.json(
@@ -146,7 +182,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // 1. Create and persist MentorshipGoalRequest
     const goalRequestDoc = await MentorshipGoalRequest.create({
       studentId: new mongoose.Types.ObjectId(studentId),
       institutionId,
@@ -163,41 +198,47 @@ export async function POST(request: Request) {
       status: "active",
     });
 
-    // 2. Fetch existing active and pending mentorships for this student
-    const [activeMentorships, pendingReqs, mentorCandidates] = await Promise.all([
+    const [activeMentorships, pendingReqs, mentorCandidates, studentProfileDoc] = await Promise.all([
       Mentorship.find({ studentId, status: "active" }).select("mentorId").lean(),
       MentorshipRequest.find({ studentId, status: "pending" }).select("mentorId").lean(),
       loadMentorCandidates(institutionId),
+      StudentProfile.findOne({ userId: studentId })
+        .select("department major graduationYear skills")
+        .lean(),
     ]);
 
     const activeMentorIds = new Set(activeMentorships.map((m) => String(m.mentorId)));
     const pendingMentorIds = new Set(pendingReqs.map((r) => String(r.mentorId)));
 
-    // 3. Map to MenteeGoalInput
     const menteeGoal: MenteeGoalInput = {
       studentId,
       institutionId,
+      department: studentProfileDoc?.department || studentProfileDoc?.major || undefined,
+      graduationYear: studentProfileDoc?.graduationYear || undefined,
       targetRole: goalRequestDoc.targetRole,
       targetIndustry: goalRequestDoc.targetIndustry,
       careerGoal: goalRequestDoc.goal,
+      rawQuery: typeof body.query === "string" ? body.query.trim() : `${title}. ${goal}`,
+      interests: Array.isArray(body.interests) ? body.interests : undefined,
+      currentSkills: Array.isArray(body.currentSkills)
+        ? body.currentSkills
+        : studentProfileDoc?.skills || undefined,
       skillsToLearn: goalRequestDoc.needs,
       knowledgeGaps: goalRequestDoc.needs,
       problemDescription: goalRequestDoc.problemDescription,
       preferredMentoringStyle: goalRequestDoc.preferredMentoringStyle,
       preferredLanguage: goalRequestDoc.preferredLanguage,
       meetingPreference: goalRequestDoc.meetingPreference,
-      availabilitySchedule: goalRequestDoc.availabilitySchedule as any,
+      availabilitySchedule: goalRequestDoc.availabilitySchedule,
     };
 
-    // 4. Run the 4-Stage Mentorship Recommendation Funnel
-    const { recommendations, metrics } = recommendMentors(menteeGoal, mentorCandidates, {
+    const { recommendations, metrics } = await recommendMentors(menteeGoal, mentorCandidates, {
       activeMentorIds,
       pendingMentorIds,
       limit: 10,
       applyDiversity: true,
     });
 
-    // 5. Persist Recommendation Snapshot for Outcome Tracking & Feedback Loop
     try {
       await RecommendationSnapshot.create({
         requestId: goalRequestDoc._id,
@@ -211,16 +252,7 @@ export async function POST(request: Request) {
           reasons: r.reasons,
         })),
         requestOutcome: "none",
-        weightsUsed: {
-          semantic: 0.25,
-          skillCoverage: 0.20,
-          careerRelevance: 0.15,
-          mentoringCapability: 0.10,
-          seniority: 0.10,
-          availability: 0.10,
-          reliability: 0.05,
-          rating: 0.05,
-        },
+        weightsUsed: { ...DEFAULT_ENGINE_CONFIG.weights },
       });
     } catch (snapshotErr) {
       console.warn("Failed to persist recommendation snapshot:", snapshotErr);
@@ -262,14 +294,13 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const requestId = url.searchParams.get("requestId");
 
-    let goalRequestDoc: any = null;
+    let goalRequestDoc = null;
     if (requestId && mongoose.Types.ObjectId.isValid(requestId)) {
       goalRequestDoc = await MentorshipGoalRequest.findOne({
         _id: requestId,
         studentId,
       });
     } else {
-      // Find latest active goal request for student
       goalRequestDoc = await MentorshipGoalRequest.findOne({
         studentId,
         status: "active",
@@ -283,10 +314,13 @@ export async function GET(request: Request) {
       );
     }
 
-    const [activeMentorships, pendingReqs, mentorCandidates] = await Promise.all([
+    const [activeMentorships, pendingReqs, mentorCandidates, studentProfileDoc] = await Promise.all([
       Mentorship.find({ studentId, status: "active" }).select("mentorId").lean(),
       MentorshipRequest.find({ studentId, status: "pending" }).select("mentorId").lean(),
       loadMentorCandidates(institutionId),
+      StudentProfile.findOne({ userId: studentId })
+        .select("department major graduationYear skills")
+        .lean(),
     ]);
 
     const activeMentorIds = new Set(activeMentorships.map((m) => String(m.mentorId)));
@@ -295,19 +329,23 @@ export async function GET(request: Request) {
     const menteeGoal: MenteeGoalInput = {
       studentId,
       institutionId,
+      department: studentProfileDoc?.department || studentProfileDoc?.major || undefined,
+      graduationYear: studentProfileDoc?.graduationYear || undefined,
+      currentSkills: studentProfileDoc?.skills || undefined,
       targetRole: goalRequestDoc.targetRole,
       targetIndustry: goalRequestDoc.targetIndustry,
       careerGoal: goalRequestDoc.goal,
+      rawQuery: `${goalRequestDoc.title}. ${goalRequestDoc.goal}`,
       skillsToLearn: goalRequestDoc.needs,
       knowledgeGaps: goalRequestDoc.needs,
       problemDescription: goalRequestDoc.problemDescription,
       preferredMentoringStyle: goalRequestDoc.preferredMentoringStyle,
       preferredLanguage: goalRequestDoc.preferredLanguage,
       meetingPreference: goalRequestDoc.meetingPreference,
-      availabilitySchedule: goalRequestDoc.availabilitySchedule as any,
+      availabilitySchedule: goalRequestDoc.availabilitySchedule,
     };
 
-    const { recommendations, metrics } = recommendMentors(menteeGoal, mentorCandidates, {
+    const { recommendations, metrics } = await recommendMentors(menteeGoal, mentorCandidates, {
       activeMentorIds,
       pendingMentorIds,
       limit: 10,

@@ -7,6 +7,7 @@ import { MentorshipRequest, MentorCapacity, Mentorship } from "@/lib/models";
 import { verifyAccess } from "@/lib/app-tokens";
 import { invalidateMentorDirectoryCache } from "@/lib/dal";
 import { acquireMentorLock, releaseMentorLock } from "@/lib/redis";
+import { syncMentorProfileToMlService } from "@/lib/recommendation/sync";
 
 export const runtime = "nodejs";
 
@@ -183,8 +184,9 @@ export async function POST(request: Request) {
       session = null;
     }
 
-    // Invalidate distributed mentor directory cache
+    // Invalidate distributed mentor directory cache & sync updated capacity slots
     await invalidateMentorDirectoryCache();
+    void syncMentorProfileToMlService(mentorId);
 
     return NextResponse.json(
       {
