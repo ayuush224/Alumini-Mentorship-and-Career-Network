@@ -310,9 +310,6 @@ export function StudentDashboardView({
       ====================================================================== */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="uppercase tracking-widest text-[10px] font-semibold text-primary-600 font-mono">
-            STUDENT DASHBOARD
-          </span>
           <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold font-serif text-stone-900 mt-1">
             Keep your career moving forward.
           </h1>
@@ -328,10 +325,9 @@ export function StudentDashboardView({
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
-              <p className="text-[10px] font-mono text-stone-400 uppercase">Reputation Points</p>
+              <p className="text-[10px] font-mono text-stone-400">Reputed Points</p>
               <p className="text-sm font-bold text-stone-900 flex items-center gap-1">
                 <span>{points} pts</span>
-                <span className="text-[10px] text-emerald-600 font-normal">(+20/task)</span>
               </p>
             </div>
           </div>

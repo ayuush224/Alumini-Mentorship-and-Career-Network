@@ -17,6 +17,7 @@ Welcome to the **`docs/`** directory for **Alma** (*Verified Alumni Mentorship &
 | [`RECOMMENDATION_ENGINE.md`](./RECOMMENDATION_ENGINE.md) | Multi-attribute + semantic mentor matching and scoring documentation |
 | [`performance.md`](./performance.md) | Caching, indexing, and latency optimization notes |
 | [`Caching_Redis_LocalStorage_and_Cookies_Guide.md`](./Caching_Redis_LocalStorage_and_Cookies_Guide.md) | Detailed code-level guide for Upstash Redis, Next.js/in-memory caches, HTTP cookies, and `localStorage` |
+| [`Student_Directory_Guide.md`](./Student_Directory_Guide.md) | Complete breakdown of all 21 files inside `src/app/(app)/student/` |
 | [`alumni_relation_officer_plan.md`](./alumni_relation_officer_plan.md) | Alumni Relations Officer governance, verification, and monitoring workflows |
 | [`PROJECT_SUMMARY_FOR_PPT.md`](./PROJECT_SUMMARY_FOR_PPT.md) | Presentation-ready architecture, security, and feature summary |
 | [`P11_Project_Source.md`](./P11_Project_Source.md) | Original EduRev Project 11 baseline context |
