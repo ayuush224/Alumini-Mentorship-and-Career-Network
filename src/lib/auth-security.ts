@@ -28,11 +28,28 @@ export function checkOrigin(request: Request) {
   const source = request.headers.get("origin") || request.headers.get("referer");
   if (!source) return false;
   try {
-    if (!allowed.has(new URL(source).origin)) return false;
+    const sourceOrigin = new URL(source).origin;
+    const requestOrigin = new URL(request.url).origin;
+    if (!allowed.has(sourceOrigin) && sourceOrigin !== requestOrigin) return false;
   } catch {
     return false;
   }
   return true;
+}
+
+/**
+ * Non-breaking CSRF origin guard for mutating REST endpoints:
+ * validates trusted Origin/Referer whenever supplied by browsers,
+ * while permitting same-origin requests and explicit Bearer-token API clients.
+ */
+export function checkOriginIfPresent(request: Request): boolean {
+  if (!mutating.has(request.method)) return true;
+  const source = request.headers.get("origin") || request.headers.get("referer");
+  if (!source) {
+    // Allow non-browser API clients without Origin header; browser mutating fetches send Origin
+    return true;
+  }
+  return checkOrigin(request);
 }
 
 /** Performs timing-safe CSRF double-submit cookie verification. */

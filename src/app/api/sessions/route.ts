@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import mongoose from "mongoose";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
 import { MentorSession, MentorSessionSlot } from "@/lib/models/MentorSession";
 import { Mentorship } from "@/lib/models/Mentorship";
-import { verifyAccess } from "@/lib/app-tokens";
+import { extractAuthenticatedUser } from "@/lib/app-tokens";
+import { checkOriginIfPresent } from "@/lib/auth-security";
+import { checkSessionOverlap } from "@/lib/utils/scheduling";
 import {
   validateMeetingLink,
   generate5MinSlots,
@@ -15,31 +16,6 @@ import {
 } from "@/lib/session-service";
 
 export const dynamic = "force-dynamic";
-
-async function getAuthenticatedUser(request: Request) {
-  let token: string | undefined;
-
-  try {
-    const cookieStore = await cookies();
-    token = cookieStore.get("access_token")?.value;
-  } catch {
-    const cookieHeader = request.headers.get("cookie") || "";
-    token = cookieHeader.match(/(?:^|;\s*)access_token=([^;]+)/)?.[1];
-  }
-
-  if (!token) {
-    const authHeader = request.headers.get("authorization");
-    if (authHeader?.startsWith("Bearer ")) {
-      token = authHeader.slice(7).trim();
-    }
-  }
-
-  if (!token) return null;
-
-  const payload = await verifyAccess(token);
-  if (!payload || typeof payload.sub !== "string") return null;
-  return { ...payload, sub: payload.sub as string, role: payload.role as string | undefined };
-}
 
 const createSessionSchema = z
   .object({
@@ -75,9 +51,13 @@ const createSessionSchema = z
  */
 export async function POST(request: NextRequest) {
   try {
+    if (!checkOriginIfPresent(request)) {
+      return NextResponse.json({ error: "Untrusted request origin" }, { status: 403 });
+    }
+
     await connectDB();
 
-    const authUser = await getAuthenticatedUser(request);
+    const authUser = await extractAuthenticatedUser(request);
     if (!authUser) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
@@ -212,6 +192,29 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Also check legacy Session collection for overlapping scheduled calls
+    const timeStr = startTime.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+    const legacyOverlap = await checkSessionOverlap({
+      mentorId: authUser.sub,
+      date: startTime,
+      time: timeStr,
+      durationMinutes,
+    });
+
+    if (legacyOverlap.hasOverlap) {
+      return NextResponse.json(
+        {
+          error: legacyOverlap.reason || "You already have a scheduled session during this time window",
+          code: "SESSION_OVERLAP",
+        },
+        { status: 409 }
+      );
+    }
+
     // =========================================================================
     // LAYER 2: RACE-CONDITION SAFETY VIA MentorSessionSlot (Standalone MongoDB)
     // Inserts 5-minute slot documents with unique index on { mentorId, slot }.
@@ -287,7 +290,7 @@ export async function GET(request: NextRequest) {
   try {
     await connectDB();
 
-    const authUser = await getAuthenticatedUser(request);
+    const authUser = await extractAuthenticatedUser(request);
     if (!authUser) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }

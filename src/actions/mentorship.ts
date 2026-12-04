@@ -7,15 +7,16 @@ import { connectDB, startSafeTransaction } from "@/lib/db";
 import { MentorshipRequest, MentorCapacity, Mentorship, User, MentorProfile } from "@/lib/models";
 import { Session } from "@/lib/models/Mentorship";
 import { SharedNote } from "@/lib/models/Communication";
-import { MentorSession } from "@/lib/models/MentorSession";
+import { MentorSession, MentorSessionSlot } from "@/lib/models/MentorSession";
 import { Action } from "@/lib/models/Tasks";
 import { AuditLog } from "@/lib/models/Analytics";
 import { broadcastMessage } from "@/lib/pusher-server";
 import { checkSessionOverlap, calculateSessionInterval } from "@/lib/utils/scheduling";
+import { generate5MinSlots, roundToFiveMinutes } from "@/lib/session-service";
 import { verifyAccess } from "@/lib/app-tokens";
 import { MAX_PENDING_REQUESTS_PER_STUDENT } from "@/lib/config";
 import { invalidateMentorDirectoryCache } from "@/lib/dal";
-import { invalidateCache } from "@/lib/redis";
+import { invalidateCache, acquireMentorLock, releaseMentorLock } from "@/lib/redis";
 import { STANDARD_INDUSTRIES } from "@/lib/recommendation/taxonomy";
 import { syncMentorProfileToMlService } from "@/lib/recommendation/sync";
 
@@ -98,114 +99,127 @@ export async function requestMentorship(
       };
     }
 
-    // 3. Verify mentor exists, is an alumni, and is officially verified
-    const mentorUser = await User.findById(mentorId);
-    if (!mentorUser) {
+    const lockToken = await acquireMentorLock(mentorId, studentId);
+    if (!lockToken) {
       return {
         success: false,
-        error: "The selected mentor could not be found.",
+        error:
+          "This mentor is currently processing another mentorship request. Please try again in a moment.",
       };
     }
 
-    if (mentorUser.role !== "alumni" && mentorUser.role !== "alumni_mentor") {
+    try {
+      // 3. Verify mentor exists, is an alumni, and is officially verified
+      const mentorUser = await User.findById(mentorId);
+      if (!mentorUser) {
+        return {
+          success: false,
+          error: "The selected mentor could not be found.",
+        };
+      }
+
+      if (mentorUser.role !== "alumni" && mentorUser.role !== "alumni_mentor") {
+        return {
+          success: false,
+          error: "The selected user is not registered as a mentor.",
+        };
+      }
+
+      if (!mentorUser.isVerified || mentorUser.verificationStatus !== "verified") {
+        return {
+          success: false,
+          error: "This alumni mentor has not been verified by an alumni relations officer yet.",
+        };
+      }
+
+      // 4. Invariant: Mentor capacity must never be exceeded and requests must not be stopped
+      const capacity = await MentorCapacity.findOne({ mentorId });
+      const standaloneProfile = await MentorProfile.findOne({ userId: mentorId }).lean();
+
+      const isStopped =
+        capacity?.acceptingRequests === false ||
+        capacity?.status === "paused" ||
+        mentorUser.mentorProfile?.availability === "stopped" ||
+        mentorUser.mentorProfile?.availability === "waitlist" ||
+        (standaloneProfile as { availability?: string })?.availability === "stopped" ||
+        (standaloneProfile as { availability?: string })?.availability === "waitlist";
+
+      if (isStopped) {
+        return {
+          success: false,
+          error: "This mentor has stopped accepting new mentorship requests.",
+        };
+      }
+
+      if (capacity && capacity.activeMentees >= capacity.maxMentees) {
+        return {
+          success: false,
+          error: "This mentor is currently at full capacity and cannot accept new mentees.",
+        };
+      }
+
+      // 5. Throttling: Max active pending requests per student based on system threshold
+      const pendingCount = await MentorshipRequest.countDocuments({
+        studentId,
+        status: "pending",
+      });
+
+      if (pendingCount >= MAX_PENDING_REQUESTS_PER_STUDENT) {
+        return {
+          success: false,
+          error: `You have reached the maximum limit of ${MAX_PENDING_REQUESTS_PER_STUDENT} active pending requests. Please wait for mentors to reply before requesting more.`,
+        };
+      }
+
+      // 6. Check for duplicate pending request
+      const existingRequest = await MentorshipRequest.findOne({
+        studentId,
+        mentorId,
+        status: "pending",
+      });
+
+      if (existingRequest) {
+        return {
+          success: false,
+          error: "You already have a pending mentorship request with this mentor.",
+        };
+      }
+
+      // 7. Check for already active mentorship
+      const existingMentorship = await Mentorship.findOne({
+        studentId,
+        mentorId,
+        status: "active",
+      });
+
+      if (existingMentorship) {
+        return {
+          success: false,
+          error: "You already have an active mentorship with this mentor.",
+        };
+      }
+
+      // 8. Create new MentorshipRequest
+      const newRequest = await MentorshipRequest.create({
+        studentId,
+        mentorId,
+        status: "pending",
+        message: trimmedMessage,
+      });
+
+      // Revalidate dashboard so request counts & buttons update immediately
+      revalidatePath("/dashboard");
+      revalidatePath("/student/mentors");
+      revalidatePath("/student/dashboard");
+
       return {
-        success: false,
-        error: "The selected user is not registered as a mentor.",
+        success: true,
+        message: "Mentorship request sent successfully!",
+        requestId: String(newRequest._id),
       };
+    } finally {
+      await releaseMentorLock(mentorId, lockToken);
     }
-
-    if (!mentorUser.isVerified || mentorUser.verificationStatus !== "verified") {
-      return {
-        success: false,
-        error: "This alumni mentor has not been verified by an alumni relations officer yet.",
-      };
-    }
-
-    // 4. Invariant: Mentor capacity must never be exceeded and requests must not be stopped
-    const capacity = await MentorCapacity.findOne({ mentorId });
-    const standaloneProfile = await MentorProfile.findOne({ userId: mentorId }).lean();
-
-    const isStopped =
-      capacity?.acceptingRequests === false ||
-      capacity?.status === "paused" ||
-      mentorUser.mentorProfile?.availability === "stopped" ||
-      mentorUser.mentorProfile?.availability === "waitlist" ||
-      (standaloneProfile as { availability?: string })?.availability === "stopped" ||
-      (standaloneProfile as { availability?: string })?.availability === "waitlist";
-
-    if (isStopped) {
-      return {
-        success: false,
-        error: "This mentor has stopped accepting new mentorship requests.",
-      };
-    }
-
-    if (capacity && capacity.activeMentees >= capacity.maxMentees) {
-      return {
-        success: false,
-        error: "This mentor is currently at full capacity and cannot accept new mentees.",
-      };
-    }
-
-    // 5. Throttling: Max active pending requests per student based on system threshold
-    const pendingCount = await MentorshipRequest.countDocuments({
-      studentId,
-      status: "pending",
-    });
-
-    if (pendingCount >= MAX_PENDING_REQUESTS_PER_STUDENT) {
-      return {
-        success: false,
-        error: `You have reached the maximum limit of ${MAX_PENDING_REQUESTS_PER_STUDENT} active pending requests. Please wait for mentors to reply before requesting more.`,
-      };
-    }
-
-    // 6. Check for duplicate pending request
-    const existingRequest = await MentorshipRequest.findOne({
-      studentId,
-      mentorId,
-      status: "pending",
-    });
-
-    if (existingRequest) {
-      return {
-        success: false,
-        error: "You already have a pending mentorship request with this mentor.",
-      };
-    }
-
-    // 7. Check for already active mentorship
-    const existingMentorship = await Mentorship.findOne({
-      studentId,
-      mentorId,
-      status: "active",
-    });
-
-    if (existingMentorship) {
-      return {
-        success: false,
-        error: "You already have an active mentorship with this mentor.",
-      };
-    }
-
-    // 8. Create new MentorshipRequest
-    const newRequest = await MentorshipRequest.create({
-      studentId,
-      mentorId,
-      status: "pending",
-      message: trimmedMessage,
-    });
-
-    // Revalidate dashboard so request counts & buttons update immediately
-    revalidatePath("/dashboard");
-    revalidatePath("/student/mentors");
-    revalidatePath("/student/dashboard");
-
-    return {
-      success: true,
-      message: "Mentorship request sent successfully!",
-      requestId: String(newRequest._id),
-    };
   } catch (error) {
     console.error("requestMentorship server action error:", error);
     return {
@@ -714,106 +728,156 @@ export async function acceptMentorshipRequest(requestId: string): Promise<{
       return { success: false, error: "Invalid request ID provided." };
     }
 
-    // 2. ATOMIC TRANSACTION: Invariant: Mentor capacity must NEVER be exceeded
-    session = await startSafeTransaction();
-
-    const requestDoc = session ? await MentorshipRequest.findById(requestId).session(session) : await MentorshipRequest.findById(requestId);
-    if (!requestDoc) {
-      if (session) { await session.abortTransaction(); session.endSession(); }
-      return { success: false, error: "Mentorship request not found." };
-    }
-
-    if (String(requestDoc.mentorId) !== mentorId) {
-      if (session) { await session.abortTransaction(); session.endSession(); }
-      return { success: false, error: "Forbidden: You are not authorized to accept this request." };
-    }
-
-    if (requestDoc.status !== "pending") {
-      if (session) { await session.abortTransaction(); session.endSession(); }
+    const lockToken = await acquireMentorLock(mentorId, mentorId);
+    if (!lockToken) {
       return {
         success: false,
-        error: `Request has already been ${requestDoc.status}.`,
+        error: "Another operation is currently updating your capacity. Please try again shortly.",
       };
     }
 
-    // 3. Count active Mentorship documents for this mentor
-    const activeMentorshipsCount = session ? await Mentorship.countDocuments({
-      mentorId,
-      status: "active",
-    }).session(session) : await Mentorship.countDocuments({
-      mentorId,
-      status: "active",
-    });
+    try {
+      // 2. ATOMIC TRANSACTION: Invariant: Mentor capacity must NEVER be exceeded
+      session = await startSafeTransaction();
 
-    // 4. Find MentorCapacity to verify declared capacity limit
-    const capacity = session ? await MentorCapacity.findOne({ mentorId }).session(session) : await MentorCapacity.findOne({ mentorId });
-    const declaredMax = capacity?.maxMentees && capacity.maxMentees > 0 ? capacity.maxMentees : MAX_MENTEES_PER_MENTOR;
-    const effectiveLimit = Math.min(declaredMax, MAX_MENTEES_PER_MENTOR);
+      const requestDoc = session
+        ? await MentorshipRequest.findById(requestId).session(session)
+        : await MentorshipRequest.findById(requestId);
+      if (!requestDoc) {
+        if (session) { await session.abortTransaction(); session.endSession(); session = null; }
+        return { success: false, error: "Mentorship request not found." };
+      }
 
-    if (activeMentorshipsCount >= effectiveLimit || (capacity && capacity.activeMentees >= capacity.maxMentees)) {
-      if (session) { await session.abortTransaction(); session.endSession(); }
-      return {
-        success: false,
-        error: `Cannot accept: You have reached your active mentee capacity limit of ${effectiveLimit}.`,
-      };
-    }
+      if (String(requestDoc.mentorId) !== mentorId) {
+        if (session) { await session.abortTransaction(); session.endSession(); session = null; }
+        return { success: false, error: "Forbidden: You are not authorized to accept this request." };
+      }
 
-    // 5. Update MentorshipRequest to 'accepted'
-    requestDoc.status = "accepted";
-    await requestDoc.save(session ? { session } : {});
+      if (requestDoc.status !== "pending") {
+        if (session) { await session.abortTransaction(); session.endSession(); session = null; }
+        return {
+          success: false,
+          error: `Request has already been ${requestDoc.status}.`,
+        };
+      }
 
-    // 6. Create active Mentorship document
-    await Mentorship.create(
-      [
+      // 3. Count active Mentorship documents for this mentor
+      const activeMentorshipsCount = session
+        ? await Mentorship.countDocuments({ mentorId, status: "active" }).session(session)
+        : await Mentorship.countDocuments({ mentorId, status: "active" });
+
+      // 4. Find or initialize MentorCapacity and verify declared limit
+      let capacity = session
+        ? await MentorCapacity.findOne({ mentorId }).session(session)
+        : await MentorCapacity.findOne({ mentorId });
+      const declaredMax =
+        capacity?.maxMentees && capacity.maxMentees > 0 ? capacity.maxMentees : MAX_MENTEES_PER_MENTOR;
+      const effectiveLimit = Math.min(declaredMax, MAX_MENTEES_PER_MENTOR);
+
+      if (!capacity) {
+        const [createdCap] = await MentorCapacity.create(
+          [
+            {
+              mentorId,
+              maxMentees: effectiveLimit,
+              activeMentees: activeMentorshipsCount,
+            },
+          ],
+          session ? { session } : {}
+        );
+        capacity = createdCap;
+      }
+
+      if (activeMentorshipsCount >= effectiveLimit) {
+        if (session) { await session.abortTransaction(); session.endSession(); session = null; }
+        return {
+          success: false,
+          error: `Cannot accept: You have reached your active mentee capacity limit of ${effectiveLimit}.`,
+        };
+      }
+
+      // 5. Atomic conditional capacity increment (prevents race over-allocation even on standalone MongoDB)
+      const incrementedCapacity = await MentorCapacity.findOneAndUpdate(
         {
-          studentId: requestDoc.studentId,
-          mentorId: requestDoc.mentorId,
-          startDate: new Date(),
-          status: "active",
+          mentorId,
+          $expr: { $lt: ["$activeMentees", "$maxMentees"] },
         },
-      ],
-      session ? { session } : {}
-    );
-
-    // 7. Increment active mentees stat
-    if (capacity) {
-      capacity.activeMentees += 1;
-      await capacity.save(session ? { session } : {});
-    } else {
-      await MentorCapacity.create(
-        [
-          {
-            mentorId,
-            maxMentees: effectiveLimit,
-            activeMentees: activeMentorshipsCount + 1,
-          },
-        ],
-        session ? { session } : {}
+        { $inc: { activeMentees: 1 } },
+        { new: true, ...(session ? { session } : {}) }
       );
-    }
 
-    // 8. Commit atomic transaction
-    if (session) {
-      await session.commitTransaction();
-      session.endSession();
-      session = null;
-    }
+      if (!incrementedCapacity) {
+        if (session) { await session.abortTransaction(); session.endSession(); session = null; }
+        return {
+          success: false,
+          error: `Cannot accept: You have reached your active mentee capacity limit of ${effectiveLimit}.`,
+        };
+      }
+
+      if (
+        incrementedCapacity.activeMentees >= incrementedCapacity.maxMentees &&
+        incrementedCapacity.status !== "paused"
+      ) {
+        await MentorCapacity.updateOne(
+          { _id: incrementedCapacity._id },
+          { $set: { status: "at_capacity" } },
+          session ? { session } : {}
+        );
+      }
+
+      try {
+        // 6. Update MentorshipRequest to 'accepted'
+        requestDoc.status = "accepted";
+        await requestDoc.save(session ? { session } : {});
+
+        // 7. Create active Mentorship document
+        await Mentorship.create(
+          [
+            {
+              studentId: requestDoc.studentId,
+              mentorId: requestDoc.mentorId,
+              startDate: new Date(),
+              status: "active",
+            },
+          ],
+          session ? { session } : {}
+        );
+      } catch (downstreamErr) {
+        // Compensate capacity increment when running on standalone MongoDB without replica transaction
+        if (!session) {
+          await MentorCapacity.updateOne(
+            { mentorId, activeMentees: { $gt: 0 } },
+            { $inc: { activeMentees: -1 } }
+          ).catch(() => {});
+        }
+        throw downstreamErr;
+      }
+
+      // 8. Commit atomic transaction
+      if (session) {
+        await session.commitTransaction();
+        session.endSession();
+        session = null;
+      }
 
     // Invalidate distributed mentor directory cache & sync updated mentee slots
     await invalidateMentorDirectoryCache();
     void syncMentorProfileToMlService(mentorId);
 
-    // Trigger path revalidations
-    revalidatePath("/mentor");
-    revalidatePath("/mentor/requests");
-    revalidatePath("/mentor/mentees");
-    revalidatePath("/mentor/profile");
-    revalidatePath("/dashboard");
+      // Trigger path revalidations
+      revalidatePath("/mentor");
+      revalidatePath("/mentor/requests");
+      revalidatePath("/mentor/mentees");
+      revalidatePath("/mentor/profile");
+      revalidatePath("/dashboard");
 
-    return {
-      success: true,
-      message: "Mentorship request accepted! New active relationship created.",
-    };
+      return {
+        success: true,
+        message: "Mentorship request accepted! New active relationship created.",
+      };
+    } finally {
+      await releaseMentorLock(mentorId, lockToken);
+    }
   } catch (error) {
     if (session) {
       try {
@@ -1244,21 +1308,76 @@ export async function scheduleMentorshipSession(data: {
       };
     }
 
-    const newSession = await Session.create({
+    const { start: slotStart, end: slotEnd } = calculateSessionInterval(
+      data.date,
+      data.time,
+      durationMinutes
+    );
+
+    // Reserve discrete 5-minute MentorSessionSlot buckets to prevent race double-booking across all schedulers
+    const roundedSlotStart = roundToFiveMinutes(slotStart);
+    const mentorSessionId = new mongoose.Types.ObjectId();
+    const slotDates = generate5MinSlots(roundedSlotStart, durationMinutes);
+    const slotDocs = slotDates.map((slot) => ({
       mentorId: new mongoose.Types.ObjectId(data.mentorId),
-      menteeId: targetMenteeId,
-      isAllMentees,
-      title: data.title.trim(),
-      date: new Date(data.date),
-      time: data.time.trim(),
-      durationMinutes,
-      location:
-        data.location?.trim() ||
-        `https://meet.alma.edu/session/${Math.random().toString(36).substring(2, 9)}`,
-      status: "scheduled",
-      isDeleted: false,
-      prerequisites: data.prerequisites || [],
-    });
+      slot,
+      sessionId: mentorSessionId,
+    }));
+
+    try {
+      await MentorSessionSlot.insertMany(slotDocs, { ordered: true });
+    } catch (slotErr: unknown) {
+      await MentorSessionSlot.deleteMany({ sessionId: mentorSessionId });
+      const isDuplicateKey =
+        typeof slotErr === "object" &&
+        slotErr !== null &&
+        "code" in slotErr &&
+        (slotErr as { code?: number }).code === 11000;
+      if (isDuplicateKey) {
+        return {
+          success: false,
+          error: "Another session was just booked during this time slot. Please pick a different time.",
+        };
+      }
+      throw slotErr;
+    }
+
+    let newSession;
+    try {
+      newSession = await Session.create({
+        mentorId: new mongoose.Types.ObjectId(data.mentorId),
+        menteeId: targetMenteeId,
+        isAllMentees,
+        title: data.title.trim(),
+        date: new Date(data.date),
+        time: data.time.trim(),
+        durationMinutes,
+        location:
+          data.location?.trim() ||
+          `https://meet.alma.edu/session/${Math.random().toString(36).substring(2, 9)}`,
+        status: "scheduled",
+        isDeleted: false,
+        prerequisites: data.prerequisites || [],
+      });
+
+      await MentorSession.create({
+        _id: mentorSessionId,
+        mentorId: new mongoose.Types.ObjectId(data.mentorId),
+        menteeIds: menteeIdsForMentorSession,
+        topic: data.title.trim(),
+        startTime: slotStart,
+        endTime: slotEnd,
+        durationMinutes,
+        meetingLink: newSession.location,
+        status: "scheduled",
+      });
+    } catch (createErr) {
+      await MentorSessionSlot.deleteMany({ sessionId: mentorSessionId }).catch(() => {});
+      if (newSession?._id) {
+        await Session.findByIdAndDelete(newSession._id).catch(() => {});
+      }
+      throw createErr;
+    }
 
     // Step 2: If shared notes or file attachments were provided, create a scoped SharedNote
     if (
@@ -1292,28 +1411,6 @@ export async function scheduleMentorshipSession(data: {
       } catch (noteErr) {
         console.warn("Could not create associated SharedNote for session:", noteErr);
       }
-    }
-
-    // Also mirror into MentorSession collection for unified queryability
-    try {
-      const { start: slotStart, end: slotEnd } = calculateSessionInterval(
-        data.date,
-        data.time,
-        durationMinutes
-      );
-
-      await MentorSession.create({
-        mentorId: new mongoose.Types.ObjectId(data.mentorId),
-        menteeIds: menteeIdsForMentorSession,
-        topic: data.title.trim(),
-        startTime: slotStart,
-        endTime: slotEnd,
-        durationMinutes,
-        meetingLink: newSession.location,
-        status: "scheduled",
-      });
-    } catch (mirrorErr) {
-      console.warn("Could not mirror session to MentorSession:", mirrorErr);
     }
 
     revalidatePath("/student/dashboard");
@@ -1371,9 +1468,29 @@ export async function updateSessionStatusAction(
     sessionDoc.status = status;
     await sessionDoc.save();
 
+    // Keep mirrored MentorSession and 5-minute slot reservations synchronized
+    if (status === "cancelled" || status === "completed") {
+      const mirroredSessions = await MentorSession.find({
+        mentorId: sessionDoc.mentorId,
+        meetingLink: sessionDoc.location,
+        status: "scheduled",
+      });
+      if (mirroredSessions.length > 0) {
+        const mirroredIds = mirroredSessions.map((ms) => ms._id);
+        await MentorSession.updateMany(
+          { _id: { $in: mirroredIds } },
+          { $set: { status } }
+        );
+        if (status === "cancelled") {
+          await MentorSessionSlot.deleteMany({ sessionId: { $in: mirroredIds } });
+        }
+      }
+    }
+
     revalidatePath("/mentor/sessions");
     revalidatePath("/mentor/dashboard");
     revalidatePath("/student/dashboard");
+    revalidatePath("/student/mentorship");
 
     return { success: true };
   } catch (err: unknown) {

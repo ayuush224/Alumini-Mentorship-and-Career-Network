@@ -54,7 +54,7 @@ When generating or modifying any code in this repository, you **MUST NEVER** vio
 | **UI Library** | **React 19** + **Tailwind CSS v4** | Modern component architecture. Minimalist, intentional design system (cream/stone palette, clean typography). |
 | **Database** | **MongoDB 7+** | Native `mongodb` driver (or Mongoose). Authoritative durable storage for all domain data. |
 | **Authentication** | **Better Auth 1.7+** + **jose** | Better Auth with Mongo adapter, Resend OTP email verification, TOTP for administrators. |
-| **Session Model** | **Short-lived JWT + Refresh Tokens** | 15-minute access token in `HttpOnly` cookie; 30-day rotating refresh token family in `authRefreshTokens` collection. |
+| **Session Model** | **Persistent JWT + Refresh Tokens** | 7-day access token in `HttpOnly` cookie; 30-day rotating refresh token family in `authRefreshTokens` collection. |
 | **Validation** | **Zod 4** | Validate all incoming JSON request bodies strictly using `.strict()`. |
 | **Mailing** | **Resend** | Used for verification OTPs and admin sign-in codes. |
 
@@ -108,7 +108,7 @@ All backend security logic is centralized in `src/lib/`:
 * Users cannot modify their own `role` or `institutionId` via public API payloads.
 
 ### 2. Request Authentication & Token Lifecycle (`src/lib/app-tokens.ts`)
-* **Access Token:** Short-lived (15 min) JWT stored in `access_token` cookie. Contains `sub` (userId), `role`, and `institutionId`.
+* **Access Token:** Persistent (7-day) JWT stored in `access_token` cookie. Contains `sub` (userId), `role`, and `institutionId`.
 * **Refresh Token:** Long-lived (30 days) opaque token stored in `refresh_token` cookie scoped to `/api/v1/auth`.
 * **Token Family Rotation:** Refresh tokens belong to a `family`. When rotated, the old token is revoked. If an already-revoked token is used (replay attack), the entire family is immediately revoked.
 

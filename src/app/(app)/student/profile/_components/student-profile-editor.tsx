@@ -14,7 +14,6 @@ import {
   Check,
   X,
   Loader2,
-  ShieldCheck,
   Building,
   Calendar,
   Layers,
@@ -303,10 +302,6 @@ export function StudentProfileEditor({
                   <h1 className="text-2xl font-bold text-stone-900 tracking-tight">
                     {data.name}
                   </h1>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-600 border border-blue-200 text-xs font-semibold">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    Verified Student
-                  </span>
                 </div>
                 <p className="text-sm text-stone-500 mt-1 font-normal">
                   {data.major || "Software Developer"} • Class of {data.graduationYear || 2028}

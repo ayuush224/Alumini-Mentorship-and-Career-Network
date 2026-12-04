@@ -62,8 +62,9 @@ function recordFailure(err?: unknown): void {
   redisState.consecutiveFailures++;
   if (redisState.consecutiveFailures >= 2) {
     redisState.circuitOpenUntil = Date.now() + CIRCUIT_BREAKER_RESET_MS;
+    const resetMinutes = Math.round(CIRCUIT_BREAKER_RESET_MS / 60_000);
     console.warn(
-      `[Redis CircuitBreaker] Tripped open for ${Math.round(CIRCUIT_BREAKER_RESET_MS / 1000)}s due to consecutive failures. Using in-memory fallback.`,
+      `[Redis CircuitBreaker] Tripped open for ${resetMinutes} min due to consecutive failures. Using in-memory fallback.`,
       err ? `(${err instanceof Error ? err.message : String(err)})` : ""
     );
   }

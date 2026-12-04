@@ -17,13 +17,14 @@ import {
 import { uploadVerificationDocumentToCloudinary } from "@/lib/cloudinary";
 import { signAccessToken, generateRefreshToken } from "@/lib/app-tokens";
 import { syncMentorProfileToMlService } from "@/lib/recommendation/sync";
+import { checkOriginIfPresent } from "@/lib/auth-security";
 
 export const runtime = "nodejs";
 
 const registerSchema = z.object({
   email: z.string().trim().email("Invalid email address"),
   password: z.string().min(8, "Password must be at least 8 characters long"),
-  role: z.enum(["student", "alumni", "administrator"]).default("student"),
+  role: z.enum(["student", "alumni"]).default("student"),
   fullName: z.string().trim().optional(),
   name: z.string().trim().optional(),
   institutionId: z.string().trim().optional(),
@@ -49,6 +50,10 @@ const registerSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    if (!checkOriginIfPresent(request)) {
+      return NextResponse.json({ error: "Untrusted request origin" }, { status: 403 });
+    }
+
     const contentType = request.headers.get("content-type") || "";
     let rawData: Record<string, unknown> = {};
     let idProofFile: File | null = null;

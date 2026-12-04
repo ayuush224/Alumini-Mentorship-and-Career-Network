@@ -6,6 +6,7 @@ import mongoose, { Schema, Document, Model } from "mongoose";
 
 export interface IFeedback extends Document {
   institutionId?: string;
+  mentorId?: mongoose.Types.ObjectId;
   mentorshipId: mongoose.Types.ObjectId;
   sessionId?: mongoose.Types.ObjectId;
   submittedBy: mongoose.Types.ObjectId;
@@ -28,6 +29,11 @@ export const FeedbackSchema = new Schema<IFeedback>(
     institutionId: {
       type: String,
       default: "INST-001",
+      index: true,
+    },
+    mentorId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
       index: true,
     },
     mentorshipId: {
@@ -80,6 +86,14 @@ export const FeedbackSchema = new Schema<IFeedback>(
 );
 
 FeedbackSchema.index({ mentorshipId: 1, submittedBy: 1, sessionId: 1 });
+FeedbackSchema.index({ mentorId: 1, submittedByRole: 1 });
+FeedbackSchema.index(
+  { sessionId: 1, submittedBy: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { sessionId: { $exists: true } },
+  }
+);
 
 export const Feedback: Model<IFeedback> =
   mongoose.models.Feedback ||

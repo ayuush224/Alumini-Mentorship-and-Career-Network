@@ -397,6 +397,8 @@ export interface IMentorProfileData {
   embeddingDimension?: number;
   embeddingUpdatedAt?: Date;
   profileTextHash?: string;
+  averageRating?: number;
+  reviewCount?: number;
   isVerified?: boolean;
   verifiedAt?: Date;
 }
@@ -464,6 +466,8 @@ export const MentorProfileSchema = new Schema<IMentorProfileData>(
     embeddingDimension: { type: Number },
     embeddingUpdatedAt: { type: Date },
     profileTextHash: { type: String, trim: true },
+    averageRating: { type: Number, min: 1, max: 5, default: undefined },
+    reviewCount: { type: Number, min: 0, default: undefined },
     isVerified: { type: Boolean, default: false },
     verifiedAt: { type: Date },
   },
@@ -546,6 +550,8 @@ const StandaloneMentorProfileSchema = new Schema<IMentorProfile>(
     embeddingDimension: { type: Number },
     embeddingUpdatedAt: { type: Date },
     profileTextHash: { type: String, trim: true },
+    averageRating: { type: Number, min: 1, max: 5, default: undefined },
+    reviewCount: { type: Number, min: 0, default: undefined },
     isVerified: { type: Boolean, default: false },
     verifiedAt: { type: Date },
   },

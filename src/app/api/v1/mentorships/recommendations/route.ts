@@ -1,4 +1,3 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
@@ -10,42 +9,19 @@ import {
   MentorshipRequest,
   Mentorship,
   MentorshipGoalRequest,
+  type IMentorshipGoalRequest,
   RecommendationSnapshot,
 } from "@/lib/models";
-import { verifyAccess } from "@/lib/app-tokens";
+import { extractAuthenticatedUser } from "@/lib/app-tokens";
 import {
   recommendMentors,
   DEFAULT_ENGINE_CONFIG,
   MenteeGoalInput,
   MentorCandidate,
+  IAvailabilitySlot,
 } from "@/lib/recommendation";
 
 export const runtime = "nodejs";
-
-async function getAuthenticatedUser(request: Request) {
-  let token: string | undefined;
-
-  try {
-    const cookieStore = await cookies();
-    token = cookieStore.get("access_token")?.value;
-  } catch {
-    const cookieHeader = request.headers.get("cookie") || "";
-    token = cookieHeader.match(/(?:^|;\s*)access_token=([^;]+)/)?.[1];
-  }
-
-  if (!token) {
-    const authHeader = request.headers.get("authorization");
-    if (authHeader?.startsWith("Bearer ")) {
-      token = authHeader.slice(7).trim();
-    }
-  }
-
-  if (!token) return null;
-
-  const payload = await verifyAccess(token);
-  if (!payload || typeof payload.sub !== "string") return null;
-  return payload;
-}
 
 /**
  * Helper to fetch and map all verified mentors into sanitized MentorCandidate[] domain format.
@@ -79,14 +55,14 @@ async function loadMentorCandidates(institutionId?: string): Promise<MentorCandi
     const embedded = (u.mentorProfile || {}) as Record<string, unknown>;
     const capacity = capacityMap.get(userIdStr);
 
-    const skillsRaw = (standalone?.skills as unknown[])?.length
-      ? (standalone?.skills as unknown[])
-      : (embedded.skills as unknown[]) || [];
+    type RawSkillEntry = { name?: string } | string;
+    const standaloneSkills = standalone?.skills as RawSkillEntry[] | undefined;
+    const embeddedSkills = embedded.skills as RawSkillEntry[] | undefined;
+    const skillsRaw = standaloneSkills?.length ? standaloneSkills : embeddedSkills || [];
     const extractedSkills = skillsRaw
-      .map((s) => (typeof s === "string" ? s : (s as { name?: string })?.name))
-      .filter((s): s is string => Boolean(s));
-    const expTags =
-      (standalone?.expertiseTags as string[]) || (embedded.expertiseTags as string[]) || [];
+      .map((s) => (typeof s === "string" ? s : s?.name))
+      .filter((name): name is string => Boolean(name));
+    const expTags = (standalone?.expertiseTags as string[]) || (embedded.expertiseTags as string[]) || [];
     const mergedSkills = Array.from(new Set([...extractedSkills, ...expTags]));
 
     const canTeach =
@@ -97,6 +73,11 @@ async function loadMentorCandidates(institutionId?: string): Promise<MentorCandi
       (standalone?.topicsCanMentor as string[]) ||
       (embedded.topicsCanMentor as string[]) ||
       expTags;
+
+    const rawMeetingPref = (standalone?.meetingPreference || embedded.meetingPreference || "remote") as MentorCandidate["meetingPreference"];
+    const rawAvailability = (embedded?.availability || standalone?.availability || "open") as MentorCandidate["availability"];
+    const rawSchedule = (standalone?.availabilitySchedule || embedded.availabilitySchedule || []) as IAvailabilitySlot[];
+    const rawReliability = (standalone?.reliabilityStats || embedded.reliabilityStats) as MentorCandidate["reliabilityStats"];
 
     return {
       mentorId: userIdStr,
@@ -124,29 +105,22 @@ async function loadMentorCandidates(institutionId?: string): Promise<MentorCandi
         (standalone?.preferredMentoringStyle as string) ||
         (embedded.preferredMentoringStyle as string),
       languages: (standalone?.languages as string[]) || (embedded.languages as string[]) || ["English"],
-      meetingPreference:
-        (standalone?.meetingPreference as MentorCandidate["meetingPreference"]) ||
-        (embedded.meetingPreference as MentorCandidate["meetingPreference"]) ||
-        "remote",
+      meetingPreference: rawMeetingPref,
       maxMentees: (capacity?.maxMentees as number) ?? 5,
       activeMentees: (capacity?.activeMentees as number) ?? 0,
       pendingReservations: (capacity?.pendingReservations as number) ?? 0,
       acceptingRequests: capacity?.acceptingRequests ?? true,
       status: capacity?.status ?? "available",
-      availability:
-        (embedded?.availability as MentorCandidate["availability"]) ||
-        (standalone?.availability as MentorCandidate["availability"]) ||
-        "open",
-      availabilitySchedule:
-        (standalone?.availabilitySchedule as MentorCandidate["availabilitySchedule"]) ||
-        (embedded.availabilitySchedule as MentorCandidate["availabilitySchedule"]) ||
-        [],
-      reliabilityStats:
-        (standalone?.reliabilityStats as MentorCandidate["reliabilityStats"]) ||
-        (embedded.reliabilityStats as MentorCandidate["reliabilityStats"]) ||
-        undefined,
-      averageRating: (embedded?.averageRating as number) || 4.5,
-      reviewCount: (embedded?.reviewCount as number) || 5,
+      availability: rawAvailability,
+      availabilitySchedule: rawSchedule,
+      reliabilityStats: rawReliability,
+      averageRating:
+        (standalone?.averageRating as number | undefined) ??
+        (embedded?.averageRating as number | undefined),
+      reviewCount:
+        (standalone?.reviewCount as number | undefined) ??
+        (embedded?.reviewCount as number | undefined) ??
+        0,
       expertiseTags: expTags,
     };
   });
@@ -160,7 +134,7 @@ export async function POST(request: Request) {
   try {
     await connectDB();
 
-    const authUser = await getAuthenticatedUser(request);
+    const authUser = await extractAuthenticatedUser(request);
     if (!authUser) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
@@ -229,7 +203,7 @@ export async function POST(request: Request) {
       preferredMentoringStyle: goalRequestDoc.preferredMentoringStyle,
       preferredLanguage: goalRequestDoc.preferredLanguage,
       meetingPreference: goalRequestDoc.meetingPreference,
-      availabilitySchedule: goalRequestDoc.availabilitySchedule,
+      availabilitySchedule: (goalRequestDoc.availabilitySchedule || []) as IAvailabilitySlot[],
     };
 
     const { recommendations, metrics } = await recommendMentors(menteeGoal, mentorCandidates, {
@@ -284,7 +258,7 @@ export async function GET(request: Request) {
   try {
     await connectDB();
 
-    const authUser = await getAuthenticatedUser(request);
+    const authUser = await extractAuthenticatedUser(request);
     if (!authUser) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
@@ -294,7 +268,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const requestId = url.searchParams.get("requestId");
 
-    let goalRequestDoc = null;
+    let goalRequestDoc: IMentorshipGoalRequest | null = null;
     if (requestId && mongoose.Types.ObjectId.isValid(requestId)) {
       goalRequestDoc = await MentorshipGoalRequest.findOne({
         _id: requestId,
@@ -342,7 +316,7 @@ export async function GET(request: Request) {
       preferredMentoringStyle: goalRequestDoc.preferredMentoringStyle,
       preferredLanguage: goalRequestDoc.preferredLanguage,
       meetingPreference: goalRequestDoc.meetingPreference,
-      availabilitySchedule: goalRequestDoc.availabilitySchedule,
+      availabilitySchedule: (goalRequestDoc.availabilitySchedule || []) as IAvailabilitySlot[],
     };
 
     const { recommendations, metrics } = await recommendMentors(menteeGoal, mentorCandidates, {

@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ["lucide-react", "recharts"],
     staleTimes: {
       dynamic: 180, // 3 minutes for dynamic routes (instant 0ms client re-visits)
-      static: 180,  // 3 minutes for static routes
+      static: 300,  // 5 minutes for static routes
     },
   },
   async redirects() {

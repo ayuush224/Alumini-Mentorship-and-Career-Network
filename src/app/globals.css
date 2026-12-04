@@ -20,9 +20,10 @@
   --body-text: #57505f;
   --border: #eee7e0;
 
-  --font-body: var(--font-plus-jakarta), var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-body: var(--font-inter), var(--font-plus-jakarta), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-display: var(--font-plus-jakarta), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-academic-stack: Georgia, Cambria, "Times New Roman", serif;
+  --font-handwriting: var(--font-caveat), "Caveat", "Comic Sans MS", cursive;
+  --font-mono-stack: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @theme inline {
@@ -59,9 +60,12 @@
 
   --font-sans: var(--font-body);
   --font-heading: var(--font-display);
-  --font-serif: var(--font-academic-stack);
-  --font-serif-accent: var(--font-academic-stack);
-  --font-academic: var(--font-academic-stack);
+  --font-handwriting: var(--font-handwriting);
+  --font-script: var(--font-handwriting);
+  --font-mono: var(--font-mono-stack);
+  --font-serif: var(--font-display);
+  --font-serif-accent: var(--font-handwriting);
+  --font-academic: var(--font-display);
 }
 
 @layer base {
@@ -97,16 +101,16 @@
   h6 {
     font-family: var(--font-display);
     font-weight: 700;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.025em;
   }
 
   h1 em,
   h2 em,
   h3 em {
     color: var(--lpu-orange-600);
-    font-family: var(--font-academic-stack);
-    font-style: italic;
-    font-weight: 500;
+    font-family: var(--font-handwriting);
+    font-style: normal;
+    font-weight: 600;
   }
 
   p {
@@ -151,6 +155,18 @@
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+@utility font-handwriting {
+  font-family: var(--font-handwriting);
+}
+
+@utility font-mono {
+  font-family: var(--font-mono-stack);
+}
+
+@utility tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {

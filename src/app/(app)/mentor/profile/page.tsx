@@ -6,6 +6,7 @@ import { connectDB } from "@/lib/db";
 import { User, MentorProfile } from "@/lib/models/User";
 import { MentorCapacity } from "@/lib/models";
 import { MAX_MENTEES_PER_MENTOR } from "@/lib/config";
+import { getMentorRatingSummary } from "@/actions/feedback";
 import { MentorProfileEditor, MentorProfileData } from "./_components/mentor-profile-editor";
 
 
@@ -27,9 +28,12 @@ export default async function MentorProfilePage() {
       if (payload?.sub) {
         const user = await User.findById(payload.sub).lean();
         if (user) {
-          const standalone = (await MentorProfile.findOne({ userId: user._id }).lean()) as Record<string, unknown> | null;
+          const [standalone, capacity, ratingSummary] = await Promise.all([
+            MentorProfile.findOne({ userId: user._id }).lean() as Promise<Record<string, unknown> | null>,
+            MentorCapacity.findOne({ mentorId: user._id }).lean(),
+            getMentorRatingSummary(String(user._id)),
+          ]);
           const embedded = ((user.mentorProfile || {}) as Record<string, unknown>);
-          const capacity = await MentorCapacity.findOne({ mentorId: user._id }).lean();
 
           const isStopped =
             capacity?.acceptingRequests === false ||
@@ -54,7 +58,8 @@ export default async function MentorProfilePage() {
             maxMentees: capacity?.maxMentees ?? MAX_MENTEES_PER_MENTOR,
             sessionsCompleted: (standalone?.sessionsCompleted as number) ?? (embedded.sessionsCompleted as number) ?? 0,
             totalMentees: (standalone?.totalMentees as number) ?? (embedded.totalMentees as number) ?? 0,
-            averageRating: 5.0,
+            averageRating: ratingSummary.averageRating,
+            reviewCount: ratingSummary.reviewCount,
             skills: ((standalone?.skills as MentorProfileData["skills"]) || (embedded.skills as MentorProfileData["skills"]) || []),
             mentorshipAreas: ((standalone?.mentorshipAreas as MentorProfileData["mentorshipAreas"]) || (embedded.mentorshipAreas as MentorProfileData["mentorshipAreas"]) || []),
             experience: ((standalone?.experience as MentorProfileData["experience"]) || (embedded.experience as MentorProfileData["experience"]) || []),
