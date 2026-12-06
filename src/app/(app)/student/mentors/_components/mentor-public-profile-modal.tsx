@@ -768,7 +768,7 @@ export function MentorPublicProfileModal({
                       <div className="p-3 bg-stone-50 rounded-xl border border-stone-200/70 text-center">
                         <Users className="w-4 h-4 text-blue-600 mx-auto mb-1" />
                         <span className="block text-base font-bold text-stone-900">
-                          {profile?.totalMentees ?? 6}
+                          {profile?.totalMentees ?? 0}
                         </span>
                         <span className="text-[10px] text-stone-500 font-medium">
                           Mentees Guided
@@ -778,7 +778,7 @@ export function MentorPublicProfileModal({
                       <div className="p-3 bg-stone-50 rounded-xl border border-stone-200/70 text-center">
                         <Award className="w-4 h-4 text-emerald-600 mx-auto mb-1" />
                         <span className="block text-base font-bold text-stone-900">
-                          {profile?.sessionsCompleted ?? 18}
+                          {profile?.sessionsCompleted ?? 0}
                         </span>
                         <span className="text-[10px] text-stone-500 font-medium">
                           Sessions Done

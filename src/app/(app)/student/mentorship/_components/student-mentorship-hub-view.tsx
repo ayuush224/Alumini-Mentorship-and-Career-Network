@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -119,6 +119,26 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
   const [viewingNote, setViewingNote] = useState<MentorshipSharedNoteItem | null>(null);
   const [copiedNoteId, setCopiedNoteId] = useState<string | null>(null);
   const [isTerminateModalOpen, setIsTerminateModalOpen] = useState(false);
+  const [isMentorMenuOpen, setIsMentorMenuOpen] = useState(false);
+  const mentorMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isMentorMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (mentorMenuRef.current && !mentorMenuRef.current.contains(e.target as Node)) {
+        setIsMentorMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsMentorMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isMentorMenuOpen]);
 
   // Post-Session 24h Rating Modal State
   const [ratingTargetSession, setRatingTargetSession] = useState<MentorshipSessionItem | null>(null);
@@ -293,21 +313,104 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
                 </span>
               </div>
 
-              {/* Context Switcher Dropdown (if multiple mentors) */}
+              {/* Custom Context Switcher Dropdown (if multiple mentors) */}
               {mentorshipList.length > 1 ? (
-                <div className="relative inline-block mt-1">
-                  <select
-                    value={selectedIdx}
-                    onChange={(e) => setSelectedIdx(Number(e.target.value))}
-                    className="appearance-none bg-stone-50 border border-stone-200 rounded-xl py-1.5 pl-3 pr-8 text-base font-bold font-serif text-stone-900 focus:outline-hidden focus:border-primary-600 cursor-pointer"
+                <div ref={mentorMenuRef} className="relative inline-block mt-1">
+                  <button
+                    type="button"
+                    aria-haspopup="listbox"
+                    aria-expanded={isMentorMenuOpen}
+                    onClick={() => setIsMentorMenuOpen((prev) => !prev)}
+                    className={`group inline-flex items-center gap-2.5 rounded-xl border px-3.5 py-1.5 text-base font-bold font-serif text-stone-900 transition-all cursor-pointer focus:outline-none ${
+                      isMentorMenuOpen
+                        ? "border-primary-500 bg-white ring-2 ring-primary-500/20 shadow-2xs"
+                        : "border-stone-200/90 bg-stone-50/90 hover:border-stone-300 hover:bg-white shadow-2xs"
+                    }`}
                   >
-                    {mentorshipList.map((m, idx) => (
-                      <option key={m.mentorshipId} value={idx}>
-                        {m.mentorName} ({m.mentorCompany})
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-4 h-4 text-stone-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <span>{current.mentorName}</span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-stone-200/70 text-[10px] font-mono font-semibold text-stone-600">
+                      {selectedIdx + 1}/{mentorshipList.length}
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-stone-400 transition-transform duration-200 ${
+                        isMentorMenuOpen ? "rotate-180 text-primary-600" : "group-hover:text-stone-600"
+                      }`}
+                    />
+                  </button>
+
+                  {isMentorMenuOpen && (
+                    <div
+                      role="listbox"
+                      aria-label="Switch active mentor"
+                      className="absolute left-0 z-50 mt-2 w-72 sm:w-80 rounded-2xl border border-stone-200/90 bg-white p-1.5 shadow-xl shadow-stone-900/10 backdrop-blur-md animate-in fade-in zoom-in-95 duration-100"
+                    >
+                      <div className="px-2.5 py-1.5 text-[10px] font-mono uppercase tracking-wider text-stone-400">
+                        Active Mentorships ({mentorshipList.length})
+                      </div>
+                      <div className="space-y-0.5 max-h-64 overflow-y-auto scrollbar-none">
+                        {mentorshipList.map((m, idx) => {
+                          const isSelected = idx === selectedIdx;
+                          const itemInitials = m.mentorName
+                            .split(" ")
+                            .map((n) => n[0])
+                            .join("")
+                            .slice(0, 2)
+                            .toUpperCase();
+
+                          return (
+                            <button
+                              key={m.mentorshipId}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onClick={() => {
+                                setSelectedIdx(idx);
+                                setIsMentorMenuOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                                isSelected
+                                  ? "bg-primary-50/90 text-primary-700 border border-primary-200/70"
+                                  : "text-stone-700 hover:bg-stone-50 border border-transparent"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                {m.mentorAvatarUrl ? (
+                                  <div className="relative w-8 h-8 rounded-lg overflow-hidden border border-stone-200 shrink-0">
+                                    <Image
+                                      src={m.mentorAvatarUrl}
+                                      alt={m.mentorName}
+                                      fill
+                                      sizes="32px"
+                                      className="object-cover"
+                                    />
+                                  </div>
+                                ) : (
+                                  <div
+                                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${
+                                      isSelected
+                                        ? "bg-primary-100 text-primary-700 border border-primary-200"
+                                        : "bg-stone-100 text-stone-600 border border-stone-200"
+                                    }`}
+                                  >
+                                    {itemInitials}
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <p className="text-sm font-bold text-stone-900 truncate">
+                                    {m.mentorName}
+                                  </p>
+                                </div>
+                              </div>
+
+                              {isSelected && (
+                                <Check className="w-4 h-4 text-primary-600 shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <h1 className="text-xl sm:text-2xl font-bold font-serif text-stone-900 mt-0.5">
@@ -370,7 +473,7 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
       {/* =====================================================================
           NAVIGATION TABS (OVERVIEW / SHARED NOTES / TASK TIMELINE / PREVIOUS SESSIONS)
       ====================================================================== */}
-      <div className="flex items-center gap-2 border-b border-stone-200 pb-px overflow-x-auto">
+      <div className="flex items-center gap-2 border-b border-stone-200 pb-px overflow-x-auto scrollbar-none">
         <button
           type="button"
           onClick={() => setActiveTab("overview")}
@@ -407,7 +510,7 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
           }`}
         >
           <Calendar className="w-4 h-4" />
-          <span>Previous Sessions ({(current.sessions || []).length})</span>
+          <span>Sessions ({(current.sessions || []).length})</span>
         </button>
 
         <button

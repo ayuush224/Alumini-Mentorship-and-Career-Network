@@ -7,6 +7,7 @@ import { User, MentorProfile } from "@/lib/models/User";
 import { MentorCapacity } from "@/lib/models";
 import { MAX_MENTEES_PER_MENTOR } from "@/lib/config";
 import { getMentorRatingSummary } from "@/actions/feedback";
+import { getMentorImpactStats } from "@/lib/utils/mentor-stats";
 import { MentorProfileEditor, MentorProfileData } from "./_components/mentor-profile-editor";
 
 
@@ -33,6 +34,10 @@ export default async function MentorProfilePage() {
             MentorCapacity.findOne({ mentorId: user._id }).lean(),
             getMentorRatingSummary(String(user._id)),
           ]);
+          const impactStats = await getMentorImpactStats(
+            String(user._id),
+            capacity?.activeMentees ?? 0
+          );
           const embedded = ((user.mentorProfile || {}) as Record<string, unknown>);
 
           const isStopped =
@@ -56,8 +61,8 @@ export default async function MentorProfilePage() {
             availability: isStopped ? "stopped" : "open",
             activeMentees: capacity?.activeMentees ?? 0,
             maxMentees: capacity?.maxMentees ?? MAX_MENTEES_PER_MENTOR,
-            sessionsCompleted: (standalone?.sessionsCompleted as number) ?? (embedded.sessionsCompleted as number) ?? 0,
-            totalMentees: (standalone?.totalMentees as number) ?? (embedded.totalMentees as number) ?? 0,
+            sessionsCompleted: impactStats.sessionsCompleted,
+            totalMentees: impactStats.totalMentees,
             averageRating: ratingSummary.averageRating,
             reviewCount: ratingSummary.reviewCount,
             skills: ((standalone?.skills as MentorProfileData["skills"]) || (embedded.skills as MentorProfileData["skills"]) || []),

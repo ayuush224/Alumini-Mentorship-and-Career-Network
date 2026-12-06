@@ -47,6 +47,7 @@ import {
   CHAT_MESSAGE_EDIT_WINDOW_MINUTES,
   isMessageWithinEditWindow,
 } from "@/lib/chat-governance";
+import { mergePolledMessages } from "@/lib/utils/realtime-sync";
 
 interface StudentChatViewProps {
   mentorshipId: string;
@@ -231,17 +232,7 @@ export function StudentChatView({
         .then((res) => {
           if (isMounted && res.success && res.messages) {
             const incomingMessages = res.messages;
-            setMessages((prev) => {
-              // Check if any message count or latest id differs
-              if (
-                incomingMessages.length !== prev.length ||
-                incomingMessages[incomingMessages.length - 1]?.id !== prev[prev.length - 1]?.id ||
-                Boolean(incomingMessages[incomingMessages.length - 1]?.fileUrl) !== Boolean(prev[prev.length - 1]?.fileUrl)
-              ) {
-                return incomingMessages;
-              }
-              return prev;
-            });
+            setMessages((prev) => mergePolledMessages(prev, incomingMessages));
           }
         })
         .catch(() => {});

@@ -129,30 +129,39 @@ export const StudentProfileSchema = new Schema<IStudentProfileData>(
     },
     codingProfiles: {
       type: [
-        {
-          platform: { type: String, required: true },
-          username: { type: String, trim: true },
-          url: { type: String, trim: true },
-          synced: { type: Boolean, default: false },
-        },
+        new Schema(
+          {
+            platform: { type: String, required: true },
+            username: { type: String, trim: true },
+            url: { type: String, trim: true },
+            synced: { type: Boolean, default: false },
+          },
+          { _id: false }
+        ),
       ],
       default: [],
     },
     socialLinks: {
       type: [
-        {
-          platform: { type: String, required: true },
-          url: { type: String, required: true, trim: true },
-        },
+        new Schema(
+          {
+            platform: { type: String, required: true },
+            url: { type: String, required: true, trim: true },
+          },
+          { _id: false }
+        ),
       ],
       default: [],
     },
     otherLinks: {
       type: [
-        {
-          title: { type: String, required: true, trim: true },
-          url: { type: String, required: true, trim: true },
-        },
+        new Schema(
+          {
+            title: { type: String, required: true, trim: true },
+            url: { type: String, required: true, trim: true },
+          },
+          { _id: false }
+        ),
       ],
       default: [],
     },
@@ -210,30 +219,39 @@ const StandaloneStudentProfileSchema = new Schema<IStudentProfile>(
     },
     codingProfiles: {
       type: [
-        {
-          platform: { type: String, required: true },
-          username: { type: String, trim: true },
-          url: { type: String, trim: true },
-          synced: { type: Boolean, default: false },
-        },
+        new Schema(
+          {
+            platform: { type: String, required: true },
+            username: { type: String, trim: true },
+            url: { type: String, trim: true },
+            synced: { type: Boolean, default: false },
+          },
+          { _id: false }
+        ),
       ],
       default: [],
     },
     socialLinks: {
       type: [
-        {
-          platform: { type: String, required: true },
-          url: { type: String, required: true, trim: true },
-        },
+        new Schema(
+          {
+            platform: { type: String, required: true },
+            url: { type: String, required: true, trim: true },
+          },
+          { _id: false }
+        ),
       ],
       default: [],
     },
     otherLinks: {
       type: [
-        {
-          title: { type: String, required: true, trim: true },
-          url: { type: String, required: true, trim: true },
-        },
+        new Schema(
+          {
+            title: { type: String, required: true, trim: true },
+            url: { type: String, required: true, trim: true },
+          },
+          { _id: false }
+        ),
       ],
       default: [],
     },
@@ -658,7 +676,6 @@ export const UserSchema = new Schema<IUser>(
 
 // Compound indexes for rapid login lookups and mentor discovery queries
 UserSchema.index({ role: 1, isVerified: 1, verificationStatus: 1, isDeleted: 1 });
-UserSchema.index({ email: 1 });
 
 // Exclude soft-deleted users automatically
 function excludeDeletedUsers(this: mongoose.Query<unknown, unknown>) {

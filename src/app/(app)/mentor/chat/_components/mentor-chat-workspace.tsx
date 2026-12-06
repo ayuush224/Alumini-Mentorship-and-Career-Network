@@ -49,6 +49,7 @@ import {
   CHAT_MESSAGE_EDIT_WINDOW_MINUTES,
   isMessageWithinEditWindow,
 } from "@/lib/chat-governance";
+import { mergePolledMessages } from "@/lib/utils/realtime-sync";
 
 export interface MenteeConversationItem {
   mentorshipId: string;
@@ -302,16 +303,7 @@ export function MentorChatWorkspace({
         .then((res) => {
           if (isMounted && res.success && res.messages) {
             const incomingMessages = res.messages;
-            setMessages((prev) => {
-              if (
-                incomingMessages.length !== prev.length ||
-                incomingMessages[incomingMessages.length - 1]?.id !== prev[prev.length - 1]?.id ||
-                Boolean(incomingMessages[incomingMessages.length - 1]?.fileUrl) !== Boolean(prev[prev.length - 1]?.fileUrl)
-              ) {
-                return incomingMessages;
-              }
-              return prev;
-            });
+            setMessages((prev) => mergePolledMessages(prev, incomingMessages));
           }
         })
         .catch(() => {});
@@ -477,7 +469,7 @@ export function MentorChatWorkspace({
     setInputValue("");
     if (typeof window !== "undefined" && selectedMentee?.mentorshipId) {
       try {
-        localStorage.removeItem(`alma_chat_draft_mentor_${selectedMentee.mentorshipId}`);
+        localStorage.removeItem(`alma_chat_draft_${selectedMentee.mentorshipId}`);
       } catch {}
     }
     setPendingAttachment(null);

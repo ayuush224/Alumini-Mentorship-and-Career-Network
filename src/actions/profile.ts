@@ -8,6 +8,14 @@ import { MentorCapacity } from "@/lib/models/Mentorship";
 import { verifyAccess } from "@/lib/app-tokens";
 import { purgeCloudinaryAsset, extractCloudinaryPublicId, cloudinary } from "@/lib/cloudinary";
 import { invalidateMentorDirectoryCache } from "@/lib/dal";
+import {
+  serializeStudentProjects,
+  serializeStudentExperience,
+  serializeCodingProfiles,
+  serializeSocialLinks,
+  serializeOtherLinks,
+} from "@/lib/utils/profile-serialization";
+import { getMentorImpactStats } from "@/lib/utils/mentor-stats";
 
 async function getAuthenticatedUserId(): Promise<string | null> {
   try {
@@ -687,31 +695,23 @@ export async function getStudentCareerProfile(
       cgpa: (standalone?.cgpa as number) ?? (embedded.cgpa as number) ?? undefined,
       totalPoints: (standalone?.totalPoints as number) ?? (embedded.totalPoints as number) ?? 0,
       skills: ((standalone?.skills as string[]) || (embedded.skills as string[]) || []),
-      projects: ((standalone?.projects as StudentCareerProfileViewData["projects"]) || (embedded.projects as StudentCareerProfileViewData["projects"]) || []),
-      experience: (() => {
-        interface RawExpItem {
-          role?: string;
-          company?: string;
-          startDate?: Date | string;
-          endDate?: Date | string;
-          current?: boolean;
-          description?: string;
-        }
-        const raw = ((standalone?.experience as RawExpItem[] | undefined) || (embedded.experience as RawExpItem[] | undefined) || []);
-        return raw.map((exp) => ({
-          role: String(exp.role || ""),
-          company: String(exp.company || ""),
-          startDate: exp.startDate instanceof Date ? exp.startDate.toISOString() : (exp.startDate ? String(exp.startDate) : undefined),
-          endDate: exp.endDate instanceof Date ? exp.endDate.toISOString() : (exp.endDate ? String(exp.endDate) : undefined),
-          current: Boolean(exp.current),
-          description: exp.description ? String(exp.description) : undefined,
-        }));
-      })(),
+      projects: serializeStudentProjects(
+        (standalone?.projects as unknown[]) || (embedded.projects as unknown[]) || []
+      ),
+      experience: serializeStudentExperience(
+        (standalone?.experience as unknown[]) || (embedded.experience as unknown[]) || []
+      ),
       targetIndustries: ((standalone?.targetIndustries as string[]) || (embedded.targetIndustries as string[]) || []),
       skillsToDevelop: ((standalone?.skillsToDevelop as string[]) || (embedded.skillsToDevelop as string[]) || []),
-      codingProfiles: ((standalone?.codingProfiles as StudentCareerProfileViewData["codingProfiles"]) || (embedded.codingProfiles as StudentCareerProfileViewData["codingProfiles"]) || []),
-      socialLinks: ((standalone?.socialLinks as StudentCareerProfileViewData["socialLinks"]) || (embedded.socialLinks as StudentCareerProfileViewData["socialLinks"]) || []),
-      otherLinks: ((standalone?.otherLinks as StudentCareerProfileViewData["otherLinks"]) || (embedded.otherLinks as StudentCareerProfileViewData["otherLinks"]) || []),
+      codingProfiles: serializeCodingProfiles(
+        (standalone?.codingProfiles as unknown[]) || (embedded.codingProfiles as unknown[]) || []
+      ),
+      socialLinks: serializeSocialLinks(
+        (standalone?.socialLinks as unknown[]) || (embedded.socialLinks as unknown[]) || []
+      ),
+      otherLinks: serializeOtherLinks(
+        (standalone?.otherLinks as unknown[]) || (embedded.otherLinks as unknown[]) || []
+      ),
     };
 
     return {
@@ -1255,6 +1255,7 @@ export async function getMentorPublicProfile(
     const maxMentees = capacityDoc?.maxMentees ?? (standalone?.totalMentees as number) ?? 3;
     const activeMentees = capacityDoc?.activeMentees ?? 0;
     const remainingSpots = Math.max(0, maxMentees - activeMentees);
+    const impactStats = await getMentorImpactStats(mentorId, activeMentees);
 
     const expertiseTags = (standalone?.expertiseTags as string[]) || (embedded.expertiseTags as string[]) || [
       "Software Engineering",
@@ -1360,8 +1361,8 @@ export async function getMentorPublicProfile(
         status: capacityDoc?.status || (remainingSpots > 0 ? "available" : "at_capacity"),
         acceptingRequests: capacityDoc?.acceptingRequests ?? (remainingSpots > 0),
       },
-      totalMentees: (standalone?.totalMentees as number) || (embedded.totalMentees as number) || 4,
-      sessionsCompleted: (standalone?.sessionsCompleted as number) || (embedded.sessionsCompleted as number) || 12,
+      totalMentees: impactStats.totalMentees,
+      sessionsCompleted: impactStats.sessionsCompleted,
     };
 
     return {

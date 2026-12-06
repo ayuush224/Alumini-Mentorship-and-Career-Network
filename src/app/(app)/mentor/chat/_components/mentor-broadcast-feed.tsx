@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Image from "next/image";
 import {
   Volume2,
@@ -21,6 +21,7 @@ import {
 import { getPusherClient } from "@/lib/pusher-client";
 import { CreatePollModal } from "@/components/shared/create-poll-modal";
 import { BroadcastPollCard } from "@/components/shared/broadcast-poll-card";
+import { areBroadcastListsEqual } from "@/lib/utils/realtime-sync";
 
 export interface MentorBroadcastFeedProps {
   mentorId: string;
@@ -103,7 +104,8 @@ export function MentorBroadcastFeed({ mentorId, activeMenteesCount }: MentorBroa
     const interval = setInterval(() => {
       fetchBroadcastsAction(mentorId).then((res) => {
         if (isMounted && res.success && res.broadcasts) {
-          setBroadcasts(res.broadcasts);
+          const incoming = res.broadcasts;
+          setBroadcasts((prev) => (areBroadcastListsEqual(prev, incoming) ? prev : incoming));
         }
       });
     }, 10000);
@@ -113,6 +115,14 @@ export function MentorBroadcastFeed({ mentorId, activeMenteesCount }: MentorBroa
       clearInterval(interval);
     };
   }, [mentorId]);
+
+  const handleClosePollModal = useCallback(() => {
+    setShowPollModal(false);
+  }, []);
+
+  const handlePollCreated = useCallback((newBroadcast: BroadcastItem) => {
+    setBroadcasts((prev) => [newBroadcast, ...prev.filter((b) => b.id !== newBroadcast.id)]);
+  }, []);
 
   const handleSendAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -213,7 +223,7 @@ export function MentorBroadcastFeed({ mentorId, activeMenteesCount }: MentorBroa
             <div className="max-w-sm space-y-1">
               <h3 className="text-sm font-bold text-stone-900">No broadcasts published yet</h3>
               <p className="text-xs text-stone-500 leading-relaxed">
-                Use the input below to share updates, workshop resources, or create an interactive WhatsApp-style poll for your mentees.
+                Use the input below to share updates, workshop resources, or create an interactive poll for your mentees.
               </p>
             </div>
             <button
@@ -351,10 +361,8 @@ export function MentorBroadcastFeed({ mentorId, activeMenteesCount }: MentorBroa
       {showPollModal && (
         <CreatePollModal
           isOpen={showPollModal}
-          onClose={() => setShowPollModal(false)}
-          onSuccess={(newBroadcast) => {
-            setBroadcasts((prev) => [newBroadcast, ...prev.filter((b) => b.id !== newBroadcast.id)]);
-          }}
+          onClose={handleClosePollModal}
+          onSuccess={handlePollCreated}
         />
       )}
     </div>

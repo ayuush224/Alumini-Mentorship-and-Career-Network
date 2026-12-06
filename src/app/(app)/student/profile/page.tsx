@@ -6,6 +6,13 @@ import { connectDB } from "@/lib/db";
 import { getCachedUser, getCachedStudentProfile } from "@/lib/dal";
 import { Session, Mentorship } from "@/lib/models/Mentorship";
 import {
+  serializeStudentProjects,
+  serializeStudentExperience,
+  serializeCodingProfiles,
+  serializeSocialLinks,
+  serializeOtherLinks,
+} from "@/lib/utils/profile-serialization";
+import {
   StudentProfileEditor,
   StudentProfileData,
   StudentProfileUpcomingSession,
@@ -37,6 +44,10 @@ export default async function StudentProfilePage() {
           const standalone = standaloneProfile as Record<string, unknown> | null;
           const embedded = ((user.studentProfile || {}) as Record<string, unknown>);
 
+          const rawCodingProfiles =
+            (standalone?.codingProfiles as unknown[] | undefined) ||
+            (embedded.codingProfiles as unknown[] | undefined);
+
           profileData = {
             name: user.name || user.email.split("@")[0] || "Student",
             email: user.email,
@@ -48,13 +59,21 @@ export default async function StudentProfilePage() {
             cgpa: (standalone?.cgpa as number) ?? (embedded.cgpa as number) ?? undefined,
             totalPoints: (standalone?.totalPoints as number) ?? (embedded.totalPoints as number) ?? 0,
             skills: ((standalone?.skills as string[]) || (embedded.skills as string[]) || []),
-            projects: ((standalone?.projects as StudentProfileData["projects"]) || (embedded.projects as StudentProfileData["projects"]) || []),
-            experience: ((standalone?.experience as StudentProfileData["experience"]) || (embedded.experience as StudentProfileData["experience"]) || []),
-            codingProfiles: ((standalone?.codingProfiles as StudentProfileData["codingProfiles"]) || (embedded.codingProfiles as StudentProfileData["codingProfiles"]) || [
-              { platform: "LeetCode", username: "alex_chen", synced: true },
-            ]),
-            socialLinks: ((standalone?.socialLinks as StudentProfileData["socialLinks"]) || (embedded.socialLinks as StudentProfileData["socialLinks"]) || []),
-            otherLinks: ((standalone?.otherLinks as StudentProfileData["otherLinks"]) || (embedded.otherLinks as StudentProfileData["otherLinks"]) || []),
+            projects: serializeStudentProjects(
+              (standalone?.projects as unknown[]) || (embedded.projects as unknown[]) || []
+            ),
+            experience: serializeStudentExperience(
+              (standalone?.experience as unknown[]) || (embedded.experience as unknown[]) || []
+            ),
+            codingProfiles: rawCodingProfiles
+              ? serializeCodingProfiles(rawCodingProfiles)
+              : [{ platform: "LeetCode", username: "alex_chen", synced: true }],
+            socialLinks: serializeSocialLinks(
+              (standalone?.socialLinks as unknown[]) || (embedded.socialLinks as unknown[]) || []
+            ),
+            otherLinks: serializeOtherLinks(
+              (standalone?.otherLinks as unknown[]) || (embedded.otherLinks as unknown[]) || []
+            ),
           };
 
           // Fetch student's upcoming sessions
