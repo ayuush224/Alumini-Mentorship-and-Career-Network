@@ -9,6 +9,7 @@ import { MentorCapacity } from "@/lib/models";
 import { Goal } from "@/lib/models/Tasks";
 import { MAX_MENTEES_PER_MENTOR } from "@/lib/config";
 import { getMentorRatingSummary } from "@/actions/feedback";
+import { getMentorImpactStats } from "@/lib/utils/mentor-stats";
 import { PublicMentorView, PublicMentorData } from "./_components/public-mentor-view";
 
 interface PublicProfilePageProps {
@@ -72,6 +73,7 @@ export default async function PublicMentorProfilePage({ params }: PublicProfileP
         MentorCapacity.findOne({ mentorId: id }).lean(),
         getMentorRatingSummary(id),
       ]);
+      const impactStats = await getMentorImpactStats(id, capacity?.activeMentees ?? 0);
 
       const isPrivilegedViewer =
         viewerUserId === id ||
@@ -106,7 +108,7 @@ export default async function PublicMentorProfilePage({ params }: PublicProfileP
           availability: isStopped ? "stopped" : "open",
           activeMentees: capacity?.activeMentees ?? 0,
           maxMentees: capacity?.maxMentees ?? MAX_MENTEES_PER_MENTOR,
-          sessionsCompleted: (standalone?.sessionsCompleted as number) ?? (embedded.sessionsCompleted as number) ?? 0,
+          sessionsCompleted: impactStats.sessionsCompleted,
           averageRating: ratingSummary.averageRating,
           reviewCount: ratingSummary.reviewCount,
           skills: ((standalone?.skills as PublicMentorData["skills"]) || (embedded.skills as PublicMentorData["skills"]) || []),

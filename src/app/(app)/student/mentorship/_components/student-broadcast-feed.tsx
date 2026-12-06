@@ -16,6 +16,7 @@ import {
 } from "@/actions/broadcast";
 import { getPusherClient } from "@/lib/pusher-client";
 import { BroadcastPollCard } from "@/components/shared/broadcast-poll-card";
+import { areBroadcastListsEqual } from "@/lib/utils/realtime-sync";
 
 export interface StudentBroadcastFeedProps {
   mentorId: string;
@@ -92,7 +93,8 @@ export function StudentBroadcastFeed({ mentorId, mentorName }: StudentBroadcastF
     const interval = setInterval(() => {
       fetchBroadcastsAction(mentorId).then((res) => {
         if (isMounted && res.success && res.broadcasts) {
-          setBroadcasts(res.broadcasts);
+          const incoming = res.broadcasts;
+          setBroadcasts((prev) => (areBroadcastListsEqual(prev, incoming) ? prev : incoming));
         }
       });
     }, 10000);

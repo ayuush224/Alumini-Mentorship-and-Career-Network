@@ -575,7 +575,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
               Sessions Completed
             </p>
             <p className="text-2xl font-bold text-stone-900 mt-1">
-              {data.sessionsCompleted ?? 18}
+              {data.sessionsCompleted ?? 0}
             </p>
             <p className="text-[11px] text-stone-600 mt-0.5">
               Structured 1:1 and group advising
