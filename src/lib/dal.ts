@@ -54,6 +54,27 @@ export const getCachedActiveMentorships = cache(async (studentId: string) => {
 // DISTRIBUTED MENTOR DIRECTORY CACHING (UPSTASH REDIS)
 // ---------------------------------------------------------------------------
 
+export interface CachedMentorSkill {
+  name: string;
+  endorsements?: number;
+}
+
+export interface CachedAvailabilitySlot {
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+}
+
+export interface CachedReliabilityStats {
+  requestsReceived?: number;
+  requestsAnswered?: number;
+  requestsAccepted?: number;
+  avgResponseTimeHours?: number;
+  sessionsScheduled?: number;
+  sessionsCompleted?: number;
+  sessionsCancelled?: number;
+}
+
 export interface CachedMentorBase {
   id: string;
   mentorId: string;
@@ -62,11 +83,29 @@ export interface CachedMentorBase {
   jobTitle: string;
   industry: string;
   expertiseTags: string[];
+  skills: Array<CachedMentorSkill | string>;
+  skillsCanTeach?: string[];
+  topicsCanMentor?: string[];
+  bio?: string;
+  headline?: string;
+  department?: string;
+  graduationYear?: number;
+  yearsOfExperience?: number;
+  availabilitySchedule?: CachedAvailabilitySlot[];
+  reliabilityStats?: CachedReliabilityStats;
   maxMentees: number;
   activeMentees: number;
 }
 
-export const MENTORS_DIRECTORY_CACHE_KEY = "mentors:base_directory";
+export const MENTORS_DIRECTORY_CACHE_KEY = "mentors:base_directory:v2";
+
+const globalForDal = globalThis as typeof globalThis & {
+  __almaMentorDirectoryVersion?: number;
+};
+
+export function getMentorDirectoryVersion(): number {
+  return globalForDal.__almaMentorDirectoryVersion ?? 1;
+}
 
 /**
  * Retrieves the base verified alumni mentor directory.
@@ -135,6 +174,16 @@ export async function getBaseMentorDirectory(): Promise<CachedMentorBase[]> {
     jobTitle?: string;
     industry?: string;
     expertiseTags?: string[];
+    skills?: Array<{ name?: string; endorsements?: number } | string>;
+    skillsCanTeach?: string[];
+    topicsCanMentor?: string[];
+    bio?: string;
+    headline?: string;
+    department?: string;
+    graduationYear?: number;
+    yearsOfExperience?: number;
+    availabilitySchedule?: Array<{ dayOfWeek: number; startTime: string; endTime: string }>;
+    reliabilityStats?: CachedReliabilityStats;
     availability?: string;
   }>;
 
@@ -143,7 +192,7 @@ export async function getBaseMentorDirectory(): Promise<CachedMentorBase[]> {
   );
 
   const sanitizedDirectory: CachedMentorBase[] = availableCapacities
-    .map((capacity) => {
+    .map((capacity): CachedMentorBase | null => {
       const mentorUserId = String(capacity.mentorId);
       const userDoc = verifiedUserMap.get(mentorUserId);
       if (!userDoc) return null;
@@ -164,6 +213,58 @@ export async function getBaseMentorDirectory(): Promise<CachedMentorBase[]> {
       const maxMentees = capacity.maxMentees ?? 1;
       const activeMentees = capacity.activeMentees ?? 0;
 
+      const sanitizedSkills: Array<CachedMentorSkill | string> = Array.isArray(standalone?.skills)
+        ? standalone.skills
+            .filter((s) => typeof s === "string" || (s && typeof s.name === "string"))
+            .map((s) =>
+              typeof s === "string"
+                ? s
+                : {
+                    name: String(s.name),
+                    ...(typeof s.endorsements === "number"
+                      ? { endorsements: s.endorsements }
+                      : {}),
+                  }
+            )
+        : [];
+
+      const sanitizedSchedule: CachedAvailabilitySlot[] | undefined = Array.isArray(
+        standalone?.availabilitySchedule
+      )
+        ? standalone.availabilitySchedule.map((slot) => ({
+            dayOfWeek: Number(slot.dayOfWeek),
+            startTime: String(slot.startTime),
+            endTime: String(slot.endTime),
+          }))
+        : undefined;
+
+      const rel = standalone?.reliabilityStats;
+      const sanitizedReliability: CachedReliabilityStats | undefined = rel
+        ? {
+            ...(typeof rel.requestsReceived === "number"
+              ? { requestsReceived: rel.requestsReceived }
+              : {}),
+            ...(typeof rel.requestsAnswered === "number"
+              ? { requestsAnswered: rel.requestsAnswered }
+              : {}),
+            ...(typeof rel.requestsAccepted === "number"
+              ? { requestsAccepted: rel.requestsAccepted }
+              : {}),
+            ...(typeof rel.avgResponseTimeHours === "number"
+              ? { avgResponseTimeHours: rel.avgResponseTimeHours }
+              : {}),
+            ...(typeof rel.sessionsScheduled === "number"
+              ? { sessionsScheduled: rel.sessionsScheduled }
+              : {}),
+            ...(typeof rel.sessionsCompleted === "number"
+              ? { sessionsCompleted: rel.sessionsCompleted }
+              : {}),
+            ...(typeof rel.sessionsCancelled === "number"
+              ? { sessionsCancelled: rel.sessionsCancelled }
+              : {}),
+          }
+        : undefined;
+
       return {
         id: String(standalone?._id || userDoc._id),
         mentorId: mentorUserId,
@@ -174,6 +275,24 @@ export async function getBaseMentorDirectory(): Promise<CachedMentorBase[]> {
         expertiseTags: (
           (standalone?.expertiseTags?.length ? standalone.expertiseTags : embedded?.expertiseTags) || []
         ) as string[],
+        skills: sanitizedSkills,
+        skillsCanTeach: Array.isArray(standalone?.skillsCanTeach)
+          ? [...standalone.skillsCanTeach]
+          : undefined,
+        topicsCanMentor: Array.isArray(standalone?.topicsCanMentor)
+          ? [...standalone.topicsCanMentor]
+          : undefined,
+        bio: typeof standalone?.bio === "string" ? standalone.bio : undefined,
+        headline: typeof standalone?.headline === "string" ? standalone.headline : undefined,
+        department: typeof standalone?.department === "string" ? standalone.department : undefined,
+        graduationYear:
+          typeof standalone?.graduationYear === "number" ? standalone.graduationYear : undefined,
+        yearsOfExperience:
+          typeof standalone?.yearsOfExperience === "number"
+            ? standalone.yearsOfExperience
+            : undefined,
+        availabilitySchedule: sanitizedSchedule,
+        reliabilityStats: sanitizedReliability,
         maxMentees,
         activeMentees,
       };
@@ -195,5 +314,6 @@ export async function getBaseMentorDirectory(): Promise<CachedMentorBase[]> {
  * Invalidates the base mentor directory cache (called when mentor status or capacity changes).
  */
 export async function invalidateMentorDirectoryCache(): Promise<void> {
+  globalForDal.__almaMentorDirectoryVersion = getMentorDirectoryVersion() + 1;
   await invalidateCache(MENTORS_DIRECTORY_CACHE_KEY);
 }

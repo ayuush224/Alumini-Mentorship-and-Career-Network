@@ -18,6 +18,7 @@ import { MAX_PENDING_REQUESTS_PER_STUDENT } from "@/lib/config";
 import { invalidateMentorDirectoryCache } from "@/lib/dal";
 import { invalidateCache, acquireMentorLock, releaseMentorLock } from "@/lib/redis";
 import { STANDARD_INDUSTRIES } from "@/lib/recommendation/taxonomy";
+import { syncMentorProfileToMlService } from "@/lib/recommendation/sync";
 
 export interface RequestMentorshipResult {
   success: boolean;
@@ -300,7 +301,21 @@ export async function fetchScoredMentorsAction({
 
     // 1. Authenticate user if available
     let studentId: string | null = null;
-    let studentProfileData: Record<string, unknown> = {
+    let studentProfileData: {
+      studentId?: string;
+      institutionId?: string;
+      skills?: string[];
+      skillsToDevelop?: string[];
+      targetIndustries?: string[];
+      major?: string;
+      department?: string;
+      graduationYear?: number;
+      bio?: string;
+      targetRole?: string;
+      careerGoals?: string;
+      knowledgeGaps?: string[];
+      rawQuery?: string;
+    } = {
       skills: ["TypeScript", "Next.js", "System Design", "Docker", "PostgreSQL"],
       targetIndustries: ["Technology", "Financial Technology", "Cloud Infrastructure"],
       major: "Computer Science",
@@ -317,19 +332,34 @@ export async function fetchScoredMentorsAction({
           const sp = await StudentProfile.findOne({ userId: studentId }).lean();
           if (user || sp) {
             studentProfileData = {
-              skills: (sp?.skills?.length ? sp.skills : user?.studentProfile?.skills) || studentProfileData.skills,
-              skillsToDevelop: sp?.skillsToDevelop || [],
+              studentId,
+              institutionId: (user?.institutionId as string) || "INST-001",
+              skills:
+                (sp?.skills?.length ? sp.skills : user?.studentProfile?.skills) ||
+                studentProfileData.skills,
+              skillsToDevelop:
+                (sp?.skillsToDevelop?.length
+                  ? sp.skillsToDevelop
+                  : user?.studentProfile?.skillsToDevelop) || [],
               targetIndustries: sp?.targetIndustries?.length
                 ? sp.targetIndustries
                 : user?.studentProfile?.targetIndustries || studentProfileData.targetIndustries,
               major: sp?.major || user?.studentProfile?.major || "Computer Science",
+              department: sp?.department || user?.studentProfile?.department,
+              graduationYear: sp?.graduationYear || user?.studentProfile?.graduationYear,
               bio: sp?.bio || user?.studentProfile?.bio || "",
+              targetRole: sp?.targetJobRole || user?.studentProfile?.targetJobRole,
+              careerGoals: sp?.careerGoals || user?.studentProfile?.careerGoals,
+              knowledgeGaps: sp?.knowledgeGaps || user?.studentProfile?.knowledgeGaps || [],
             };
           }
         }
       }
     } catch {
       // Non-blocking
+    }
+    if (search.trim()) {
+      studentProfileData.rawQuery = search.trim();
     }
 
     // 2. Fetch pending requests count for this student
@@ -405,23 +435,24 @@ export async function fetchScoredMentorsAction({
       return [{
         mentorId: userIdStr,
         name: u.name || "Alumni Mentor",
+        institutionId: (u as { institutionId?: string }).institutionId || "INST-001",
         avatarUrl: (standalone?.avatarUrl as string) || (embedded.avatarUrl as string | undefined),
-        headline: (standalone?.headline as string) || (embedded.headline as string) || "Alumni Mentor & Senior Engineer",
-        company: (standalone?.company as string) || (embedded.company as string) || "Independent",
-        jobTitle: (standalone?.jobTitle as string) || (embedded.jobTitle as string) || "Software Engineer",
-        industry: (standalone?.industry as string) || (embedded.industry as string) || "Technology",
-        expertiseTags: ((standalone?.expertiseTags as string[])?.length ? (standalone?.expertiseTags as string[]) : (embedded.expertiseTags as string[])) || [
-          "Distributed Systems",
-          "System Design",
-          "Backend Architecture",
-        ],
+        headline: (standalone?.headline as string) || (embedded.headline as string) || "",
+        bio: (standalone?.bio as string) || (embedded.bio as string) || "",
+        company: (standalone?.company as string) || (embedded.company as string) || "",
+        jobTitle: (standalone?.jobTitle as string) || (embedded.jobTitle as string) || "",
+        industry: (standalone?.industry as string) || (embedded.industry as string) || "",
+        department: (standalone?.department as string) || (embedded.department as string) || "",
+        graduationYear: (standalone?.graduationYear as number) || (embedded.graduationYear as number),
+        expertiseTags: ((standalone?.expertiseTags as string[])?.length ? (standalone?.expertiseTags as string[]) : (embedded.expertiseTags as string[])) || [],
         skills: ((standalone?.skills as RawMentorItem["skills"])?.length ? (standalone?.skills as RawMentorItem["skills"]) : (embedded.skills as RawMentorItem["skills"])) || [],
         activeMentees,
         maxMentees,
         availability: "open" as const,
-        yearsOfExperience: (standalone?.yearsOfExperience as number) || (embedded.yearsOfExperience as number) || 4,
+        yearsOfExperience: (standalone?.yearsOfExperience as number) || (embedded.yearsOfExperience as number) || 0,
         skillsCanTeach: (standalone?.skillsCanTeach as string[]) || (embedded.skillsCanTeach as string[]) || undefined,
         topicsCanMentor: (standalone?.topicsCanMentor as string[]) || (embedded.topicsCanMentor as string[]) || undefined,
+        interests: (standalone?.topicsCanMentor as string[]) || (embedded.topicsCanMentor as string[]) || undefined,
         preferredMentoringStyle: (standalone?.preferredMentoringStyle as string) || (embedded.preferredMentoringStyle as string) || undefined,
         availabilitySchedule: (standalone?.availabilitySchedule as RawMentorItem["availabilitySchedule"]) || (embedded.availabilitySchedule as RawMentorItem["availabilitySchedule"]) || undefined,
         reliabilityStats: (standalone?.reliabilityStats as RawMentorItem["reliabilityStats"]) || (embedded.reliabilityStats as RawMentorItem["reliabilityStats"]) || undefined,
@@ -565,8 +596,8 @@ export async function fetchScoredMentorsAction({
       );
     }
 
-    // 4. Run Step 1 Algorithmic Matching Utility
-    const allScored = matchMentors(studentProfileData, rawMentorList);
+    // 4. Run Hybrid BGE Recommendation Utility
+    const allScored = await matchMentors(studentProfileData, rawMentorList);
 
     // 5. Apply filters (Search & Industry)
     let filtered = allScored;
@@ -829,8 +860,9 @@ export async function acceptMentorshipRequest(requestId: string): Promise<{
         session = null;
       }
 
-      // Invalidate distributed mentor directory cache
-      await invalidateMentorDirectoryCache();
+    // Invalidate distributed mentor directory cache & sync updated mentee slots
+    await invalidateMentorDirectoryCache();
+    void syncMentorProfileToMlService(mentorId);
 
       // Trigger path revalidations
       revalidatePath("/mentor");

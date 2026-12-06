@@ -396,6 +396,7 @@ export async function updateMentorProfile(data: {
     await invalidateMentorDirectoryCache();
   }
 
+  void syncMentorProfileToMlService(userId);
   revalidatePath("/mentor/profile");
   revalidatePath("/mentor/dashboard");
   revalidatePath("/student/mentors");
@@ -425,6 +426,7 @@ export async function addMentorSkill(name: string) {
     ),
   ]);
 
+  void syncMentorProfileToMlService(userId);
   revalidatePath("/mentor/profile");
   return { success: true };
 }
@@ -444,6 +446,7 @@ export async function removeMentorSkill(name: string) {
     ),
   ]);
 
+  void syncMentorProfileToMlService(userId);
   revalidatePath("/mentor/profile");
   return { success: true };
 }
@@ -474,6 +477,7 @@ export async function addMentorshipArea(area: {
     ),
   ]);
 
+  void syncMentorProfileToMlService(userId);
   revalidatePath("/mentor/profile");
   return { success: true };
 }
@@ -493,6 +497,7 @@ export async function deleteMentorshipArea(title: string) {
     ),
   ]);
 
+  void syncMentorProfileToMlService(userId);
   revalidatePath("/mentor/profile");
   return { success: true };
 }
@@ -535,6 +540,7 @@ export async function addMentorExperience(exp: {
     ),
   ]);
 
+  void syncMentorProfileToMlService(userId);
   revalidatePath("/mentor/profile");
   return { success: true };
 }
@@ -554,6 +560,7 @@ export async function deleteMentorExperience(company: string, role: string) {
     ),
   ]);
 
+  void syncMentorProfileToMlService(userId);
   revalidatePath("/mentor/profile");
   return { success: true };
 }

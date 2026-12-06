@@ -11,32 +11,57 @@ import {
 } from "@/lib/config";
 
 // Maximum time in milliseconds to wait for any Upstash Redis HTTP round-trip (fail fast to local fallback)
-const REDIS_NETWORK_TIMEOUT_MS = 120;
+const REDIS_NETWORK_TIMEOUT_MS = Number(process.env.REDIS_NETWORK_TIMEOUT_MS) || 400;
 
 // Circuit Breaker: if Redis fails consecutively, stop calling it for 5 minutes
 const CIRCUIT_BREAKER_RESET_MS = 300_000;
-let consecutiveFailures = 0;
-let circuitOpenUntil = 0;
+
+interface MemoryCacheEntry {
+  value: unknown;
+  expiresAt: number;
+}
+
+interface GlobalRedisFallbackState {
+  consecutiveFailures: number;
+  circuitOpenUntil: number;
+  memoryStore: Map<string, MemoryCacheEntry>;
+  memoryRateLimits: Map<string, { count: number; resetAt: number }>;
+  memoryLocks: Map<string, { token: string; expiresAt: number }>;
+}
+
+const globalForRedis = globalThis as typeof globalThis & {
+  __almaRedisState?: GlobalRedisFallbackState;
+};
+
+const redisState: GlobalRedisFallbackState =
+  globalForRedis.__almaRedisState ??
+  (globalForRedis.__almaRedisState = {
+    consecutiveFailures: 0,
+    circuitOpenUntil: 0,
+    memoryStore: new Map<string, MemoryCacheEntry>(),
+    memoryRateLimits: new Map<string, { count: number; resetAt: number }>(),
+    memoryLocks: new Map<string, { token: string; expiresAt: number }>(),
+  });
 
 function isCircuitOpen(): boolean {
-  if (circuitOpenUntil === 0) return false;
-  if (Date.now() > circuitOpenUntil) {
+  if (redisState.circuitOpenUntil === 0) return false;
+  if (Date.now() > redisState.circuitOpenUntil) {
     // Half-open: allow a single test probe
-    circuitOpenUntil = 0;
+    redisState.circuitOpenUntil = 0;
     return false;
   }
   return true;
 }
 
 function recordSuccess(): void {
-  consecutiveFailures = 0;
-  circuitOpenUntil = 0;
+  redisState.consecutiveFailures = 0;
+  redisState.circuitOpenUntil = 0;
 }
 
 function recordFailure(err?: unknown): void {
-  consecutiveFailures++;
-  if (consecutiveFailures >= 2) {
-    circuitOpenUntil = Date.now() + CIRCUIT_BREAKER_RESET_MS;
+  redisState.consecutiveFailures++;
+  if (redisState.consecutiveFailures >= 2) {
+    redisState.circuitOpenUntil = Date.now() + CIRCUIT_BREAKER_RESET_MS;
     const resetMinutes = Math.round(CIRCUIT_BREAKER_RESET_MS / 60_000);
     console.warn(
       `[Redis CircuitBreaker] Tripped open for ${resetMinutes} min due to consecutive failures. Using in-memory fallback.`,
@@ -72,14 +97,9 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs = REDIS_NETWORK_TIM
 // IN-MEMORY FALLBACK CACHE (Sub-millisecond local store when Redis is unavailable)
 // ---------------------------------------------------------------------------
 
-interface MemoryCacheEntry {
-  value: unknown;
-  expiresAt: number;
-}
-
-const memoryStore = new Map<string, MemoryCacheEntry>();
-const memoryRateLimits = new Map<string, { count: number; resetAt: number }>();
-const memoryLocks = new Map<string, { token: string; expiresAt: number }>();
+const memoryStore = redisState.memoryStore;
+const memoryRateLimits = redisState.memoryRateLimits;
+const memoryLocks = redisState.memoryLocks;
 
 function cleanExpiredMemoryStore() {
   const now = Date.now();
@@ -172,16 +192,21 @@ export async function setCached<T>(
     return true; // Stored safely in-memory
   }
 
-  try {
-    if (ttlSeconds && ttlSeconds > 0) {
-      await withTimeout(redis.set(key, value, { ex: ttlSeconds }));
-    } else {
-      await withTimeout(redis.set(key, value));
+  // Write through to remote Redis without blocking the SSR response path.
+  const remoteClient = redis;
+  void (async () => {
+    try {
+      if (ttlSeconds && ttlSeconds > 0) {
+        await withTimeout(remoteClient.set(key, value, { ex: ttlSeconds }));
+      } else {
+        await withTimeout(remoteClient.set(key, value));
+      }
+    } catch {
+      // In-memory write already succeeded; circuit breaker tracks remote failures.
     }
-    return true;
-  } catch {
-    return true; // In-memory write succeeded
-  }
+  })();
+
+  return true;
 }
 
 /**
@@ -194,11 +219,14 @@ export async function invalidateCache(...keys: string[]): Promise<void> {
 
   if (!redis || isCircuitOpen() || keys.length === 0) return;
 
-  try {
-    await withTimeout(Promise.all(keys.map((k) => redis!.del(k))));
-  } catch {
-    // In-memory already deleted
-  }
+  const remoteClient = redis;
+  void (async () => {
+    try {
+      await withTimeout(Promise.all(keys.map((k) => remoteClient.del(k))));
+    } catch {
+      // In-memory already deleted; remote failures are handled by circuit breaker.
+    }
+  })();
 }
 
 // ---------------------------------------------------------------------------

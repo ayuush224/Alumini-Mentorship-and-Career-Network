@@ -29,6 +29,7 @@ import { verifyAccess } from "@/lib/app-tokens";
 import { getCached, setCached, invalidateCache } from "@/lib/redis";
 import { REDIS_OFFICER_DASHBOARD_CACHE_TTL_SECONDS } from "@/lib/config";
 import { MENTORS_DIRECTORY_CACHE_KEY } from "@/lib/dal";
+import { syncMentorProfileToMlService } from "@/lib/recommendation/sync";
 
 // Multi-tenant officer session validator
 async function getOfficerContext() {
@@ -630,6 +631,9 @@ export async function decideVerification(
         },
       });
     }
+
+    // Sync verification status and persistent embedding state
+    void syncMentorProfileToMlService(String(verificationReq.userId));
 
     // Send email notification to Alumnus via Resend
     let alumnusName = "Alumnus";

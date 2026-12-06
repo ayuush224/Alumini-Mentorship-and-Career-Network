@@ -359,7 +359,9 @@ export function MentorPublicProfileModal({
                       {/* Match Score Badge */}
                       <div className="px-3.5 py-2 rounded-xl bg-blue-50 border border-blue-200 flex items-center gap-1.5 text-blue-600 font-bold text-xs shadow-2xs">
                         <Sparkles className="w-3.5 h-3.5" />
-                        <span>+{mentor.matchScore}% Match</span>
+                        <span>
+                          Score: {(mentor.matchScore <= 1 ? mentor.matchScore : mentor.matchScore / 100).toFixed(2)}
+                        </span>
                       </div>
 
                       {/* Capacity Indicator */}
@@ -395,7 +397,7 @@ export function MentorPublicProfileModal({
                       Why this match was recommended
                     </h3>
                     <span className="text-[11px] font-semibold text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-full">
-                      Affinity: {mentor.matchScore}%
+                      Hybrid Score: {(mentor.matchScore <= 1 ? mentor.matchScore : mentor.matchScore / 100).toFixed(2)}
                     </span>
                   </div>
                   <p className="text-xs sm:text-sm text-stone-700 font-normal mt-1 leading-relaxed">
