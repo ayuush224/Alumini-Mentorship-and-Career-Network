@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { connectDB } from "@/lib/db";
 import { AuthRateLimit } from "@/lib/models";
 import { verifyAccess, getUserById } from "@/lib/app-tokens";
+import { getEffectiveRequestOrigins } from "@/lib/token-verify";
 import { checkRedisRateLimit, resetRedisRateLimit } from "@/lib/redis";
 import {
   AUTH_RATE_LIMIT_MAX_ATTEMPTS,
@@ -22,7 +23,7 @@ export function checkRequest(request: Request) {
   return checkOrigin(request) && checkCsrf(request);
 }
 
-/** Validates the request origin against the AUTH_TRUSTED_ORIGINS allow-list. */
+/** Validates the request origin against AUTH_TRUSTED_ORIGINS, BETTER_AUTH_URL, and effective request host origins. */
 export function checkOrigin(request: Request) {
   const rawOrigins = process.env.AUTH_TRUSTED_ORIGINS ?? (process.env.NODE_ENV === "production" ? "" : "http://localhost:3000");
   const allowed = new Set(
@@ -38,12 +39,24 @@ export function checkOrigin(request: Request) {
         }
       })
   );
+
+  if (process.env.BETTER_AUTH_URL) {
+    try {
+      allowed.add(new URL(process.env.BETTER_AUTH_URL).origin);
+    } catch {
+      // Ignore malformed BETTER_AUTH_URL
+    }
+  }
+
+  for (const effectiveOrigin of getEffectiveRequestOrigins(request)) {
+    allowed.add(effectiveOrigin);
+  }
+
   const source = request.headers.get("origin") || request.headers.get("referer");
   if (!source) return false;
   try {
     const sourceOrigin = new URL(source).origin;
-    const requestOrigin = new URL(request.url).origin;
-    if (!allowed.has(sourceOrigin) && sourceOrigin !== requestOrigin) return false;
+    if (!allowed.has(sourceOrigin)) return false;
   } catch {
     return false;
   }

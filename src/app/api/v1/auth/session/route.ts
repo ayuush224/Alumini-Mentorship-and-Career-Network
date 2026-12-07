@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     }
     const tokens = await issueTokens(user);
     const response = new Response(null, { status: 204 });
-    for (const cookie of authCookies(tokens.access, tokens.refresh)) response.headers.append("set-cookie", cookie);
+    for (const cookie of authCookies(tokens.access, tokens.refresh, request)) response.headers.append("set-cookie", cookie);
     return response;
   } catch (err) {
     console.error("Session issue error:", err);

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Image from "next/image";
+import { performClientLogout } from "@/lib/client-logout";
 import {
   LayoutGrid,
   Users,
@@ -32,11 +33,14 @@ export function MentorHeader({ user, pendingRequestsCount = 0 }: MentorHeaderPro
 
   const handleLogout = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoggingOut) return;
     setIsLoggingOut(true);
-    try {
-      await fetch("/api/v1/auth/logout", { method: "POST" });
-    } finally {
-      window.location.href = "/login";
+    const result = await performClientLogout("/login");
+    if (!result.ok) {
+      setIsLoggingOut(false);
+      if (result.error) {
+        window.alert(result.error);
+      }
     }
   };
 

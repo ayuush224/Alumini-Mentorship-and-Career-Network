@@ -138,6 +138,7 @@ export function PublicMentorView({
               src={mentor.bannerUrl}
               alt={`${mentor.name} banner`}
               fill
+              sizes="100vw"
               className="object-cover opacity-85"
               priority
             />

@@ -2,6 +2,7 @@ import React from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { verifyAccess } from "@/lib/app-tokens";
+import { isMentorRole, isOfficerRole } from "@/lib/token-verify";
 import { connectDB, toPlainDatabaseError } from "@/lib/db";
 import { User } from "@/lib/models/User";
 import { VerificationRequest } from "@/lib/models/Verification";
@@ -49,17 +50,12 @@ export default async function MentorLayout({
     redirect("/login");
   }
 
+  const roleLower = payload.role?.toLowerCase();
+  const isAdmin = roleLower === "administrator" || roleLower === "admin";
+
   // Role-based boundary: only mentors/alumni (or admin)
-  if (
-    payload.role !== "alumni" &&
-    payload.role !== "mentor" &&
-    payload.role !== "alumni_mentor" &&
-    payload.role !== "administrator"
-  ) {
-    if (
-      payload.role === "alumni_relations_officer" ||
-      payload.role === "placement_officer"
-    ) {
+  if (!isMentorRole(payload.role) && !isAdmin) {
+    if (isOfficerRole(payload.role)) {
       redirect("/officer");
     } else {
       redirect("/student/dashboard");

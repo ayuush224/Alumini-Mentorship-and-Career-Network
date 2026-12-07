@@ -8,10 +8,11 @@ import { db } from "@/lib/auth";
 import {
   verifyAccessToken,
   clearResponseAuthCookies,
+  shouldUseSecureCookies,
   type VerifiedTokenPayload,
 } from "./token-verify";
 
-export { verifyAccessToken, clearResponseAuthCookies, type VerifiedTokenPayload };
+export { verifyAccessToken, clearResponseAuthCookies, shouldUseSecureCookies, type VerifiedTokenPayload };
 
 const key = () => {
   const secret = process.env.BETTER_AUTH_SECRET;
@@ -161,19 +162,22 @@ export async function verifyAccess(token: string) {
   return verifyAccessToken(token);
 }
 
-export function authCookies(access: string, refresh: string) {
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+export function authCookies(access: string, refresh: string, request?: Request) {
+  const secure = shouldUseSecureCookies(request) ? "; Secure" : "";
   return [
     `access_token=${access}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${accessSeconds}${secure}`,
     `refresh_token=${refresh}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${refreshSeconds}${secure}`,
   ];
 }
 
-export function clearAuthCookies() {
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+export function clearAuthCookies(request?: Request) {
+  const secure = shouldUseSecureCookies(request) ? "; Secure" : "";
   return [
     `access_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secure}`,
     `refresh_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secure}`,
+    `csrf_token=; Path=/; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secure}`,
+    `better-auth.session_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secure}`,
+    `better-auth.session_data=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secure}`,
   ];
 }
 

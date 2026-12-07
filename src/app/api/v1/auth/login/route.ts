@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import { User } from "@/lib/models";
 import { signAccessToken, generateRefreshToken } from "@/lib/app-tokens";
+import { shouldUseSecureCookies } from "@/lib/token-verify";
 import { checkOriginIfPresent, checkRateLimit, rateLimit, resetRateLimit } from "@/lib/auth-security";
 
 export const runtime = "nodejs";
@@ -87,12 +88,12 @@ export async function POST(request: Request) {
       },
     });
 
-    const isProduction = process.env.NODE_ENV === "production";
+    const secureCookie = shouldUseSecureCookies(request);
     const SESSION_MAX_AGE = 7 * 24 * 60 * 60; // 7 days (604,800 seconds)
 
     response.cookies.set("access_token", accessToken, {
       httpOnly: true,
-      secure: isProduction,
+      secure: secureCookie,
       sameSite: "lax",
       maxAge: SESSION_MAX_AGE,
       path: "/",
@@ -100,7 +101,7 @@ export async function POST(request: Request) {
 
     response.cookies.set("refresh_token", refreshToken, {
       httpOnly: true,
-      secure: isProduction,
+      secure: secureCookie,
       sameSite: "lax",
       maxAge: 30 * 24 * 60 * 60,
       path: "/",

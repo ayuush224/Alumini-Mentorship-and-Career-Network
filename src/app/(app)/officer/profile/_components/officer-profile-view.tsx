@@ -1080,12 +1080,6 @@ export function OfficerProfileView({
                   className="w-full bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-primary-600/15 focus:border-stone-400"
                 />
               </div>
-              <div className="hidden">
-                <input
-                  required
-                  className="w-full bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-primary-600/15 focus:border-stone-400"
-                />
-              </div>
 
               <div className="pt-2 flex items-center justify-end gap-3">
                 <button

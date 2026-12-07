@@ -1,6 +1,7 @@
 import React from "react";
 import { cookies } from "next/headers";
 import { verifyAccess } from "@/lib/app-tokens";
+import { getRoleDashboard } from "@/lib/token-verify";
 import { MarketingNavbar } from "@/components/marketing/navbar";
 import { MarketingFooter } from "@/components/marketing/footer";
 
@@ -15,20 +16,8 @@ export default async function MarketingLayout({
     const token = cookieStore.get("access_token")?.value;
     if (token) {
       const payload = await verifyAccess(token);
-      if (
-        payload?.role === "alumni" ||
-        payload?.role === "mentor" ||
-        payload?.role === "alumni_mentor"
-      ) {
-        userDashboardUrl = "/mentor/dashboard";
-      } else if (
-        payload?.role === "alumni_relations_officer" ||
-        payload?.role === "admin" ||
-        payload?.role === "placement_officer"
-      ) {
-        userDashboardUrl = "/officer";
-      } else if (payload?.sub) {
-        userDashboardUrl = "/student/dashboard";
+      if (payload?.sub) {
+        userDashboardUrl = getRoleDashboard(payload.role);
       }
     }
   } catch {

@@ -1,4 +1,5 @@
 import { getUserById, verifyAccess } from "@/lib/app-tokens";
+import { shouldUseSecureCookies } from "@/lib/token-verify";
 import { csrfToken } from "@/lib/auth-security";
 import { isDatabaseUnavailableError } from "@/lib/db";
 
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
     const csrf = csrfToken();
     response.headers.append(
       "Set-Cookie",
-      `csrf_token=${csrf}; Path=/; SameSite=Lax${process.env.NODE_ENV === "production" ? "; Secure" : ""}`
+      `csrf_token=${csrf}; Path=/; SameSite=Lax${shouldUseSecureCookies(request) ? "; Secure" : ""}`
     );
     response.headers.set("X-CSRF-Token", csrf);
     return response;

@@ -1,9 +1,31 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { revokeRefresh } from "@/lib/app-tokens";
+import {
+  clearResponseAuthCookies,
+  revokeRefresh,
+} from "@/lib/app-tokens";
 import { checkOriginIfPresent } from "@/lib/auth-security";
+import { getEffectiveRequestOrigin } from "@/lib/token-verify";
 
 export const runtime = "nodejs";
+
+const LOGOUT_REVOCATION_TIMEOUT_MS = 1200;
+
+async function revokeRefreshBestEffort(token: string): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      revokeRefresh(token),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, LOGOUT_REVOCATION_TIMEOUT_MS);
+      }),
+    ]);
+  } catch (err) {
+    console.error("Error revoking refresh token on logout:", err);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 export async function POST(request?: Request) {
   try {
@@ -22,9 +44,7 @@ export async function POST(request?: Request) {
     }
 
     if (refreshToken) {
-      await revokeRefresh(refreshToken).catch((err) => {
-        console.error("Error revoking refresh token on logout:", err);
-      });
+      await revokeRefreshBestEffort(refreshToken);
     }
 
     const acceptHeader = request?.headers?.get("accept") || "";
@@ -35,41 +55,16 @@ export async function POST(request?: Request) {
 
     let response: NextResponse;
     if (isBrowserForm) {
-      const redirectUrl = new URL("/login", request?.url || "http://localhost:3000");
+      const baseOrigin = request ? getEffectiveRequestOrigin(request) : "http://localhost:3000";
+      const redirectUrl = new URL("/login", baseOrigin);
       response = NextResponse.redirect(redirectUrl, { status: 303 });
     } else {
       response = NextResponse.json({ success: true });
     }
 
-    const isProduction = process.env.NODE_ENV === "production";
-
-    // Expire and clear session cookies completely
-    response.cookies.set("access_token", "", {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: "lax",
-      maxAge: 0,
-      expires: new Date(0),
-      path: "/",
-    });
-
-    response.cookies.set("refresh_token", "", {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: "lax",
-      maxAge: 0,
-      expires: new Date(0),
-      path: "/",
-    });
-
-    response.cookies.set("better-auth.session_token", "", {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: "lax",
-      maxAge: 0,
-      expires: new Date(0),
-      path: "/",
-    });
+    clearResponseAuthCookies(response, request);
+    response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    response.headers.set("Pragma", "no-cache");
 
     return response;
   } catch (error) {

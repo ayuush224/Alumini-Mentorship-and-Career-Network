@@ -8,6 +8,7 @@ interface MongooseCache {
   conn: typeof mongoose | null;
   promise: Promise<typeof mongoose> | null;
   listenersRegistered?: boolean;
+  isReplSetCached?: boolean | null;
 }
 
 declare global {
@@ -47,9 +48,22 @@ export function isDatabaseUnavailableError(error: unknown): boolean {
   if (error instanceof DatabaseUnavailableError) return true;
   if (!error || typeof error !== "object") return false;
   if ("digest" in error) return false;
-  const record = error as { name?: unknown; code?: unknown; message?: unknown };
+  const record = error as {
+    name?: unknown;
+    code?: unknown;
+    syscall?: unknown;
+    hostname?: unknown;
+    message?: unknown;
+  };
   if (record.code === "DB_UNAVAILABLE") return true;
   if (typeof record.name === "string" && DB_CONNECTION_ERROR_NAMES.has(record.name)) {
+    return true;
+  }
+  if (
+    record.syscall === "querySrv" ||
+    (typeof record.hostname === "string" && record.hostname.includes("_mongodb._tcp")) ||
+    (typeof record.message === "string" && /querySrv|_mongodb\._tcp/i.test(record.message))
+  ) {
     return true;
   }
   return false;
@@ -95,7 +109,7 @@ export async function connectDB(): Promise<typeof mongoose> {
   if (cached.conn && mongoose.connection.readyState !== 1) {
     cached.conn = null;
     cached.promise = null;
-    isReplSetCached = null;
+    cached.isReplSetCached = null;
   }
 
   if (!cached.listenersRegistered) {
@@ -103,12 +117,12 @@ export async function connectDB(): Promise<typeof mongoose> {
     mongoose.connection.on("disconnected", () => {
       cached.conn = null;
       cached.promise = null;
-      isReplSetCached = null;
+      cached.isReplSetCached = null;
     });
     mongoose.connection.on("error", () => {
       cached.conn = null;
       cached.promise = null;
-      isReplSetCached = null;
+      cached.isReplSetCached = null;
     });
   }
 
@@ -138,26 +152,27 @@ export async function connectDB(): Promise<typeof mongoose> {
     // Reset the cached promise so the next call retries the connection immediately
     cached.promise = null;
     cached.conn = null;
-    isReplSetCached = null;
+    cached.isReplSetCached = null;
     throw toPlainDatabaseError(error);
   }
 
   return cached.conn;
 }
 
-let isReplSetCached: boolean | null = null;
-
 /**
  * Checks if the connected MongoDB instance is a replica set or mongos capable of multi-document transactions.
  */
 export async function isReplicaSet(): Promise<boolean> {
-  if (isReplSetCached !== null) return isReplSetCached;
+  if (cached.isReplSetCached !== null && cached.isReplSetCached !== undefined) {
+    return cached.isReplSetCached;
+  }
   try {
     const admin = mongoose.connection.db?.admin();
     if (!admin) return false;
     const hello = await admin.command({ hello: 1 });
-    isReplSetCached = Boolean(hello.setName || hello.hosts);
-    return isReplSetCached;
+    const isRepl = Boolean(hello.setName || hello.hosts);
+    cached.isReplSetCached = isRepl;
+    return isRepl;
   } catch {
     return false;
   }
