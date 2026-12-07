@@ -11,7 +11,13 @@ export interface VerifiedTokenPayload extends JWTPayload {
 const DEFAULT_SECRET = "default_development_secret_change_me";
 
 function getSecretKey(): Uint8Array {
-  const secret = process.env.BETTER_AUTH_SECRET || DEFAULT_SECRET;
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("BETTER_AUTH_SECRET must be configured in production.");
+    }
+    return new TextEncoder().encode(DEFAULT_SECRET);
+  }
   return new TextEncoder().encode(secret);
 }
 
@@ -33,10 +39,16 @@ function getCachedTokenPayload(token: string): VerifiedTokenPayload | null | und
 }
 
 function setCachedTokenPayload(token: string, payload: VerifiedTokenPayload | null, ttlMs = 60_000): void {
-  if (verifiedTokenCache.size > 2000) {
+  if (ttlMs <= 0) return;
+  if (verifiedTokenCache.size >= 2000) {
     const now = Date.now();
     for (const [k, v] of verifiedTokenCache.entries()) {
       if (v.expiresAt <= now) verifiedTokenCache.delete(k);
+    }
+    while (verifiedTokenCache.size >= 2000) {
+      const oldest = verifiedTokenCache.keys().next().value;
+      if (oldest === undefined) break;
+      verifiedTokenCache.delete(oldest);
     }
   }
   verifiedTokenCache.set(token, {
@@ -79,36 +91,8 @@ export async function verifyAccessToken(token: string | undefined | null): Promi
     const expMs = typeof verified.exp === "number" ? Math.max(0, verified.exp * 1000 - Date.now()) : 60_000;
     setCachedTokenPayload(token, verified, Math.min(expMs, 60_000));
     return verified;
-  } catch (err: unknown) {
-    // If expired or signature failed, don't retry fallback - it's permanently invalid!
-    const code = (err as { code?: string })?.code;
-    if (code === "ERR_JWT_EXPIRED" || code === "ERR_JWS_SIGNATURE_VERIFICATION_FAILED" || code === "ERR_JWS_INVALID") {
-      setCachedTokenPayload(token, null, 10_000);
-      return null;
-    }
-
-    // Only retry if issuer or audience mismatch
-    try {
-      const { payload } = await jwtVerify(token, key, {
-        audience: "alumni-api",
-      });
-
-      if (payload && payload.sub && typeof payload.sub === "string") {
-        const verified = payload as VerifiedTokenPayload;
-        setCachedTokenPayload(token, verified, 60_000);
-        return verified;
-      }
-    } catch {
-      try {
-        const { payload } = await jwtVerify(token, key);
-        if (payload && payload.sub && typeof payload.sub === "string") {
-          const verified = payload as VerifiedTokenPayload;
-          setCachedTokenPayload(token, verified, 60_000);
-          return verified;
-        }
-      } catch {}
-    }
-
+  } catch {
+    // Reject tokens failing issuer, audience, expiration, or signature verification
     setCachedTokenPayload(token, null, 10_000);
     return null;
   }

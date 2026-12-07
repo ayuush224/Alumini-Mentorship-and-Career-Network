@@ -44,6 +44,7 @@ export interface MentorProfileMatchInput {
   skills?: Array<{ name: string; endorsements?: number } | string>;
   activeMentees: number;
   maxMentees?: number;
+  pendingReservations?: number;
   availability?: "open" | "waitlist" | "stopped";
   yearsOfExperience?: number;
   skillsCanTeach?: string[];
@@ -94,7 +95,10 @@ export interface ScoredMentorMatch {
 
 function normalizeList(items?: string[]): string[] {
   if (!items || !Array.isArray(items)) return [];
-  return items.map((i) => i.trim().toLowerCase()).filter(Boolean);
+  return items
+    .filter((i): i is string => typeof i === "string")
+    .map((i) => i.trim().toLowerCase())
+    .filter(Boolean);
 }
 
 function extractMentorSkills(
@@ -205,13 +209,16 @@ export async function matchMentors(
   studentProfile: StudentProfileMatchInput,
   mentors: MentorProfileMatchInput[]
 ): Promise<ScoredMentorMatch[]> {
+  if (!Array.isArray(mentors) || mentors.length === 0) return [];
   const effectiveMaxThreshold = MAX_MENTEES_PER_MENTOR;
 
   const availableMentors = mentors.filter((m) => {
-    const declaredMax = m.maxMentees && m.maxMentees > 0 ? m.maxMentees : effectiveMaxThreshold;
+    const declaredMax = m.maxMentees !== undefined ? m.maxMentees : effectiveMaxThreshold;
     const capacityLimit = Math.min(declaredMax, effectiveMaxThreshold);
+    const pendingRes = Math.max(0, m.pendingReservations ?? 0);
     return (
-      m.activeMentees < capacityLimit &&
+      capacityLimit > 0 &&
+      m.activeMentees + pendingRes < capacityLimit &&
       m.availability !== "waitlist" &&
       m.availability !== "stopped"
     );
@@ -237,7 +244,7 @@ export async function matchMentors(
   };
 
   const candidates: MentorCandidate[] = availableMentors.map((m) => {
-    const declaredMax = m.maxMentees && m.maxMentees > 0 ? m.maxMentees : effectiveMaxThreshold;
+    const declaredMax = m.maxMentees !== undefined ? m.maxMentees : effectiveMaxThreshold;
     const capacityLimit = Math.min(declaredMax, effectiveMaxThreshold);
     const extractedSkills = extractMentorSkills(m.skills);
     const rawSkills = Array.from(new Set([...extractedSkills, ...(m.expertiseTags || [])]));
@@ -246,7 +253,7 @@ export async function matchMentors(
       mentorId: m.mentorId,
       name: m.name,
       institutionId: m.institutionId,
-      isVerified: m.isVerified ?? true,
+      isVerified: m.isVerified ?? false,
       verificationStatus: m.verificationStatus || "verified",
       avatarUrl: m.avatarUrl,
       headline: m.headline,
@@ -267,6 +274,7 @@ export async function matchMentors(
       meetingPreference: m.meetingPreference,
       maxMentees: capacityLimit,
       activeMentees: m.activeMentees,
+      pendingReservations: Math.max(0, m.pendingReservations ?? 0),
       acceptingRequests: true,
       availability: m.availability || "open",
       availabilitySchedule: m.availabilitySchedule,
@@ -285,9 +293,10 @@ export async function matchMentors(
   const recommendationMap = new Map(recommendations.map((r) => [r.mentorId, r]));
 
   const scoredMatches: ScoredMentorMatch[] = availableMentors.map((m) => {
-    const declaredMax = m.maxMentees && m.maxMentees > 0 ? m.maxMentees : effectiveMaxThreshold;
+    const declaredMax = m.maxMentees !== undefined ? m.maxMentees : effectiveMaxThreshold;
     const capacityLimit = Math.min(declaredMax, effectiveMaxThreshold);
-    const remainingSpots = Math.max(0, capacityLimit - m.activeMentees);
+    const pendingRes = Math.max(0, m.pendingReservations ?? 0);
+    const remainingSpots = Math.max(0, capacityLimit - m.activeMentees - pendingRes);
 
     const rec = recommendationMap.get(m.mentorId);
     if (rec) {

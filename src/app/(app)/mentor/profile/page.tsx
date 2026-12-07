@@ -78,6 +78,7 @@ export default async function MentorProfilePage() {
       throw err;
     }
     console.error("Error loading mentor profile:", err);
+    throw err;
   }
 
   if (!profileData) {

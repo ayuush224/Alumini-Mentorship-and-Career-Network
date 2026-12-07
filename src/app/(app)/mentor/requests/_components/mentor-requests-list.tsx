@@ -58,47 +58,65 @@ export function MentorRequestsList({
   const isAtCapacity = activeCount >= maxMenteesLimit;
 
   const handleAccept = (requestId: string) => {
+    if (isPending || activeActionId) return;
     setActiveActionId(requestId);
     setNotification(null);
 
     startTransition(async () => {
-      const result = await acceptMentorshipRequest(requestId);
-      if (result.success) {
-        setNotification({
-          type: "success",
-          message: result.message || "Mentorship request accepted!",
-        });
-        setRequests((prev) => prev.filter((r) => r.id !== requestId));
-        setActiveCount((c) => c + 1);
-      } else {
+      try {
+        const result = await acceptMentorshipRequest(requestId);
+        if (result.success) {
+          setNotification({
+            type: "success",
+            message: result.message || "Mentorship request accepted!",
+          });
+          setRequests((prev) => prev.filter((r) => r.id !== requestId));
+          setActiveCount((c) => c + 1);
+        } else {
+          setNotification({
+            type: "error",
+            message: result.error || "Failed to accept request.",
+          });
+        }
+      } catch {
         setNotification({
           type: "error",
-          message: result.error || "Failed to accept request.",
+          message: "Network error while accepting request.",
         });
+      } finally {
+        setActiveActionId(null);
       }
-      setActiveActionId(null);
     });
   };
 
   const handleDecline = (requestId: string) => {
+    if (isPending || activeActionId) return;
     setActiveActionId(requestId);
     setNotification(null);
 
     startTransition(async () => {
-      const result = await declineMentorshipRequest(requestId);
-      if (result.success) {
-        setNotification({
-          type: "success",
-          message: "Mentorship request declined.",
-        });
-        setRequests((prev) => prev.filter((r) => r.id !== requestId));
-      } else {
+      try {
+        const result = await declineMentorshipRequest(requestId);
+        if (result.success) {
+          setNotification({
+            type: "success",
+            message: "Mentorship request declined.",
+          });
+          setRequests((prev) => prev.filter((r) => r.id !== requestId));
+        } else {
+          setNotification({
+            type: "error",
+            message: result.error || "Failed to decline request.",
+          });
+        }
+      } catch {
         setNotification({
           type: "error",
-          message: result.error || "Failed to decline request.",
+          message: "Network error while declining request.",
         });
+      } finally {
+        setActiveActionId(null);
       }
-      setActiveActionId(null);
     });
   };
 

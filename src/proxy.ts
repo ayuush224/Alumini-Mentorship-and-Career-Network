@@ -36,6 +36,16 @@ const AUTH_ROUTES = new Set([
   "/verify-otp",
 ]);
 
+function isPublicMetadataPath(pathname: string): boolean {
+  if (pathname.startsWith("/.well-known/")) return true;
+  return (
+    pathname === "/robots.txt" ||
+    pathname === "/sitemap.xml" ||
+    pathname === "/manifest.json" ||
+    pathname === "/manifest.webmanifest"
+  );
+}
+
 function isPublicMarketingPath(pathname: string): boolean {
   if (PUBLIC_STATIC_ROUTES.has(pathname)) return true;
   // Dynamic sub-paths for journey marketing pages
@@ -56,6 +66,11 @@ function isPublicApiPath(pathname: string): boolean {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // 0. Skip browser/crawler metadata endpoints (e.g. Chrome DevTools /.well-known/)
+  if (isPublicMetadataPath(pathname)) {
+    return NextResponse.next();
+  }
 
   // 1. Skip public API authentication endpoints
   if (isPublicApiPath(pathname)) {
@@ -130,6 +145,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const role = payload.role;
+  const isAdmin = role?.toLowerCase() === "administrator" || role?.toLowerCase() === "admin";
 
   // 4. Role-based Route Protection & Dispatching
 
@@ -140,29 +156,32 @@ export async function proxy(request: NextRequest) {
   }
 
   // Student routes (/student/*): only students (or administrator)
-  if (pathname.startsWith("/student")) {
+  if (pathname === "/student" || pathname.startsWith("/student/")) {
     if (isMentorRole(role)) {
       return NextResponse.redirect(new URL("/mentor/dashboard", request.url));
     }
-    if (isOfficerRole(role) && role !== "administrator") {
+    if (isOfficerRole(role) && !isAdmin) {
       return NextResponse.redirect(new URL("/officer", request.url));
+    }
+    if (!isStudentRole(role) && !isAdmin) {
+      return redirectToLoginWithCleanCookies(request, pathname);
     }
     return NextResponse.next();
   }
 
   // Mentor routes (/mentor/*): only mentors / alumni (or administrator)
-  if (pathname.startsWith("/mentor")) {
-    if (isStudentRole(role) && !isMentorRole(role) && !isOfficerRole(role)) {
-      return NextResponse.redirect(new URL("/student/dashboard", request.url));
-    }
-    if (isOfficerRole(role) && role !== "administrator") {
+  if (pathname === "/mentor" || pathname.startsWith("/mentor/")) {
+    if (isOfficerRole(role) && !isAdmin) {
       return NextResponse.redirect(new URL("/officer", request.url));
+    }
+    if (!isMentorRole(role) && !isAdmin) {
+      return NextResponse.redirect(new URL("/student/dashboard", request.url));
     }
     return NextResponse.next();
   }
 
   // Officer routes (/officer/*): only alumni relations officers / administrators
-  if (pathname.startsWith("/officer")) {
+  if (pathname === "/officer" || pathname.startsWith("/officer/")) {
     if (!isOfficerRole(role)) {
       if (isMentorRole(role)) {
         return NextResponse.redirect(new URL("/mentor/dashboard", request.url));
@@ -178,6 +197,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/api/:path*",
     /*
      * Match all request paths except:
      * - _next/static (static files)

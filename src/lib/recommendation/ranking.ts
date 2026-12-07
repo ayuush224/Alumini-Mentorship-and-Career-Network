@@ -110,9 +110,11 @@ export function calculateSeniorityCompatibility(
     delta = 4.0;
   }
 
-  const diff = delta - mu;
-  const score = Math.exp(-(diff * diff) / (2.0 * sigma * sigma));
-  return Math.max(0.1, Math.min(1.0, score));
+  const safeSigma = Number.isFinite(sigma) && sigma > 0 ? sigma : 2.0;
+  const safeMu = Number.isFinite(mu) ? mu : 3.5;
+  const diff = delta - safeMu;
+  const score = Math.exp(-(diff * diff) / (2.0 * safeSigma * safeSigma));
+  return Number.isFinite(score) ? Math.max(0.1, Math.min(1.0, score)) : 0.5;
 }
 
 export function calculateCareerPathRelevance(
@@ -255,11 +257,13 @@ export function calculateBayesianRating(
   priorMean: number = 4.0,
   confidenceC: number = 3.0
 ): number {
-  const N = reviewCount || 0;
-  const R = avgRating || priorMean;
+  const N = typeof reviewCount === "number" && Number.isFinite(reviewCount) && reviewCount > 0 ? reviewCount : 0;
+  const R = typeof avgRating === "number" && Number.isFinite(avgRating) ? avgRating : priorMean;
+  const denom = confidenceC + N;
+  if (denom <= 0) return Math.min(1.0, Math.max(0.0, priorMean / 5.0));
 
-  const adjustedStars = (confidenceC * priorMean + N * R) / (confidenceC + N);
-  return Math.min(1.0, Math.max(0.0, adjustedStars / 5.0));
+  const adjustedStars = (confidenceC * priorMean + N * R) / denom;
+  return Number.isFinite(adjustedStars) ? Math.min(1.0, Math.max(0.0, adjustedStars / 5.0)) : 0.8;
 }
 
 /**
@@ -290,9 +294,11 @@ export function rankCandidates(
       bayesianConfidenceC
     );
 
+    const safeSemantic = Number.isFinite(semanticSimilarity) ? semanticSimilarity : 0.0;
+    const safeSkillCov = Number.isFinite(skillCoverage) ? skillCoverage : 0.0;
     const scoreBreakdown: ScoreBreakdown = {
-      semantic: Number(semanticSimilarity.toFixed(4)),
-      skillCoverage: Number(skillCoverage.toFixed(4)),
+      semantic: Number(safeSemantic.toFixed(4)),
+      skillCoverage: Number(safeSkillCov.toFixed(4)),
       careerRelevance: Number(career.score.toFixed(4)),
       interestAlignment: Number(interest.score.toFixed(4)),
       mentoringCapability: Number(mentoring.score.toFixed(4)),

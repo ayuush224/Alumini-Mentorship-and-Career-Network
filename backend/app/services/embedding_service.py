@@ -6,12 +6,14 @@ import logging
 import threading
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any, Iterable, Protocol, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Protocol, Sequence
 
 import numpy as np
-from fastembed import TextEmbedding
 
 from app.config import Settings, get_settings
+
+if TYPE_CHECKING:
+    from fastembed import TextEmbedding
 
 logger = logging.getLogger(__name__)
 
@@ -200,6 +202,14 @@ class EmbeddingService:
                 self.cache_dir,
                 local_only,
             )
+            try:
+                from fastembed import TextEmbedding
+            except ImportError as exc:
+                raise RuntimeError(
+                    "fastembed is not installed in the active Python environment. "
+                    "Set up backend/.venv and run `pip install -r backend/requirements.txt`."
+                ) from exc
+
             self._backend = TextEmbedding(
                 model_name=self.model_name,
                 cache_dir=str(self.cache_dir),
@@ -210,11 +220,12 @@ class EmbeddingService:
             self._local_files_only_used = local_only
 
     def _require_backend(self) -> EmbeddingBackendProtocol:
-        if self._backend is None:
-            # Never silently trigger network downloads during normal search requests
-            self.initialize(allow_download=False)
-        assert self._backend is not None
-        return self._backend
+        with self._model_lock:
+            if self._backend is None:
+                # Never silently trigger network downloads during normal search requests
+                self.initialize(allow_download=False)
+            assert self._backend is not None
+            return self._backend
 
     def _cache_key(self, kind: str, normalized_text: str) -> tuple[str, str, str, str]:
         return (kind, self.model_name, self.model_version, normalized_text)
@@ -227,8 +238,9 @@ class EmbeddingService:
         if cached is not None:
             return cached
 
-        backend = self._require_backend()
-        raw_vecs = list(backend.passage_embed([cleaned]))
+        with self._model_lock:
+            backend = self._require_backend()
+            raw_vecs = list(backend.passage_embed([cleaned]))
         if not raw_vecs:
             raise RuntimeError("Embedding backend returned no vector for document.")
 
@@ -256,8 +268,9 @@ class EmbeddingService:
                 miss_texts.append(cleaned)
 
         if miss_texts:
-            backend = self._require_backend()
-            generated = list(backend.embed(miss_texts, batch_size=batch_size))
+            with self._model_lock:
+                backend = self._require_backend()
+                generated = list(backend.embed(miss_texts, batch_size=batch_size))
             if len(generated) != len(miss_texts):
                 raise RuntimeError(
                     f"Expected {len(miss_texts)} document embeddings, got {len(generated)}."
@@ -272,12 +285,14 @@ class EmbeddingService:
     def embed_query(self, text: str) -> np.ndarray:
         """Generate a normalized 384-d float32 embedding for a student search query."""
         cleaned = _canonicalize_text(text)
-        # Strip instruction if caller already passed it so cache key & prefix stay canonical
-        raw_without_prefix = (
-            cleaned[len(BGE_QUERY_INSTRUCTION) :].strip()
-            if cleaned.startswith(BGE_QUERY_INSTRUCTION)
-            else cleaned
-        )
+        # Strip instruction if caller already passed it (with or without trailing space)
+        prefix_trimmed = BGE_QUERY_INSTRUCTION.strip()
+        if cleaned.startswith(BGE_QUERY_INSTRUCTION):
+            raw_without_prefix = cleaned[len(BGE_QUERY_INSTRUCTION) :].strip()
+        elif cleaned.startswith(prefix_trimmed):
+            raw_without_prefix = cleaned[len(prefix_trimmed) :].strip()
+        else:
+            raw_without_prefix = cleaned
         if not raw_without_prefix:
             raise ValueError("Query text must not be empty.")
 
@@ -287,8 +302,9 @@ class EmbeddingService:
             return cached
 
         formatted_query = format_bge_query(raw_without_prefix)
-        backend = self._require_backend()
-        raw_vecs = list(backend.query_embed([formatted_query]))
+        with self._model_lock:
+            backend = self._require_backend()
+            raw_vecs = list(backend.query_embed([formatted_query]))
         if not raw_vecs:
             raise RuntimeError("Embedding backend returned no vector for query.")
 

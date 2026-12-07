@@ -21,6 +21,7 @@ const MAX_SYNC_FINGERPRINTS = 2000;
 interface GlobalMlState {
   syncedMentorFingerprints: Map<string, string>;
   circuitOpenUntil: number;
+  halfOpenProbeInFlight: boolean;
   lastErrorLogAt: number;
 }
 
@@ -33,6 +34,7 @@ const mlClientState: GlobalMlState =
   (globalForMl.__almaMlClientState = {
     syncedMentorFingerprints: new Map<string, string>(),
     circuitOpenUntil: 0,
+    halfOpenProbeInFlight: false,
     lastErrorLogAt: 0,
   });
 
@@ -43,8 +45,10 @@ const syncedMentorFingerprints = mlClientState.syncedMentorFingerprints;
 export function isMlCircuitOpen(): boolean {
   if (mlClientState.circuitOpenUntil === 0) return false;
   if (Date.now() > mlClientState.circuitOpenUntil) {
-    // Half-open: allow one probe attempt.
-    mlClientState.circuitOpenUntil = 0;
+    // Half-open: allow only one probe attempt at a time
+    if (mlClientState.halfOpenProbeInFlight) {
+      return true;
+    }
     return false;
   }
   return true;
@@ -52,6 +56,7 @@ export function isMlCircuitOpen(): boolean {
 
 export function resetMlCircuitBreaker(): void {
   mlClientState.circuitOpenUntil = 0;
+  mlClientState.halfOpenProbeInFlight = false;
 }
 
 function recordMlFailure(): void {
@@ -139,12 +144,21 @@ async function postMlJson<TResponse>(
     throw new Error("ML service circuit breaker open (cooldown active).");
   }
 
+  const wasHalfOpen = mlClientState.circuitOpenUntil > 0 && Date.now() > mlClientState.circuitOpenUntil;
+  if (wasHalfOpen) {
+    mlClientState.halfOpenProbeInFlight = true;
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    const internalSecret = process.env.ALMA_ML_INTERNAL_SECRET?.trim();
     const res = await fetch(`${getMlServiceUrl()}${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(internalSecret ? { "X-Alma-Internal-Secret": internalSecret } : {}),
+      },
       body: JSON.stringify(payload),
       signal: controller.signal,
       cache: "no-store",
@@ -167,6 +181,9 @@ async function postMlJson<TResponse>(
     throw err;
   } finally {
     clearTimeout(timer);
+    if (wasHalfOpen) {
+      mlClientState.halfOpenProbeInFlight = false;
+    }
   }
 }
 
@@ -221,28 +238,53 @@ export interface MlSearchResponse {
  * Never includes private email, phone, or physical address (Invariant 2).
  */
 export function serializeMentorsForSync(mentors: MentorCandidate[]) {
+  const clampNum = (val: unknown, min: number, max: number, fallback: number): number => {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+  };
+  const clipStr = (val: unknown, maxLen: number, fallback = ""): string =>
+    typeof val === "string" ? val.trim().slice(0, maxLen) : fallback;
+
   return mentors.map((m) => {
-    const maxMentees = Math.max(1, m.maxMentees || 5);
-    const activeMentees = Math.max(0, m.activeMentees || 0);
-    const pendingRes = Math.max(0, m.pendingReservations || 0);
-    const menteeSlots = Math.max(0, maxMentees - activeMentees - pendingRes);
+    const declaredZeroCap = m.maxMentees === 0;
+    const maxMentees = Math.round(clampNum(declaredZeroCap ? 1 : m.maxMentees ?? 5, 1, 100, 5));
+    const activeMentees = Math.round(clampNum(m.activeMentees ?? 0, 0, 100, 0));
+    const pendingRes = Math.round(clampNum(m.pendingReservations ?? 0, 0, 100, 0));
+    const menteeSlots = declaredZeroCap
+      ? 0
+      : Math.max(0, maxMentees - activeMentees - pendingRes);
+
+    const safeName = clipStr(m.name, 160) || "Alumni Mentor";
+    const rawAvail = m.availability || "open";
+    const availability =
+      rawAvail === "waitlist" || rawAvail === "stopped" ? rawAvail : "open";
+    const safeRating =
+      typeof m.averageRating === "number" && Number.isFinite(m.averageRating)
+        ? Math.min(5.0, Math.max(0.0, m.averageRating))
+        : null;
 
     return {
       external_id: m.mentorId,
-      institution_id: m.institutionId || "INST-001",
-      name: m.name || "Alumni Mentor",
-      skills: m.skills || [],
-      skills_can_teach: m.skillsCanTeach || [],
-      interests: m.interests || m.topicsCanMentor || m.expertiseTags || [],
-      career_goals: m.careerGoals || "",
-      company: m.company || "",
-      job_title: m.jobTitle || "",
-      industry: m.industry || "",
-      headline: m.headline || "",
-      bio: m.bio || "",
-      department: m.department || "",
+      institution_id: clipStr(m.institutionId, 100) || "INST-001",
+      name: safeName,
+      skills: Array.isArray(m.skills) ? m.skills : [],
+      skills_can_teach: Array.isArray(m.skillsCanTeach) ? m.skillsCanTeach : [],
+      interests: Array.isArray(m.interests)
+        ? m.interests
+        : Array.isArray(m.topicsCanMentor)
+        ? m.topicsCanMentor
+        : Array.isArray(m.expertiseTags)
+        ? m.expertiseTags
+        : [],
+      career_goals: clipStr(m.careerGoals, 1000),
+      company: clipStr(m.company, 200),
+      job_title: clipStr(m.jobTitle, 200),
+      industry: clipStr(m.industry, 200),
+      headline: clipStr(m.headline, 500),
+      bio: clipStr(m.bio, 4000),
+      department: clipStr(m.department, 200),
       graduation_year: m.graduationYear ?? null,
-      years_of_experience: m.yearsOfExperience ?? 0,
+      years_of_experience: clampNum(m.yearsOfExperience ?? 0, 0, 80, 0),
       mentee_slots: menteeSlots,
       max_mentees: maxMentees,
       active_mentees: activeMentees,
@@ -250,13 +292,13 @@ export function serializeMentorsForSync(mentors: MentorCandidate[]) {
       is_active: m.isDeleted !== true,
       is_verified: m.isVerified !== false && (!m.verificationStatus || m.verificationStatus === "verified"),
       accepting_requests: m.acceptingRequests !== false && m.status !== "paused",
-      availability: m.availability || "open",
-      preferred_mentoring_style: m.preferredMentoringStyle || "any",
-      meeting_preference: m.meetingPreference || "remote",
-      availability_schedule: m.availabilitySchedule || [],
+      availability,
+      preferred_mentoring_style: clipStr(m.preferredMentoringStyle, 80) || "any",
+      meeting_preference: clipStr(m.meetingPreference, 40) || "remote",
+      availability_schedule: Array.isArray(m.availabilitySchedule) ? m.availabilitySchedule : [],
       reliability_stats: m.reliabilityStats || {},
-      average_rating: m.averageRating ?? null,
-      review_count: m.reviewCount ?? 0,
+      average_rating: safeRating,
+      review_count: Math.max(0, Math.round(clampNum(m.reviewCount ?? 0, 0, 100000, 0))),
     };
   });
 }
@@ -281,24 +323,40 @@ export async function syncMentorsWithMlService(
     return { synced: 0, reembedded: 0, skipped_unchanged: mentors.length };
   }
 
-  const res = await postMlJson<{ synced: number; reembedded: number; skipped_unchanged: number }>(
-    "/api/mentors/sync",
-    {
-      mentors: pendingPayloads,
-      force_reembed: false,
-    },
-    ML_SYNC_TIMEOUT_MS
-  );
+  const MAX_SYNC_BATCH = 500;
+  let totalSynced = 0;
+  let totalReembedded = 0;
+  let totalSkipped = 0;
 
-  for (const item of pendingPayloads) {
-    if (syncedMentorFingerprints.size >= MAX_SYNC_FINGERPRINTS) {
-      const oldest = syncedMentorFingerprints.keys().next().value;
-      if (oldest) syncedMentorFingerprints.delete(oldest);
+  for (let i = 0; i < pendingPayloads.length; i += MAX_SYNC_BATCH) {
+    const batch = pendingPayloads.slice(i, i + MAX_SYNC_BATCH);
+    const res = await postMlJson<{ synced: number; reembedded: number; skipped_unchanged: number }>(
+      "/api/mentors/sync",
+      {
+        mentors: batch,
+        force_reembed: false,
+      },
+      ML_SYNC_TIMEOUT_MS
+    );
+
+    totalSynced += Number(res?.synced || 0);
+    totalReembedded += Number(res?.reembedded || 0);
+    totalSkipped += Number(res?.skipped_unchanged || 0);
+
+    for (const item of batch) {
+      if (syncedMentorFingerprints.size >= MAX_SYNC_FINGERPRINTS) {
+        const oldest = syncedMentorFingerprints.keys().next().value;
+        if (oldest) syncedMentorFingerprints.delete(oldest);
+      }
+      syncedMentorFingerprints.set(item.external_id, JSON.stringify(item));
     }
-    syncedMentorFingerprints.set(item.external_id, JSON.stringify(item));
   }
 
-  return res;
+  return {
+    synced: totalSynced,
+    reembedded: totalReembedded,
+    skipped_unchanged: totalSkipped + (mentors.length - pendingPayloads.length),
+  };
 }
 
 export async function searchMentorsViaMlService(params: {
@@ -318,7 +376,7 @@ export async function searchMentorsViaMlService(params: {
   targetIndustry?: string;
 }): Promise<MlSearchResponse> {
   return postMlJson<MlSearchResponse>("/api/mentors/search", {
-    query: params.query,
+    query: (params.query || "mentorship").slice(0, 4000),
     top_k: Math.max(1, Math.min(500, params.topK)),
     filters: {
       institution_id: params.institutionId || null,

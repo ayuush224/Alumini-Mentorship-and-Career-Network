@@ -8,12 +8,36 @@ export async function authorize(request: Request, input: {
 }) {
   const context = await currentUser(request);
   if (!context) return { allowed: false, status: 401 as const };
-  const user = context.user as unknown as { _id: unknown; role?: string; institutionId?: string };
-  const role = user.role || "student";
-  if (input.roles && !input.roles.includes(role)) return { allowed: false, status: 403 as const };
-  if (input.institutionId && input.institutionId !== user.institutionId && !["administrator", "admin"].includes(role)) return { allowed: false, status: 403 as const };
-  const userId = String(user._id);
+  const rawUser = context.user as unknown as {
+    _id: unknown;
+    role?: string;
+    institutionId?: string;
+    toObject?: () => Record<string, unknown>;
+  };
+  const plainUser =
+    typeof rawUser.toObject === "function"
+      ? rawUser.toObject()
+      : ({ ...rawUser } as Record<string, unknown>);
+  delete plainUser.password;
+  delete plainUser.twoFactorSecret;
+
+  const role = String(plainUser.role || rawUser.role || "student");
+  const normalizedRole = role.toLowerCase();
+  if (input.roles && !input.roles.map((r) => r.toLowerCase()).includes(normalizedRole)) {
+    return { allowed: false, status: 403 as const };
+  }
+  const userInstitutionId = (plainUser.institutionId ?? rawUser.institutionId) as string | undefined;
+  if (
+    input.institutionId &&
+    input.institutionId !== userInstitutionId &&
+    !["administrator", "admin"].includes(normalizedRole)
+  ) {
+    return { allowed: false, status: 403 as const };
+  }
+  const userId = String(plainUser._id ?? rawUser._id);
   if (input.ownerId && input.ownerId !== userId) return { allowed: false, status: 403 as const };
-  if (input.relationshipUserIds && !input.relationshipUserIds.includes(userId)) return { allowed: false, status: 403 as const };
-  return { allowed: true, user: { ...user, _id: userId }, role };
+  if (input.relationshipUserIds && !input.relationshipUserIds.includes(userId)) {
+    return { allowed: false, status: 403 as const };
+  }
+  return { allowed: true, user: { ...plainUser, _id: userId, role, institutionId: userInstitutionId }, role };
 }

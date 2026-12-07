@@ -6,6 +6,7 @@ import { MentorSession, MentorSessionSlot } from "@/lib/models/MentorSession";
 import { Mentorship } from "@/lib/models/Mentorship";
 import { extractAuthenticatedUser } from "@/lib/app-tokens";
 import { checkOriginIfPresent } from "@/lib/auth-security";
+import { isMentorRole } from "@/lib/token-verify";
 import { checkSessionOverlap } from "@/lib/utils/scheduling";
 import {
   validateMeetingLink,
@@ -63,7 +64,7 @@ export async function POST(request: NextRequest) {
     }
 
     const role = (authUser.role as string) || "student";
-    if (role !== "alumni" && role !== "mentor" && role !== "administrator") {
+    if (!isMentorRole(role) && role !== "administrator" && role !== "admin") {
       return NextResponse.json(
         { error: "Forbidden: Only mentors can schedule mentoring sessions" },
         { status: 403 }
@@ -192,12 +193,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Also check legacy Session collection for overlapping scheduled calls
-    const timeStr = startTime.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
+    // Also check legacy Session collection for overlapping scheduled calls (aligned to UTC)
+    const utcHours = startTime.getUTCHours();
+    const utcMins = startTime.getUTCMinutes();
+    const hour12 = utcHours % 12 || 12;
+    const ampm = utcHours >= 12 ? "PM" : "AM";
+    const timeStr = `${hour12}:${String(utcMins).padStart(2, "0")} ${ampm}`;
     const legacyOverlap = await checkSessionOverlap({
       mentorId: authUser.sub,
       date: startTime,
@@ -303,11 +304,16 @@ export async function GET(request: NextRequest) {
 
     const query: Record<string, unknown> = {};
 
-    if (role === "alumni" || role === "mentor") {
+    if (isMentorRole(role)) {
       query.mentorId = authUser.sub;
     } else if (role === "student") {
       query.menteeIds = authUser.sub;
-    } else if (role !== "administrator") {
+    } else if (role === "administrator" || role === "admin") {
+      const { User } = await import("@/lib/models/User");
+      const instId = (authUser.institutionId as string) || "INST-001";
+      const tenantMentors = await User.find({ institutionId: instId }).select("_id").lean();
+      query.mentorId = { $in: tenantMentors.map((u) => u._id) };
+    } else {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -317,8 +323,20 @@ export async function GET(request: NextRequest) {
 
     if (fromParam || toParam) {
       const timeFilter: Record<string, Date> = {};
-      if (fromParam) timeFilter.$gte = new Date(fromParam);
-      if (toParam) timeFilter.$lte = new Date(toParam);
+      if (fromParam) {
+        const fromDate = new Date(fromParam);
+        if (Number.isNaN(fromDate.getTime())) {
+          return NextResponse.json({ error: "Invalid 'from' date parameter" }, { status: 400 });
+        }
+        timeFilter.$gte = fromDate;
+      }
+      if (toParam) {
+        const toDate = new Date(toParam);
+        if (Number.isNaN(toDate.getTime())) {
+          return NextResponse.json({ error: "Invalid 'to' date parameter" }, { status: 400 });
+        }
+        timeFilter.$lte = toDate;
+      }
       query.startTime = timeFilter;
     }
 

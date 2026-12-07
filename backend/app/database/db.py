@@ -144,13 +144,15 @@ class MentorDatabase:
         self.last_migration_info = self.ensure_schema()
 
     @contextmanager
-    def connection(self) -> Iterator[sqlite3.Connection]:
+    def connection(self, immediate: bool = False) -> Iterator[sqlite3.Connection]:
         conn = sqlite3.connect(str(self.db_path), timeout=10.0, check_same_thread=False)
         conn.row_factory = sqlite3.Row
         try:
             conn.execute("PRAGMA synchronous=NORMAL;")
             conn.execute("PRAGMA foreign_keys=ON;")
             conn.execute("PRAGMA busy_timeout=5000;")
+            if immediate:
+                conn.execute("BEGIN IMMEDIATE;")
             yield conn
             conn.commit()
         except Exception:
@@ -349,45 +351,70 @@ class MentorDatabase:
         text_hash = compute_profile_text_hash(formatted_text, embedding_service.model_name)
 
         now_iso = _utc_now_iso()
+
+        # Phase 1: Short read-only check so ONNX inference never holds a SQLite transaction open
         with self.connection() as conn:
             existing: sqlite3.Row | None = None
             if raw_id is not None and str(raw_id).isdigit():
                 existing = conn.execute(
-                    "SELECT * FROM profiles WHERE id = ?;", (int(raw_id),)
+                    "SELECT id, external_id, created_at, embedding, profile_text_hash, embedding_model, embedding_dimension FROM profiles WHERE id = ?;",
+                    (int(raw_id),),
                 ).fetchone()
             if existing is None and external_id_str:
                 existing = conn.execute(
-                    "SELECT * FROM profiles WHERE external_id = ?;", (external_id_str,)
+                    "SELECT id, external_id, created_at, embedding, profile_text_hash, embedding_model, embedding_dimension FROM profiles WHERE external_id = ?;",
+                    (external_id_str,),
                 ).fetchone()
 
-            existing_blob = existing["embedding"] if existing is not None else None
-            existing_vec = deserialize_embedding(existing_blob)
-            needs_embedding = (
-                force_reembed
-                or existing is None
-                or existing_vec is None
-                or existing["profile_text_hash"] != text_hash
-                or existing["embedding_model"] != embedding_service.model_name
-                or existing["embedding_dimension"] != embedding_service.dimension
-            )
+        existing_blob = existing["embedding"] if existing is not None else None
+        existing_vec = deserialize_embedding(existing_blob)
+        needs_embedding = (
+            force_reembed
+            or existing is None
+            or existing_vec is None
+            or existing["profile_text_hash"] != text_hash
+            or existing["embedding_model"] != embedding_service.model_name
+            or existing["embedding_dimension"] != embedding_service.dimension
+        )
 
-            if needs_embedding:
-                if formatted_text:
-                    vec = embedding_service.embed_document(formatted_text)
-                    embedding_blob: bytes | None = serialize_embedding(vec)
-                    emb_model = embedding_service.model_name
-                    emb_dim = embedding_service.dimension
-                    emb_updated_at = now_iso
-                else:
-                    embedding_blob = None
-                    emb_model = None
-                    emb_dim = None
-                    emb_updated_at = None
+        # Phase 2: CPU-bound ONNX inference outside any DB lock
+        if needs_embedding:
+            if formatted_text:
+                vec = embedding_service.embed_document(formatted_text)
+                embedding_blob: bytes | None = serialize_embedding(vec)
+                emb_model = embedding_service.model_name
+                emb_dim = embedding_service.dimension
+                emb_updated_at = now_iso
             else:
-                embedding_blob = bytes(existing_blob)
-                emb_model = existing["embedding_model"]
-                emb_dim = existing["embedding_dimension"]
-                emb_updated_at = existing["embedding_updated_at"]
+                embedding_blob = None
+                emb_model = None
+                emb_dim = None
+                emb_updated_at = None
+        else:
+            embedding_blob = bytes(existing_blob)
+            emb_model = existing["embedding_model"]
+            emb_dim = existing["embedding_dimension"]
+            emb_updated_at = None
+
+        # Phase 3: Short write transaction using BEGIN IMMEDIATE
+        with self.connection(immediate=True) as conn:
+            write_existing: sqlite3.Row | None = None
+            if raw_id is not None and str(raw_id).isdigit():
+                write_existing = conn.execute(
+                    "SELECT id, created_at, embedding_updated_at FROM profiles WHERE id = ?;",
+                    (int(raw_id),),
+                ).fetchone()
+            if write_existing is None and external_id_str:
+                write_existing = conn.execute(
+                    "SELECT id, created_at, embedding_updated_at FROM profiles WHERE external_id = ?;",
+                    (external_id_str,),
+                ).fetchone()
+
+            resolved_emb_updated_at = (
+                emb_updated_at
+                if needs_embedding
+                else (write_existing["embedding_updated_at"] if write_existing is not None else None)
+            )
 
             params = {
                 "external_id": external_id_str,
@@ -425,14 +452,14 @@ class MentorDatabase:
                 "embedding": embedding_blob,
                 "embedding_model": emb_model,
                 "embedding_dimension": emb_dim,
-                "embedding_updated_at": emb_updated_at,
+                "embedding_updated_at": resolved_emb_updated_at,
                 "profile_text_hash": text_hash,
-                "created_at": existing["created_at"] if existing is not None and existing["created_at"] else now_iso,
+                "created_at": write_existing["created_at"] if write_existing is not None and write_existing["created_at"] else now_iso,
                 "updated_at": now_iso,
             }
 
-            if existing is not None:
-                params["id"] = existing["id"]
+            if write_existing is not None:
+                params["id"] = write_existing["id"]
                 conn.execute(
                     """
                     UPDATE profiles SET
@@ -476,7 +503,7 @@ class MentorDatabase:
                     """,
                     params,
                 )
-                row_id = int(existing["id"])
+                row_id = int(write_existing["id"])
             else:
                 cursor = conn.execute(
                     """
@@ -507,6 +534,270 @@ class MentorDatabase:
                 row_id = int(cursor.lastrowid)
 
         return {"id": row_id, "external_id": external_id_str, "reembedded": needs_embedding}
+
+    def upsert_mentor_profiles_batch(
+        self,
+        profiles: Sequence[Mapping[str, Any]],
+        embedding_service: EmbeddingService,
+        *,
+        force_reembed: bool = False,
+    ) -> list[dict[str, Any]]:
+        """Atomically upsert a batch of mentor profiles in one SQLite write transaction."""
+        if not profiles:
+            return []
+
+        now_iso = _utc_now_iso()
+        prepared: list[dict[str, Any]] = []
+        ext_ids: list[str] = []
+
+        for profile in profiles:
+            external_id = profile.get("external_id") or profile.get("mentor_id") or profile.get("mentorId")
+            external_id_str = str(external_id).strip() if external_id is not None else None
+            if external_id_str:
+                ext_ids.append(external_id_str)
+
+            skills = [str(s).strip() for s in (profile.get("skills") or []) if str(s).strip()]
+            skills_can_teach = [
+                str(s).strip()
+                for s in (profile.get("skills_can_teach") or profile.get("skillsCanTeach") or [])
+                if str(s).strip()
+            ]
+            interests = [
+                str(s).strip()
+                for s in (
+                    profile.get("interests")
+                    or profile.get("topics_can_mentor")
+                    or profile.get("topicsCanMentor")
+                    or profile.get("expertise_tags")
+                    or profile.get("expertiseTags")
+                    or []
+                )
+                if str(s).strip()
+            ]
+            max_mentees = int(_pick_value(profile, "max_mentees", "maxMentees", default=5))
+            active_mentees = int(_pick_value(profile, "active_mentees", "activeMentees", default=0))
+            pending_res = int(_pick_value(profile, "pending_reservations", "pendingReservations", default=0))
+            raw_slots = _pick_value(profile, "mentee_slots", "menteeSlots", default=None)
+            mentee_slots = max(0, int(raw_slots)) if raw_slots is not None else max(0, max_mentees - active_mentees - pending_res)
+            formatted_text = format_mentor_profile(
+                {**profile, "skills": skills, "skills_can_teach": skills_can_teach, "interests": interests}
+            )
+            text_hash = compute_profile_text_hash(formatted_text, embedding_service.model_name)
+            prepared.append(
+                {
+                    "profile": profile,
+                    "external_id_str": external_id_str,
+                    "raw_id": profile.get("id"),
+                    "skills": skills,
+                    "skills_can_teach": skills_can_teach,
+                    "interests": interests,
+                    "max_mentees": max_mentees,
+                    "active_mentees": active_mentees,
+                    "pending_res": pending_res,
+                    "mentee_slots": mentee_slots,
+                    "formatted_text": formatted_text,
+                    "text_hash": text_hash,
+                }
+            )
+
+        # Short read lookup
+        existing_by_ext: dict[str, sqlite3.Row] = {}
+        with self.connection() as conn:
+            for chunk_start in range(0, len(ext_ids), 500):
+                chunk = ext_ids[chunk_start : chunk_start + 500]
+                placeholders = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"SELECT id, external_id, created_at, embedding, profile_text_hash, embedding_model, embedding_dimension, embedding_updated_at FROM profiles WHERE external_id IN ({placeholders});",
+                    chunk,
+                ).fetchall()
+                for row in rows:
+                    if row["external_id"]:
+                        existing_by_ext[row["external_id"]] = row
+
+        # Batch ONNX inference outside transaction
+        embed_targets: list[tuple[int, str]] = []
+        for idx, item in enumerate(prepared):
+            ext = item["external_id_str"]
+            existing = existing_by_ext.get(ext) if ext else None
+            existing_vec = deserialize_embedding(existing["embedding"]) if existing is not None else None
+            needs_embedding = (
+                force_reembed
+                or existing is None
+                or existing_vec is None
+                or existing["profile_text_hash"] != item["text_hash"]
+                or existing["embedding_model"] != embedding_service.model_name
+                or existing["embedding_dimension"] != embedding_service.dimension
+            )
+            item["existing"] = existing
+            item["needs_embedding"] = needs_embedding
+            if needs_embedding and item["formatted_text"]:
+                embed_targets.append((idx, item["formatted_text"]))
+
+        vectors_by_idx: dict[int, np.ndarray] = {}
+        if embed_targets:
+            vecs = embedding_service.embed_documents([t[1] for t in embed_targets])
+            for (idx, _), vec in zip(embed_targets, vecs):
+                vectors_by_idx[idx] = vec
+
+        results: list[dict[str, Any]] = []
+        with self.connection(immediate=True) as conn:
+            for idx, item in enumerate(prepared):
+                profile = item["profile"]
+                external_id_str = item["external_id_str"]
+                existing = None
+                if external_id_str:
+                    existing = conn.execute(
+                        "SELECT id, created_at, embedding, embedding_model, embedding_dimension, embedding_updated_at FROM profiles WHERE external_id = ?;",
+                        (external_id_str,),
+                    ).fetchone()
+                if existing is None and item["raw_id"] is not None and str(item["raw_id"]).isdigit():
+                    existing = conn.execute(
+                        "SELECT id, created_at, embedding, embedding_model, embedding_dimension, embedding_updated_at FROM profiles WHERE id = ?;",
+                        (int(item["raw_id"]),),
+                    ).fetchone()
+
+                needs_embedding = bool(item["needs_embedding"])
+                if needs_embedding:
+                    vec = vectors_by_idx.get(idx)
+                    if vec is not None:
+                        embedding_blob: bytes | None = serialize_embedding(vec)
+                        emb_model = embedding_service.model_name
+                        emb_dim = embedding_service.dimension
+                        emb_updated_at = now_iso
+                    else:
+                        embedding_blob = None
+                        emb_model = None
+                        emb_dim = None
+                        emb_updated_at = None
+                else:
+                    src = existing or item["existing"]
+                    embedding_blob = bytes(src["embedding"])
+                    emb_model = src["embedding_model"]
+                    emb_dim = src["embedding_dimension"]
+                    emb_updated_at = src["embedding_updated_at"]
+
+                params = {
+                    "external_id": external_id_str,
+                    "institution_id": str(profile.get("institution_id") or profile.get("institutionId") or "INST-001"),
+                    "role": str(profile.get("role") or "mentor"),
+                    "name": str(profile.get("name") or "Alumni Mentor"),
+                    "skills": _json_dumps(item["skills"]),
+                    "skills_can_teach": _json_dumps(item["skills_can_teach"]),
+                    "interests": _json_dumps(item["interests"]),
+                    "career_goals": str(profile.get("career_goals") or profile.get("careerGoals") or ""),
+                    "company": str(profile.get("company") or ""),
+                    "job_title": str(profile.get("job_title") or profile.get("jobTitle") or ""),
+                    "industry": str(profile.get("industry") or ""),
+                    "headline": str(profile.get("headline") or ""),
+                    "bio": str(profile.get("bio") or ""),
+                    "department": str(profile.get("department") or ""),
+                    "graduation_year": profile.get("graduation_year") if profile.get("graduation_year") is not None else profile.get("graduationYear"),
+                    "years_of_experience": float(
+                        _pick_value(profile, "years_of_experience", "yearsOfExperience", default=0.0)
+                    ),
+                    "mentee_slots": item["mentee_slots"],
+                    "max_mentees": item["max_mentees"],
+                    "active_mentees": item["active_mentees"],
+                    "pending_reservations": item["pending_res"],
+                    "is_active": 1 if profile.get("is_active", True) and not profile.get("is_deleted", False) else 0,
+                    "is_verified": 1 if profile.get("is_verified", profile.get("isVerified", True)) else 0,
+                    "accepting_requests": 1 if profile.get("accepting_requests", profile.get("acceptingRequests", True)) else 0,
+                    "availability": str(profile.get("availability") or "open"),
+                    "preferred_mentoring_style": str(profile.get("preferred_mentoring_style") or profile.get("preferredMentoringStyle") or "any"),
+                    "meeting_preference": str(profile.get("meeting_preference") or profile.get("meetingPreference") or "remote"),
+                    "availability_schedule": _json_dumps(profile.get("availability_schedule") or profile.get("availabilitySchedule") or []),
+                    "reliability_stats": _json_dumps(profile.get("reliability_stats") or profile.get("reliabilityStats") or {}),
+                    "average_rating": _pick_value(profile, "average_rating", "averageRating", default=None),
+                    "review_count": int(_pick_value(profile, "review_count", "reviewCount", default=0)),
+                    "embedding": embedding_blob,
+                    "embedding_model": emb_model,
+                    "embedding_dimension": emb_dim,
+                    "embedding_updated_at": emb_updated_at,
+                    "profile_text_hash": item["text_hash"],
+                    "created_at": existing["created_at"] if existing is not None and existing["created_at"] else now_iso,
+                    "updated_at": now_iso,
+                }
+
+                if existing is not None:
+                    params["id"] = existing["id"]
+                    conn.execute(
+                        """
+                        UPDATE profiles SET
+                            external_id = COALESCE(:external_id, external_id),
+                            institution_id = :institution_id,
+                            role = :role,
+                            name = :name,
+                            skills = :skills,
+                            skills_can_teach = :skills_can_teach,
+                            interests = :interests,
+                            career_goals = :career_goals,
+                            company = :company,
+                            job_title = :job_title,
+                            industry = :industry,
+                            headline = :headline,
+                            bio = :bio,
+                            department = :department,
+                            graduation_year = :graduation_year,
+                            years_of_experience = :years_of_experience,
+                            mentee_slots = :mentee_slots,
+                            max_mentees = :max_mentees,
+                            active_mentees = :active_mentees,
+                            pending_reservations = :pending_reservations,
+                            is_active = :is_active,
+                            is_verified = :is_verified,
+                            accepting_requests = :accepting_requests,
+                            availability = :availability,
+                            preferred_mentoring_style = :preferred_mentoring_style,
+                            meeting_preference = :meeting_preference,
+                            availability_schedule = :availability_schedule,
+                            reliability_stats = :reliability_stats,
+                            average_rating = :average_rating,
+                            review_count = :review_count,
+                            embedding = :embedding,
+                            embedding_model = :embedding_model,
+                            embedding_dimension = :embedding_dimension,
+                            embedding_updated_at = :embedding_updated_at,
+                            profile_text_hash = :profile_text_hash,
+                            updated_at = :updated_at
+                        WHERE id = :id;
+                        """,
+                        params,
+                    )
+                    row_id = int(existing["id"])
+                else:
+                    cursor = conn.execute(
+                        """
+                        INSERT INTO profiles (
+                            external_id, institution_id, role, name, skills, skills_can_teach,
+                            interests, career_goals, company, job_title, industry, headline, bio,
+                            department, graduation_year, years_of_experience, mentee_slots,
+                            max_mentees, active_mentees, pending_reservations, is_active,
+                            is_verified, accepting_requests, availability,
+                            preferred_mentoring_style, meeting_preference, availability_schedule,
+                            reliability_stats, average_rating, review_count, embedding,
+                            embedding_model, embedding_dimension, embedding_updated_at,
+                            profile_text_hash, created_at, updated_at
+                        ) VALUES (
+                            :external_id, :institution_id, :role, :name, :skills, :skills_can_teach,
+                            :interests, :career_goals, :company, :job_title, :industry, :headline, :bio,
+                            :department, :graduation_year, :years_of_experience, :mentee_slots,
+                            :max_mentees, :active_mentees, :pending_reservations, :is_active,
+                            :is_verified, :accepting_requests, :availability,
+                            :preferred_mentoring_style, :meeting_preference, :availability_schedule,
+                            :reliability_stats, :average_rating, :review_count, :embedding,
+                            :embedding_model, :embedding_dimension, :embedding_updated_at,
+                            :profile_text_hash, :created_at, :updated_at
+                        );
+                        """,
+                        params,
+                    )
+                    row_id = int(cursor.lastrowid)
+
+                results.append(
+                    {"id": row_id, "external_id": external_id_str, "reembedded": needs_embedding}
+                )
+
+        return results
 
     def reembed_outdated_profiles(
         self,
@@ -601,14 +892,6 @@ class MentorDatabase:
         ]
         params: list[Any] = []
 
-        if candidate_external_ids is not None:
-            clean_ext_ids = [str(x).strip() for x in candidate_external_ids if str(x).strip()]
-            if not clean_ext_ids:
-                return []
-            placeholders = ",".join("?" for _ in clean_ext_ids)
-            clauses.append(f"external_id IN ({placeholders})")
-            params.extend(clean_ext_ids)
-
         if institution_id:
             clauses.append("institution_id = ?")
             params.append(institution_id)
@@ -625,13 +908,26 @@ class MentorDatabase:
             clauses.append("years_of_experience >= ?")
             params.append(float(min_years_of_experience))
 
-        sql = f"SELECT * FROM profiles WHERE {' AND '.join(clauses)};"
-        with self.connection() as conn:
-            rows = conn.execute(sql, params).fetchall()
+        rows: list[sqlite3.Row] = []
+        if candidate_external_ids is not None:
+            clean_ext_ids = [str(x).strip() for x in candidate_external_ids if str(x).strip()]
+            if not clean_ext_ids:
+                return []
+            with self.connection() as conn:
+                for chunk_start in range(0, len(clean_ext_ids), 500):
+                    chunk = clean_ext_ids[chunk_start : chunk_start + 500]
+                    placeholders = ",".join("?" for _ in chunk)
+                    chunk_clauses = clauses + [f"external_id IN ({placeholders})"]
+                    sql = f"SELECT * FROM profiles WHERE {' AND '.join(chunk_clauses)};"
+                    rows.extend(conn.execute(sql, [*params, *chunk]).fetchall())
+        else:
+            sql = f"SELECT * FROM profiles WHERE {' AND '.join(clauses)};"
+            with self.connection() as conn:
+                rows = conn.execute(sql, params).fetchall()
 
         exclude_set = {str(x).strip() for x in exclude_ids if str(x).strip()}
         profiles: list[dict[str, Any]] = []
-        lazy_updates: list[tuple[int, str, str]] = []
+        lazy_updates: list[tuple[int, str, str, str]] = []
 
         for row in rows:
             profile = self._row_to_profile(row)
@@ -652,7 +948,9 @@ class MentorDatabase:
                     expected_hash = compute_profile_text_hash(
                         formatted, embedding_service.model_name
                     )
-                    lazy_updates.append((profile["id"], formatted, expected_hash))
+                    lazy_updates.append(
+                        (profile["id"], formatted, expected_hash, str(profile["profile_text_hash"] or ""))
+                    )
             profiles.append(profile)
 
         # Lazily compute & persist ONLY missing/outdated embeddings so future searches skip computation
@@ -660,11 +958,11 @@ class MentorDatabase:
             vectors = embedding_service.embed_documents([u[1] for u in lazy_updates])
             now_iso = _utc_now_iso()
             vec_by_id = {
-                row_id: (vec, text_hash)
-                for (row_id, _, text_hash), vec in zip(lazy_updates, vectors)
+                row_id: (vec, text_hash, prev_hash)
+                for (row_id, _, text_hash, prev_hash), vec in zip(lazy_updates, vectors)
             }
-            with self.connection() as conn:
-                for row_id, (vec, text_hash) in vec_by_id.items():
+            with self.connection(immediate=True) as conn:
+                for row_id, (vec, text_hash, prev_hash) in vec_by_id.items():
                     conn.execute(
                         """
                         UPDATE profiles SET
@@ -674,7 +972,7 @@ class MentorDatabase:
                             embedding_updated_at = ?,
                             profile_text_hash = ?,
                             updated_at = ?
-                        WHERE id = ?;
+                        WHERE id = ? AND COALESCE(profile_text_hash, '') = ?;
                         """,
                         (
                             serialize_embedding(vec),
@@ -684,6 +982,7 @@ class MentorDatabase:
                             text_hash,
                             now_iso,
                             row_id,
+                            prev_hash,
                         ),
                     )
             for profile in profiles:

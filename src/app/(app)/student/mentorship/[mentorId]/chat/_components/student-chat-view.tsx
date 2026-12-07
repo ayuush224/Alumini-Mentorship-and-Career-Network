@@ -276,6 +276,15 @@ export function StudentChatView({
     });
   };
 
+  useEffect(() => {
+    const url = pendingAttachment?.previewUrl;
+    return () => {
+      if (url && url.startsWith("blob:")) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [pendingAttachment?.previewUrl]);
+
   // =========================================================================
   // EDIT & DELETE HANDLERS
   // =========================================================================

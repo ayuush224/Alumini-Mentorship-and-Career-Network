@@ -38,6 +38,7 @@ export function CreatePollModal({ isOpen, onClose, onSuccess }: CreatePollModalP
       setAllowMultipleAnswers(false);
       setAnnouncementText("");
       setErrorMessage(null);
+      setIsSubmitting(false);
     }
     wasOpenRef.current = isOpen;
   }, [isOpen]);
@@ -84,6 +85,7 @@ export function CreatePollModal({ isOpen, onClose, onSuccess }: CreatePollModalP
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMessage(null);
 
     const trimmedQuestion = question.trim();
@@ -116,6 +118,7 @@ export function CreatePollModal({ isOpen, onClose, onSuccess }: CreatePollModalP
         return;
       }
 
+      setIsSubmitting(false);
       onSuccess?.(res.broadcast);
       onClose();
     } catch {

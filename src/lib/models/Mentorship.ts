@@ -45,6 +45,10 @@ export const MentorshipRequestSchema = new Schema<IMentorshipRequest>(
 
 // Index to prevent multiple pending requests between the same student and mentor
 MentorshipRequestSchema.index({ studentId: 1, mentorId: 1, status: 1 });
+MentorshipRequestSchema.index(
+  { studentId: 1, mentorId: 1 },
+  { unique: true, partialFilterExpression: { status: "pending" } }
+);
 MentorshipRequestSchema.index({ mentorId: 1, status: 1, createdAt: -1 });
 MentorshipRequestSchema.index({ studentId: 1, status: 1, createdAt: -1 });
 
@@ -111,6 +115,10 @@ MentorshipSchema.pre("countDocuments", excludeDeletedMentorships);
 
 // Unique index to prevent duplicate active mentorship pairings
 MentorshipSchema.index({ studentId: 1, mentorId: 1, status: 1 });
+MentorshipSchema.index(
+  { studentId: 1, mentorId: 1 },
+  { unique: true, partialFilterExpression: { status: "active" } }
+);
 
 // ============================================================================
 // SESSION MODEL & INTERFACE

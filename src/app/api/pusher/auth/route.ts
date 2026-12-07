@@ -5,6 +5,7 @@ import { verifyAccess } from "@/lib/app-tokens";
 import { connectDB } from "@/lib/db";
 import { Mentorship } from "@/lib/models/Mentorship";
 import { getPusherServer } from "@/lib/pusher-server";
+import { checkOriginIfPresent, rateLimit } from "@/lib/auth-security";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,14 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(request: NextRequest) {
   try {
+    if (!checkOriginIfPresent(request)) {
+      return NextResponse.json({ error: "Untrusted request origin" }, { status: 403 });
+    }
+    const allowed = await rateLimit(request, 60, 60);
+    if (!allowed) {
+      return NextResponse.json({ error: "Too many authorization requests" }, { status: 429 });
+    }
+
     // 1. Authenticate user from JWT cookie
     const cookieStore = await cookies();
     const token = cookieStore.get("access_token")?.value;
@@ -45,14 +54,23 @@ export async function POST(request: NextRequest) {
     let channelName = "";
 
     const contentType = request.headers.get("content-type") || "";
-    if (contentType.includes("application/json")) {
-      const json = await request.json();
-      socketId = json.socket_id;
-      channelName = json.channel_name;
-    } else {
-      const formData = await request.formData();
-      socketId = formData.get("socket_id") as string;
-      channelName = formData.get("channel_name") as string;
+    try {
+      if (contentType.includes("application/json")) {
+        const json = await request.json();
+        socketId = typeof json?.socket_id === "string" ? json.socket_id : "";
+        channelName = typeof json?.channel_name === "string" ? json.channel_name : "";
+      } else {
+        const formData = await request.formData();
+        const rawSocket = formData.get("socket_id");
+        const rawChannel = formData.get("channel_name");
+        socketId = typeof rawSocket === "string" ? rawSocket : "";
+        channelName = typeof rawChannel === "string" ? rawChannel : "";
+      }
+    } catch {
+      return NextResponse.json(
+        { error: "Bad Request: Malformed request body." },
+        { status: 400 }
+      );
     }
 
     if (!socketId || !channelName) {
@@ -111,7 +129,13 @@ export async function POST(request: NextRequest) {
     // 5. Generate Pusher authorization token
     const pusher = getPusherServer();
     if (!pusher) {
-      // Fallback for local development when Pusher keys are not yet configured
+      if (process.env.NODE_ENV === "production") {
+        return NextResponse.json(
+          { error: "Real-time service unavailable" },
+          { status: 503 }
+        );
+      }
+      // Fallback only for non-production local dev when Pusher keys are not yet configured
       return NextResponse.json({
         auth: `mock-pusher-key:mock-auth-signature-${Date.now()}`,
       });

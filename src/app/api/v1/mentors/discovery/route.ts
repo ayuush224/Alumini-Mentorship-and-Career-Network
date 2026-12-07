@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { User, StudentProfile, MentorProfile, MentorCapacity } from "@/lib/models";
 import { extractAuthenticatedUser } from "@/lib/app-tokens";
+import { isStudentRole } from "@/lib/token-verify";
 import { matchMentors, type MentorProfileMatchInput } from "@/lib/utils/matching";
 import { MAX_MENTEES_PER_MENTOR } from "@/lib/config";
 
@@ -15,14 +16,18 @@ export async function GET(request: Request) {
     if (!authUser) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
+    if (!isStudentRole(authUser.role)) {
+      return NextResponse.json({ error: "Forbidden: Student role required for mentor discovery" }, { status: 403 });
+    }
 
     const studentUserId = authUser.sub as string;
-    const institutionId = (authUser.institutionId as string) || "INST-001";
+    const requesterUser = await User.findById(studentUserId).select("institutionId studentProfile").lean();
+    const institutionId = (authUser.institutionId as string) || requesterUser?.institutionId || "INST-001";
     const url = new URL(request.url);
     const searchQuery = (url.searchParams.get("q") || url.searchParams.get("query") || "").trim();
 
     const [studentUser, studentProfile, verifiedMentors] = await Promise.all([
-      User.findById(studentUserId).select("studentProfile").lean(),
+      Promise.resolve(requesterUser),
       StudentProfile.findOne({ userId: studentUserId }).lean(),
       User.find({
         role: { $in: ["alumni", "alumni_mentor"] },
@@ -77,7 +82,12 @@ export async function GET(request: Request) {
       }
 
       const activeMentees = (capacity?.activeMentees as number) ?? 0;
+      const pendingReservations = (capacity?.pendingReservations as number) ?? 0;
       const maxMentees = (capacity?.maxMentees as number) ?? MAX_MENTEES_PER_MENTOR;
+      const effectiveCap = Math.min(maxMentees, MAX_MENTEES_PER_MENTOR);
+      if (effectiveCap <= 0 || activeMentees + pendingReservations >= effectiveCap) {
+        return [];
+      }
 
       return [
         {
@@ -109,6 +119,7 @@ export async function GET(request: Request) {
             (standalone?.yearsOfExperience as number) || (embedded.yearsOfExperience as number) || 0,
           activeMentees,
           maxMentees,
+          pendingReservations,
           availability,
           availabilitySchedule:
             (standalone?.availabilitySchedule as MentorProfileMatchInput["availabilitySchedule"]) ||

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { Mentorship } from "@/lib/models/Mentorship";
 import { extractAuthenticatedUser } from "@/lib/app-tokens";
+import { isMentorRole, isOfficerRole } from "@/lib/token-verify";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest) {
     }
 
     const role = (authUser.role as string) || "student";
-    if (role !== "alumni" && role !== "mentor" && role !== "administrator") {
+    if (!isMentorRole(role) && !isOfficerRole(role)) {
       return NextResponse.json({ error: "Forbidden: Only mentors can access active mentees" }, { status: 403 });
     }
 

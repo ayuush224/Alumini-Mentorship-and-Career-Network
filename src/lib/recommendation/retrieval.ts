@@ -108,26 +108,37 @@ export async function retrieveCandidates(
         targetIndustry: mentee.targetIndustry,
       };
       let searchRes = await searchMentorsViaMlService(searchParams);
-
-      for (const item of searchRes.results) {
-        if (item.external_id) {
-          similarityByExternalId.set(item.external_id, item.similarity_score);
+      const recordScores = (res: typeof searchRes) => {
+        if (!res || !Array.isArray(res.results)) return;
+        for (const item of res.results) {
+          if (
+            item?.external_id &&
+            typeof item.similarity_score === "number" &&
+            Number.isFinite(item.similarity_score)
+          ) {
+            similarityByExternalId.set(item.external_id, item.similarity_score);
+          }
         }
-      }
+      };
+      recordScores(searchRes);
 
-      // Self-heal if FastAPI restarted with a clean SQLite file and missed cached mentors
-      const missingMentors = eligibleMentors.filter(
-        (m) => !similarityByExternalId.has(m.mentorId)
-      );
+      // Self-heal only genuinely embeddable mentors missed after a SQLite restart (skip >500 cap or excluded IDs)
+      const excludedSet = new Set(options.excludeMentorIds || []);
+      const missingMentors =
+        eligibleMentors.length <= 500
+          ? eligibleMentors.filter(
+              (m) =>
+                !similarityByExternalId.has(m.mentorId) &&
+                m.mentorId !== mentee.studentId &&
+                !excludedSet.has(m.mentorId) &&
+                Boolean(generateMentorPseudoDocument(m).trim())
+            )
+          : [];
       if (missingMentors.length > 0) {
         clearMlSyncCache(missingMentors.map((m) => m.mentorId));
         await syncMentorsWithMlService(missingMentors, { force: true });
         searchRes = await searchMentorsViaMlService(searchParams);
-        for (const item of searchRes.results) {
-          if (item.external_id) {
-            similarityByExternalId.set(item.external_id, item.similarity_score);
-          }
-        }
+        recordScores(searchRes);
       }
     } catch (err) {
       mlServiceAvailable = false;

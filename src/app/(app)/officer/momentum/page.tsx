@@ -28,6 +28,12 @@ export default async function MomentumPage() {
         </p>
       </div>
 
+      {!res.success ? (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
+          {res.error || "Unable to load active mentorship momentum right now. Please refresh to retry."}
+        </div>
+      ) : null}
+
       <RelationshipMomentum initialPairings={pairings} />
     </div>
   );

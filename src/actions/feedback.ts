@@ -46,66 +46,71 @@ export interface SubmitSessionRatingResult {
 export async function getMentorRatingSummary(
   mentorId: string
 ): Promise<{ averageRating: number | null; reviewCount: number }> {
-  if (!mentorId || !mongoose.Types.ObjectId.isValid(mentorId)) {
-    return { averageRating: null, reviewCount: 0 };
-  }
+  try {
+    if (!mentorId || !mongoose.Types.ObjectId.isValid(mentorId)) {
+      return { averageRating: null, reviewCount: 0 };
+    }
 
-  await connectDB();
-  const mentorObjectId = new mongoose.Types.ObjectId(mentorId);
+    await connectDB();
+    const mentorObjectId = new mongoose.Types.ObjectId(mentorId);
 
-  const [mentorMentorships, feedbackAgg] = await Promise.all([
-    Mentorship.find({ mentorId: mentorObjectId }).select("_id").lean(),
-    Feedback.aggregate<{ _id: null; avgRating: number; count: number }>([
-      {
-        $match: {
-          mentorId: mentorObjectId,
-          submittedByRole: "student",
+    const [mentorMentorships, feedbackAgg] = await Promise.all([
+      Mentorship.find({ mentorId: mentorObjectId }).select("_id").lean(),
+      Feedback.aggregate<{ _id: null; avgRating: number; count: number }>([
+        {
+          $match: {
+            mentorId: mentorObjectId,
+            submittedByRole: "student",
+          },
         },
-      },
-      {
-        $group: {
-          _id: null,
-          avgRating: { $avg: "$rating" },
-          count: { $sum: 1 },
+        {
+          $group: {
+            _id: null,
+            avgRating: { $avg: "$rating" },
+            count: { $sum: 1 },
+          },
         },
-      },
-    ]),
-  ]);
-
-  if (feedbackAgg.length > 0 && feedbackAgg[0].count > 0) {
-    return {
-      averageRating: Math.round(feedbackAgg[0].avgRating * 10) / 10,
-      reviewCount: feedbackAgg[0].count,
-    };
-  }
-
-  // Backward-compatibility check for any historical Feedback docs without mentorId
-  if (mentorMentorships.length > 0) {
-    const legacyAgg = await Feedback.aggregate<{ _id: null; avgRating: number; count: number }>([
-      {
-        $match: {
-          mentorshipId: { $in: mentorMentorships.map((m) => m._id) },
-          submittedByRole: "student",
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          avgRating: { $avg: "$rating" },
-          count: { $sum: 1 },
-        },
-      },
+      ]),
     ]);
 
-    if (legacyAgg.length > 0 && legacyAgg[0].count > 0) {
+    if (feedbackAgg.length > 0 && feedbackAgg[0].count > 0) {
       return {
-        averageRating: Math.round(legacyAgg[0].avgRating * 10) / 10,
-        reviewCount: legacyAgg[0].count,
+        averageRating: Math.round(feedbackAgg[0].avgRating * 10) / 10,
+        reviewCount: feedbackAgg[0].count,
       };
     }
-  }
 
-  return { averageRating: null, reviewCount: 0 };
+    // Backward-compatibility check for any historical Feedback docs without mentorId
+    if (mentorMentorships.length > 0) {
+      const legacyAgg = await Feedback.aggregate<{ _id: null; avgRating: number; count: number }>([
+        {
+          $match: {
+            mentorshipId: { $in: mentorMentorships.map((m) => m._id) },
+            submittedByRole: "student",
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            avgRating: { $avg: "$rating" },
+            count: { $sum: 1 },
+          },
+        },
+      ]);
+
+      if (legacyAgg.length > 0 && legacyAgg[0].count > 0) {
+        return {
+          averageRating: Math.round(legacyAgg[0].avgRating * 10) / 10,
+          reviewCount: legacyAgg[0].count,
+        };
+      }
+    }
+
+    return { averageRating: null, reviewCount: 0 };
+  } catch (err) {
+    console.warn("getMentorRatingSummary fallback error:", err);
+    return { averageRating: null, reviewCount: 0 };
+  }
 }
 
 /**
@@ -312,11 +317,11 @@ export async function submitSessionRatingAction(input: {
       }),
     ]);
 
-    // 7. Invalidate distributed caches and revalidate affected pages
+    // 7. Invalidate distributed caches and revalidate affected pages (non-fatal post-commit)
     await Promise.all([
-      invalidateMentorDirectoryCache(),
+      invalidateMentorDirectoryCache(institutionId),
       invalidateCache(`officer:dashboard:${institutionId}`, "officer:dashboard:INST-001"),
-    ]);
+    ]).catch(() => {});
 
     revalidatePath("/student/mentorship");
     revalidatePath("/mentor/profile");

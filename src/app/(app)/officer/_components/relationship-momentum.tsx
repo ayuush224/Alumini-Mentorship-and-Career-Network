@@ -8,6 +8,7 @@ import {
   Send,
   Loader2,
   Calendar,
+  AlertCircle,
 } from "lucide-react";
 import { nudgeMentorship } from "@/actions/officer";
 
@@ -90,7 +91,11 @@ export function RelationshipMomentum({ initialPairings }: RelationshipMomentumPr
           }`}
         >
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            {feedback.type === "success" ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            )}
             <span>{feedback.text}</span>
           </div>
           <button

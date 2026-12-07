@@ -1,11 +1,15 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { revokeRefresh } from "@/lib/app-tokens";
+import { checkOriginIfPresent } from "@/lib/auth-security";
 
 export const runtime = "nodejs";
 
 export async function POST(request?: Request) {
   try {
+    if (request && !checkOriginIfPresent(request)) {
+      return NextResponse.json({ error: "Untrusted request origin" }, { status: 403 });
+    }
     let refreshToken: string | undefined;
 
     try {
@@ -77,6 +81,9 @@ export async function POST(request?: Request) {
   }
 }
 
-export async function GET(request?: Request) {
-  return POST(request);
+export async function GET() {
+  return NextResponse.json(
+    { error: "Method Not Allowed: Use POST to sign out." },
+    { status: 405, headers: { Allow: "POST" } }
+  );
 }

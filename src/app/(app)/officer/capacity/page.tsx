@@ -28,6 +28,12 @@ export default async function CapacityPage() {
         </p>
       </div>
 
+      {!res.success ? (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
+          {res.error || "Unable to load mentor capacity metrics right now. Please refresh to retry."}
+        </div>
+      ) : null}
+
       <CapacityWatchdog initialMentors={mentors} />
     </div>
   );

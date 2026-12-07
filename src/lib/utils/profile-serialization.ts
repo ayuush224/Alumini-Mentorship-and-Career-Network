@@ -58,19 +58,21 @@ export function serializeStudentExperience(raw?: unknown[]): SerializedStudentEx
   if (!Array.isArray(raw)) return [];
   return raw.map((item) => {
     const exp = (item || {}) as Record<string, unknown>;
+    const startD = exp.startDate instanceof Date ? exp.startDate : exp.startDate ? new Date(String(exp.startDate)) : null;
+    const endD = exp.endDate instanceof Date ? exp.endDate : exp.endDate ? new Date(String(exp.endDate)) : null;
     return {
       role: String(exp.role || ""),
       company: String(exp.company || ""),
       startDate:
-        exp.startDate instanceof Date
-          ? exp.startDate.toISOString()
-          : exp.startDate
+        startD && !Number.isNaN(startD.getTime())
+          ? startD.toISOString()
+          : exp.startDate && !(exp.startDate instanceof Date)
           ? String(exp.startDate)
           : undefined,
       endDate:
-        exp.endDate instanceof Date
-          ? exp.endDate.toISOString()
-          : exp.endDate
+        endD && !Number.isNaN(endD.getTime())
+          ? endD.toISOString()
+          : exp.endDate && !(exp.endDate instanceof Date)
           ? String(exp.endDate)
           : undefined,
       current: Boolean(exp.current),

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { connectDB } from "@/lib/db";
+import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import { User, AuthEmailOtp } from "@/lib/models";
 import { signAccessToken, generateRefreshToken } from "@/lib/app-tokens";
-import { checkRateLimit, resetRateLimit } from "@/lib/auth-security";
+import { checkOriginIfPresent, checkRateLimit, rateLimit, resetRateLimit } from "@/lib/auth-security";
 import { verifyRedisOtp } from "@/lib/redis";
 
 export const runtime = "nodejs";
@@ -17,6 +17,17 @@ const loginOtpSchema = z
 
 export async function POST(request: Request) {
   try {
+    if (!checkOriginIfPresent(request)) {
+      return NextResponse.json({ error: "Untrusted request origin" }, { status: 403 });
+    }
+    const ipAllowed = await rateLimit(request, 20, 60);
+    if (!ipAllowed) {
+      return NextResponse.json(
+        { error: "Too many sign-in attempts. Please try again shortly." },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json().catch(() => null);
     const parsed = loginOtpSchema.safeParse(body);
 
@@ -43,8 +54,8 @@ export async function POST(request: Request) {
     const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
       return NextResponse.json(
-        { error: "No account found with this email. Please check your email or register." },
-        { status: 404 }
+        { error: "Invalid verification code or account." },
+        { status: 401 }
       );
     }
 
@@ -66,8 +77,8 @@ export async function POST(request: Request) {
         );
       }
 
-      // 2. Fall back to MongoDB if not in Redis
-      const otpRecord = await AuthEmailOtp.findOne({ email: normalizedEmail });
+      // 2. Fall back to MongoDB scoped to login purpose if not in Redis
+      const otpRecord = await AuthEmailOtp.findOne({ email: normalizedEmail, purpose: "login" });
       if (!otpRecord) {
         return NextResponse.json(
           { error: "No active verification code found. Please request a new code." },
@@ -101,7 +112,14 @@ export async function POST(request: Request) {
       }
 
       // Consumed from MongoDB
-      await AuthEmailOtp.deleteMany({ email: normalizedEmail });
+      await AuthEmailOtp.deleteMany({ email: normalizedEmail, purpose: "login" });
+    }
+
+    if (["administrator", "admin"].includes(user.role) && user.twoFactorEnabled) {
+      return NextResponse.json(
+        { error: "Administrator TOTP verification required.", requiresTotp: true },
+        { status: 403 }
+      );
     }
 
     // OTP is valid - clear rate limit
@@ -112,6 +130,7 @@ export async function POST(request: Request) {
       id: userId,
       email: user.email,
       role: user.role,
+      institutionId: user.institutionId,
     });
     const refreshToken = await generateRefreshToken(userId);
 
@@ -147,6 +166,12 @@ export async function POST(request: Request) {
     return response;
   } catch (error) {
     console.error("Login OTP error:", error);
+    if (isDatabaseUnavailableError(error)) {
+      return NextResponse.json(
+        { error: "Service temporarily unavailable due to a database connection issue. Please try again shortly." },
+        { status: 503 }
+      );
+    }
     return NextResponse.json(
       { error: "Internal server error during OTP verification" },
       { status: 500 }

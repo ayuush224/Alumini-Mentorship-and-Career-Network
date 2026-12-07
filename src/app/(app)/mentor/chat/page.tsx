@@ -119,6 +119,9 @@ export default async function MentorChatPage(props: MentorChatPageProps) {
       }
     }
   } catch (err) {
+    if (err && typeof err === "object" && "digest" in err) {
+      throw err;
+    }
     console.error("Error loading mentor chat:", err);
   }
 

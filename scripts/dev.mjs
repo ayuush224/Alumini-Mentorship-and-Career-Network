@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -54,13 +54,27 @@ async function isMlHealthy() {
   }
 }
 
-async function waitForMlReady(timeoutMs = 15000) {
+async function waitForMlReady(timeoutMs = 15000, hasExited = () => false) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
+    if (hasExited()) return false;
     if (await isMlHealthy()) return true;
     await new Promise((resolve) => setTimeout(resolve, 350));
   }
   return false;
+}
+
+function hasPythonMlDeps(pythonExe) {
+  try {
+    const res = spawnSync(pythonExe, ["-c", "import uvicorn, fastembed"], {
+      cwd: rootDir,
+      stdio: "ignore",
+      timeout: 5000,
+    });
+    return res.status === 0;
+  } catch {
+    return false;
+  }
 }
 
 function startMlServer(pythonExe) {
@@ -85,8 +99,11 @@ async function main() {
   let mlProc = null;
 
   if (mlOnly) {
-    if (!pythonExe) {
-      console.error("[ALMA Dev] Python runtime not found. Set up backend/.venv first.");
+    if (!pythonExe || !hasPythonMlDeps(pythonExe)) {
+      console.error(
+        "[ALMA Dev] Python ML dependencies (`uvicorn`, `fastembed`) not found. " +
+          "Set up `backend/.venv`, install `backend/requirements.txt`, and run `python backend/scripts/download_model.py`."
+      );
       process.exit(1);
     }
     mlProc = startMlServer(pythonExe);
@@ -104,16 +121,31 @@ async function main() {
   if (alreadyRunning) {
     console.log(`[ALMA Dev] FastAPI BGE embedding service already active at ${mlUrl}`);
   } else if (pythonExe && fs.existsSync(path.join(backendDir, "app", "main.py"))) {
-    mlProc = startMlServer(pythonExe);
-    void waitForMlReady(15000).then((ready) => {
-      if (ready) {
-        console.log(`[ALMA Dev] FastAPI BGE embedding service ready at ${mlUrl}`);
-      } else {
-        console.warn(
-          `[ALMA Dev] FastAPI ML service did not finish startup within 15s; Next.js will retry automatically once ready.`
-        );
-      }
-    });
+    if (!hasPythonMlDeps(pythonExe)) {
+      console.warn(
+        `[ALMA Dev] Python ML dependencies missing in '${pythonExe}'; starting Next.js without local ML sidecar (using structured fallback). ` +
+          "To enable BGE semantic search, set up backend/.venv (`pip install -r backend/requirements.txt` and `python backend/scripts/download_model.py`)."
+      );
+    } else {
+      let mlExited = false;
+      mlProc = startMlServer(pythonExe);
+      mlProc.on("exit", () => {
+        mlExited = true;
+      });
+      void waitForMlReady(15000, () => mlExited).then((ready) => {
+        if (ready) {
+          console.log(`[ALMA Dev] FastAPI BGE embedding service ready at ${mlUrl}`);
+        } else if (mlExited) {
+          console.warn(
+            "[ALMA Dev] FastAPI ML sidecar exited during startup; Next.js will continue with structured fallback."
+          );
+        } else {
+          console.warn(
+            `[ALMA Dev] FastAPI ML service did not finish startup within 15s; Next.js will retry automatically once ready.`
+          );
+        }
+      });
+    }
   } else {
     console.warn("[ALMA Dev] backend/.venv not found; starting Next.js without local ML sidecar.");
   }
