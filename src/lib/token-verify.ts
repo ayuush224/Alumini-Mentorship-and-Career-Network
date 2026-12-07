@@ -9,6 +9,107 @@ export interface VerifiedTokenPayload extends JWTPayload {
 }
 
 const DEFAULT_SECRET = "default_development_secret_change_me";
+const SAFE_HOST_PATTERN = /^(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)(:\d+)?$/;
+
+export function getEffectiveRequestOrigins(request: Request): string[] {
+  const origins = new Set<string>();
+  let requestProtocol = "http:";
+
+  try {
+    const parsedUrl = new URL(request.url);
+    requestProtocol = parsedUrl.protocol;
+    origins.add(parsedUrl.origin);
+  } catch {
+    // Ignore malformed request.url
+  }
+
+  const forwardedProtoRaw = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  const effectiveProto =
+    forwardedProtoRaw === "http" || forwardedProtoRaw === "https"
+      ? `${forwardedProtoRaw}:`
+      : requestProtocol;
+
+  const hostHeader = request.headers.get("host")?.split(",")[0]?.trim();
+  if (hostHeader && SAFE_HOST_PATTERN.test(hostHeader)) {
+    origins.add(`${effectiveProto}//${hostHeader}`);
+    origins.add(`${requestProtocol}//${hostHeader}`);
+  }
+
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  if (forwardedHost && SAFE_HOST_PATTERN.test(forwardedHost)) {
+    origins.add(`${effectiveProto}//${forwardedHost}`);
+  }
+
+  return Array.from(origins);
+}
+
+export function getEffectiveRequestOrigin(request: Request): string {
+  const forwardedProtoRaw = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  let requestProtocol = "http:";
+  let fallbackOrigin = "http://localhost:3000";
+
+  try {
+    const parsedUrl = new URL(request.url);
+    requestProtocol = parsedUrl.protocol;
+    fallbackOrigin = parsedUrl.origin;
+  } catch {
+    // Keep fallbackOrigin
+  }
+
+  const effectiveProto =
+    forwardedProtoRaw === "http" || forwardedProtoRaw === "https"
+      ? `${forwardedProtoRaw}:`
+      : requestProtocol;
+
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  if (forwardedHost && SAFE_HOST_PATTERN.test(forwardedHost)) {
+    return `${effectiveProto}//${forwardedHost}`;
+  }
+
+  const hostHeader = request.headers.get("host")?.split(",")[0]?.trim();
+  if (hostHeader && SAFE_HOST_PATTERN.test(hostHeader)) {
+    return `${effectiveProto}//${hostHeader}`;
+  }
+
+  return fallbackOrigin;
+}
+
+export function isSecureRequest(request?: Request): boolean {
+  if (!request) {
+    return process.env.BETTER_AUTH_URL?.startsWith("https://") ?? true;
+  }
+
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  if (forwardedProto === "https") return true;
+  if (forwardedProto === "http") return false;
+
+  try {
+    if (new URL(request.url).protocol === "https:") return true;
+  } catch {
+    // Ignore malformed request.url
+  }
+
+  const betterAuthUrl = process.env.BETTER_AUTH_URL;
+  if (betterAuthUrl?.startsWith("https://")) {
+    try {
+      const configuredHost = new URL(betterAuthUrl).host;
+      const incomingHost =
+        request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+        request.headers.get("host")?.split(",")[0]?.trim();
+      if (incomingHost && incomingHost === configuredHost) {
+        return true;
+      }
+    } catch {
+      // Ignore malformed BETTER_AUTH_URL
+    }
+  }
+
+  return false;
+}
+
+export function shouldUseSecureCookies(request?: Request): boolean {
+  return process.env.NODE_ENV === "production" && isSecureRequest(request);
+}
 
 function getSecretKey(): Uint8Array {
   const secret = process.env.BETTER_AUTH_SECRET;
@@ -99,23 +200,51 @@ export async function verifyAccessToken(token: string | undefined | null): Promi
 }
 
 /**
- * Purges all authentication session cookies from an outgoing HTTP response.
+ * Purges all authentication session and CSRF cookies from an outgoing HTTP response.
  * Sets maxAge=0 and expires in the past with path=/ to ensure the browser discards them.
  */
-export function clearResponseAuthCookies(response: NextResponse): void {
-  const isProduction = process.env.NODE_ENV === "production";
-  const clearCookieOptions = {
+export function clearResponseAuthCookies(response: NextResponse, request?: Request): void {
+  const secure = shouldUseSecureCookies(request);
+  const clearHttpOnlyOptions = {
     path: "/",
     maxAge: 0,
     expires: new Date(0),
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: isProduction,
+    secure,
   };
 
-  response.cookies.set("access_token", "", clearCookieOptions);
-  response.cookies.set("refresh_token", "", clearCookieOptions);
-  response.cookies.set("better-auth.session_token", "", clearCookieOptions);
+  response.cookies.set("access_token", "", clearHttpOnlyOptions);
+  response.cookies.set("refresh_token", "", clearHttpOnlyOptions);
+  response.cookies.set("better-auth.session_token", "", clearHttpOnlyOptions);
+  response.cookies.set("better-auth.session_data", "", clearHttpOnlyOptions);
+  response.cookies.set("csrf_token", "", {
+    path: "/",
+    maxAge: 0,
+    expires: new Date(0),
+    httpOnly: false,
+    sameSite: "lax" as const,
+    secure,
+  });
+
+  // Only emit __Secure- prefixed deletions when the connection/host supports Secure cookies
+  let isLocalhost = false;
+  if (request) {
+    try {
+      isLocalhost = new URL(getEffectiveRequestOrigin(request)).hostname === "localhost";
+    } catch {
+      isLocalhost = false;
+    }
+  }
+
+  if (secure || isSecureRequest(request) || isLocalhost) {
+    const clearSecureOptions = {
+      ...clearHttpOnlyOptions,
+      secure: true,
+    };
+    response.cookies.set("__Secure-better-auth.session_token", "", clearSecureOptions);
+    response.cookies.set("__Secure-better-auth.session_data", "", clearSecureOptions);
+  }
 }
 
 /**
@@ -126,13 +255,13 @@ export function redirectToLoginWithCleanCookies(
   request: NextRequest,
   callbackPath?: string
 ): NextResponse {
-  const redirectUrl = new URL("/login", request.url);
+  const redirectUrl = new URL("/login", getEffectiveRequestOrigin(request));
   if (callbackPath && callbackPath !== "/" && callbackPath !== "/dashboard") {
     redirectUrl.searchParams.set("callbackUrl", callbackPath);
   }
 
   const response = NextResponse.redirect(redirectUrl);
-  clearResponseAuthCookies(response);
+  clearResponseAuthCookies(response, request);
   return response;
 }
 

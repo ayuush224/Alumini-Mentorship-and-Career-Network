@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { performClientLogout } from "@/lib/client-logout";
 import {
   LayoutGrid,
   ShieldCheck,
@@ -37,11 +38,14 @@ export function OfficerHeader({
 
   const handleLogout = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoggingOut) return;
     setIsLoggingOut(true);
-    try {
-      await fetch("/api/v1/auth/logout", { method: "POST" });
-    } finally {
-      window.location.href = "/login";
+    const result = await performClientLogout("/login");
+    if (!result.ok) {
+      setIsLoggingOut(false);
+      if (result.error) {
+        window.alert(result.error);
+      }
     }
   };
 

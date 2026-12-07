@@ -131,8 +131,8 @@ Defined in [`src/lib/models/User.ts`](../src/lib/models/User.ts) (`UserRole`) an
 ### Layer 2 — App Router Layout Gatekeepers
 Even after Edge Middleware, Server Component layouts re-verify the `access_token` and query MongoDB directly:
 - [`src/app/(app)/student/layout.tsx`](../src/app/%28app%29/student/layout.tsx): Rejects deleted/missing DB users, redirects mentor/officer roles to their portals.
-- [`src/app/(app)/mentor/layout.tsx`](../src/app/%28app%29/mentor/layout.tsx): Permits `alumni`, `mentor`, `alumni_mentor`, `administrator`; checks `VerificationRequest` & `User.isVerified` and locks unverified/rejected mentors inside `MentorVerificationPending`.
-- [`src/app/(app)/officer/layout.tsx`](../src/app/%28app%29/officer/layout.tsx): Restricts access strictly to `alumni_relations_officer` and `administrator`.
+- [`src/app/(app)/mentor/layout.tsx`](../src/app/%28app%29/mentor/layout.tsx): Permits `alumni`, `mentor`, `alumni_mentor`, `administrator`, `admin`; checks `VerificationRequest` & `User.isVerified` and locks unverified/rejected mentors inside `MentorVerificationPending`.
+- [`src/app/(app)/officer/layout.tsx`](../src/app/%28app%29/officer/layout.tsx): Restricts access strictly to officer roles via `isOfficerRole` (`alumni_relations_officer`, `administrator`, `admin`, `placement_officer`).
 
 ### Layer 3 — API Route Handlers & Authorization Helpers
 - **`requireRole(request, roles)` (`src/lib/auth-security.ts`):** Combines `checkRequest()` (CSRF + Origin check), `currentUser()` (`401`), and `roles.includes(role)` (`403`).
@@ -145,7 +145,7 @@ Even after Edge Middleware, Server Component layouts re-verify the `access_token
   - `GET /api/v1/chat/download` & `GET /api/v1/me`: Requires valid `access_token` JWT (`401` otherwise).
 
 ### Layer 4 — Server Actions & Resource/Relationship Scoping
-- `src/actions/officer.ts` (`getOfficerContext()`): Verifies `access_token` AND queries MongoDB `User` to enforce `user.role === "alumni_relations_officer" || user.role === "administrator"`.
+- `src/actions/officer.ts` (`getOfficerContext()`): Verifies `access_token` AND queries MongoDB `User` to enforce `isOfficerRole(user.role)`.
 - `src/actions/mentorship.ts`: Checks caller identity (`verifyAccess`), prevents self-mentorship, enforces verified mentor status on request submission, restricts acceptance/decline to the target mentor, restricts session material edits to the owning mentor within 1 hour, and restricts termination to active participants.
 - `src/actions/chat.ts` & `src/actions/broadcast.ts`: Enforces active bilateral `Mentorship` membership for chat uploads/messages and creator ownership for editing/deleting messages (within `CHAT_MESSAGE_EDIT_WINDOW_MINUTES`, default 15 min) or closing/deleting mentor polls & broadcasts.
 - `src/actions/tasks.ts`: Verifies task ownership/creator authorization before toggling, editing, or deleting `Action` / `MentorTask` items.

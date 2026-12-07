@@ -483,6 +483,7 @@ export function MentorDashboardView({
                         src={upcomingSession.menteeAvatarUrl}
                         alt={upcomingSession.menteeName}
                         fill
+                        sizes="40px"
                         className="object-cover"
                       />
                     ) : (

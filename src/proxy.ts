@@ -88,7 +88,7 @@ export async function proxy(request: NextRequest) {
           { error: "Authentication session expired or invalid" },
           { status: 401 }
         );
-        clearResponseAuthCookies(response);
+        clearResponseAuthCookies(response, request);
         return response;
       }
     }
@@ -113,7 +113,7 @@ export async function proxy(request: NextRequest) {
       // CRITICAL: Delete the invalid cookie right now so the user sees a clean login page
       // and does NOT get bounced back into a redirect loop!
       const response = NextResponse.next();
-      clearResponseAuthCookies(response);
+      clearResponseAuthCookies(response, request);
       return response;
     }
 

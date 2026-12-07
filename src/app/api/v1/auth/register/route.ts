@@ -16,8 +16,10 @@ import {
 } from "@/lib/models/Verification";
 import { uploadVerificationDocumentToCloudinary } from "@/lib/cloudinary";
 import { signAccessToken, generateRefreshToken } from "@/lib/app-tokens";
+import { shouldUseSecureCookies } from "@/lib/token-verify";
 import { syncMentorProfileToMlService } from "@/lib/recommendation/sync";
 import { checkOriginIfPresent, rateLimit } from "@/lib/auth-security";
+import { MAX_MENTEES_PER_MENTOR } from "@/lib/config";
 import { getCached } from "@/lib/redis";
 import { Institution } from "@/lib/models/Institution";
 
@@ -157,6 +159,17 @@ export async function POST(request: Request) {
       }
     }
 
+    const rawGradYear =
+      graduationYear !== undefined && graduationYear !== ""
+        ? Number(graduationYear)
+        : role === "student"
+        ? new Date().getFullYear() + 2
+        : new Date().getFullYear();
+    if (!Number.isFinite(rawGradYear) || rawGradYear < 1950 || rawGradYear > 2100) {
+      return NextResponse.json({ error: "Invalid graduation year provided" }, { status: 400 });
+    }
+    const parsedGradYear = Math.floor(rawGradYear);
+
     const resolvedName =
       fullName?.trim() ||
       name?.trim() ||
@@ -213,13 +226,6 @@ export async function POST(request: Request) {
 
       const parsedMajor =
         major?.trim() || (rolesExploring?.trim() ? rolesExploring.trim() : "Undergraduate Student");
-      const rawGradYear = graduationYear !== undefined && graduationYear !== ""
-        ? Number(graduationYear)
-        : new Date().getFullYear() + 2;
-      if (!Number.isFinite(rawGradYear) || rawGradYear < 1950 || rawGradYear > 2100) {
-        return NextResponse.json({ error: "Invalid graduation year provided" }, { status: 400 });
-      }
-      const parsedGradYear = Math.floor(rawGradYear);
 
       studentProfilePayload = {
         bio: careerInterests ? `Exploring ${careerInterests}` : "",
@@ -345,7 +351,7 @@ export async function POST(request: Request) {
       );
 
       // Enforce Invariant 1: Ensure mentor capacity document exists (acceptingRequests is false until verified!)
-      const maxLimit = Number(process.env.MAX_MENTEES_PER_MENTOR || 5);
+      const maxLimit = MAX_MENTEES_PER_MENTOR;
       await MentorCapacity.findOneAndUpdate(
         { mentorId: user._id },
         {
@@ -421,13 +427,6 @@ export async function POST(request: Request) {
         if (extraDocId) docIds.push(extraDocId);
       }
 
-      const rawGradYear = graduationYear !== undefined && graduationYear !== ""
-        ? Number(graduationYear)
-        : new Date().getFullYear();
-      if (!Number.isFinite(rawGradYear) || rawGradYear < 1950 || rawGradYear > 2100) {
-        return NextResponse.json({ error: "Invalid graduation year provided" }, { status: 400 });
-      }
-      const parsedGradYear = Math.floor(rawGradYear);
       const resolvedIdentifier = institutionalId?.trim() || `LPU-ALUM-${parsedGradYear}-${Date.now().toString().slice(-4)}`;
 
       const verifReq = await VerificationRequest.create({
@@ -474,12 +473,12 @@ export async function POST(request: Request) {
       { status: 201 }
     );
 
-    const isProduction = process.env.NODE_ENV === "production";
+    const secureCookie = shouldUseSecureCookies(request);
     const SESSION_MAX_AGE = 7 * 24 * 60 * 60; // 7 days (604,800 seconds)
 
     response.cookies.set("access_token", accessToken, {
       httpOnly: true,
-      secure: isProduction,
+      secure: secureCookie,
       sameSite: "lax",
       maxAge: SESSION_MAX_AGE,
       path: "/",
@@ -487,7 +486,7 @@ export async function POST(request: Request) {
 
     response.cookies.set("refresh_token", refreshToken, {
       httpOnly: true,
-      secure: isProduction,
+      secure: secureCookie,
       sameSite: "lax",
       maxAge: 30 * 24 * 60 * 60,
       path: "/",

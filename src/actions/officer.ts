@@ -26,9 +26,10 @@ import {
 import { Feedback } from "@/lib/models/Feedback";
 import { Institution } from "@/lib/models/Institution";
 import { verifyAccess } from "@/lib/app-tokens";
+import { isOfficerRole } from "@/lib/token-verify";
 import { getCached, setCached, invalidateCache } from "@/lib/redis";
 import { REDIS_OFFICER_DASHBOARD_CACHE_TTL_SECONDS } from "@/lib/config";
-import { MENTORS_DIRECTORY_CACHE_KEY } from "@/lib/dal";
+import { invalidateMentorDirectoryCache } from "@/lib/dal";
 import { syncMentorProfileToMlService } from "@/lib/recommendation/sync";
 
 type OfficerActionErrorCode = "UNAUTHORIZED" | "FORBIDDEN" | "DB_UNAVAILABLE" | "INTERNAL";
@@ -86,7 +87,7 @@ async function getOfficerContext() {
     throw new Error("User record not found.");
   }
 
-  if (user.role !== "alumni_relations_officer" && user.role !== "administrator") {
+  if (!isOfficerRole(user.role)) {
     throw new Error("Forbidden: Access restricted to Alumni Relations Officers.");
   }
 
@@ -801,7 +802,8 @@ export async function decideVerification(
     });
 
     // Invalidate officer dashboard and mentor directory caches
-    await invalidateCache(`officer:dashboard:${institutionId}`, MENTORS_DIRECTORY_CACHE_KEY);
+    await invalidateCache(`officer:dashboard:${institutionId}`);
+    await invalidateMentorDirectoryCache(institutionId);
 
     revalidatePath("/officer");
     revalidatePath("/officer/verifications");
@@ -1176,7 +1178,8 @@ export async function toggleMentorAcceptance(mentorId: string, accepting: boolea
     });
 
     // Invalidate officer dashboard and mentor directory caches
-    await invalidateCache(`officer:dashboard:${institutionId}`, MENTORS_DIRECTORY_CACHE_KEY);
+    await invalidateCache(`officer:dashboard:${institutionId}`);
+    await invalidateMentorDirectoryCache(institutionId);
 
     revalidatePath("/officer");
     revalidatePath("/officer/capacity");

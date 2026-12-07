@@ -471,6 +471,11 @@ export async function uploadSessionAttachmentAction(
       return { success: false, error: "Authentication required to upload files." };
     }
 
+    const caller = await User.findById(userId).select("role").lean();
+    if (!caller || !isMentorRole(caller.role)) {
+      return { success: false, error: "Forbidden: Only mentors can upload session attachments." };
+    }
+
     const file = formData.get("file") as File | null;
     if (!file) {
       return { success: false, error: "No file provided." };

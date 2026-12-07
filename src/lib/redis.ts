@@ -274,13 +274,11 @@ export async function storeRedisOtp(
     createdAt: Date.now(),
   };
 
-  if (memoryStore.size >= MAX_MEMORY_MAP_ENTRIES) {
-    cleanExpiredMemoryStore();
-  }
-  memoryStore.set(key, { value: payload, expiresAt: Date.now() + ttlSeconds * 1000 });
-
   if (!redis || isCircuitOpen()) {
-    return true;
+    memoryStore.delete(key);
+    memoryStore.delete(`${key}:attempts`);
+    memoryStore.delete(`${key}:used`);
+    return false;
   }
 
   try {
@@ -290,9 +288,16 @@ export async function storeRedisOtp(
         redis.del(`${key}:attempts`, `${key}:used`),
       ])
     );
+    if (memoryStore.size >= MAX_MEMORY_MAP_ENTRIES) {
+      cleanExpiredMemoryStore();
+    }
+    memoryStore.set(key, { value: payload, expiresAt: Date.now() + ttlSeconds * 1000 });
     return true;
   } catch {
-    return true; // Memory fallback succeeded
+    memoryStore.delete(key);
+    memoryStore.delete(`${key}:attempts`);
+    memoryStore.delete(`${key}:used`);
+    return false;
   }
 }
 

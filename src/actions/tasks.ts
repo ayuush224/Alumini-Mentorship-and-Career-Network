@@ -104,8 +104,14 @@ export async function toggleActionCompletion(
             dbAction.pointsAwarded = false;
             pointsAwarded = -20;
             await Promise.all([
-              User.findByIdAndUpdate(userId, { $inc: { "studentProfile.totalPoints": -20 } }),
-              StudentProfile.findOneAndUpdate({ userId }, { $inc: { totalPoints: -20 } }, { upsert: true }),
+              User.updateOne(
+                { _id: userId, "studentProfile.totalPoints": { $gte: 20 } },
+                { $inc: { "studentProfile.totalPoints": -20 } }
+              ),
+              StudentProfile.updateOne(
+                { userId, totalPoints: { $gte: 20 } },
+                { $inc: { totalPoints: -20 } }
+              ),
             ]);
           }
           await dbAction.save();
@@ -120,8 +126,11 @@ export async function toggleActionCompletion(
         return { success: false, error: "Authentication required to update tasks." };
       }
 
+      await invalidateStudentAnalyticsCache(userId).catch(() => {});
       revalidatePath("/student/dashboard");
       revalidatePath("/dashboard");
+      revalidatePath("/analytics");
+      revalidatePath("/student/analytics");
 
       return {
         success: true,

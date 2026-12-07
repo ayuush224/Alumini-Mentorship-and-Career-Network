@@ -193,16 +193,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Also check legacy Session collection for overlapping scheduled calls (aligned to UTC)
-    const utcHours = startTime.getUTCHours();
-    const utcMins = startTime.getUTCMinutes();
-    const hour12 = utcHours % 12 || 12;
-    const ampm = utcHours >= 12 ? "PM" : "AM";
-    const timeStr = `${hour12}:${String(utcMins).padStart(2, "0")} ${ampm}`;
+    // Also check legacy Session collection for overlapping scheduled calls using the exact UTC instant
     const legacyOverlap = await checkSessionOverlap({
       mentorId: authUser.sub,
       date: startTime,
-      time: timeStr,
+      time: startTime.toISOString(),
+      exactStartTime: startTime,
       durationMinutes,
     });
 

@@ -6,6 +6,7 @@ import { MentorSession, MentorSessionSlot } from "@/lib/models/MentorSession";
 import { Session } from "@/lib/models/Mentorship";
 import { extractAuthenticatedUser } from "@/lib/app-tokens";
 import { checkOriginIfPresent } from "@/lib/auth-security";
+import { calculateSessionInterval } from "@/lib/utils/scheduling";
 
 export const dynamic = "force-dynamic";
 
@@ -77,16 +78,52 @@ export async function PATCH(
     // 2. Free up 5-minute slots so mentor can book another session during this time
     await MentorSessionSlot.deleteMany({ sessionId: session._id });
 
-    // 3. Synchronize any mirrored legacy Session document
+    // 3. Synchronize any mirrored legacy Session document matching the exact scheduled time window
     if (session.meetingLink) {
-      await Session.updateMany(
-        {
+      const sessionStart =
+        session.startTime instanceof Date
+          ? session.startTime
+          : new Date(session.startTime);
+
+      if (!Number.isNaN(sessionStart.getTime())) {
+        const dayStart = new Date(sessionStart);
+        dayStart.setHours(0, 0, 0, 0);
+        dayStart.setDate(dayStart.getDate() - 1);
+
+        const dayEnd = new Date(sessionStart);
+        dayEnd.setHours(23, 59, 59, 999);
+        dayEnd.setDate(dayEnd.getDate() + 1);
+
+        const candidates = await Session.find({
           mentorId: session.mentorId,
           location: session.meetingLink,
           status: "scheduled",
-        },
-        { $set: { status: "cancelled" } }
-      );
+          date: { $gte: dayStart, $lte: dayEnd },
+        })
+          .select("_id date time durationMinutes")
+          .lean();
+
+        const matchedIds = candidates
+          .filter((doc) => {
+            const { start: docStart } = calculateSessionInterval(
+              doc.date,
+              doc.time,
+              doc.durationMinutes || 45
+            );
+            return (
+              !Number.isNaN(docStart.getTime()) &&
+              Math.abs(docStart.getTime() - sessionStart.getTime()) <= 60_000
+            );
+          })
+          .map((doc) => doc._id);
+
+        if (matchedIds.length > 0) {
+          await Session.updateMany(
+            { _id: { $in: matchedIds } },
+            { $set: { status: "cancelled" } }
+          );
+        }
+      }
     }
 
     revalidatePath("/mentor/sessions");

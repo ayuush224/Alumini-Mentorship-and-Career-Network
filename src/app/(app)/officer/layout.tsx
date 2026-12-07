@@ -2,6 +2,7 @@ import React from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { verifyAccess } from "@/lib/app-tokens";
+import { isMentorRole, isOfficerRole } from "@/lib/token-verify";
 import { connectDB, toPlainDatabaseError } from "@/lib/db";
 import { User } from "@/lib/models/User";
 import { VerificationRequest } from "@/lib/models/Verification";
@@ -30,13 +31,9 @@ export default async function OfficerLayout({
     redirect("/login");
   }
 
-  // Role-based gatekeeper
-  if (payload.role !== "alumni_relations_officer" && payload.role !== "administrator") {
-    if (
-      payload.role === "alumni" ||
-      payload.role === "mentor" ||
-      payload.role === "alumni_mentor"
-    ) {
+  // Role-based gatekeeper (aligned with proxy.ts & token-verify.ts)
+  if (!isOfficerRole(payload.role)) {
+    if (isMentorRole(payload.role)) {
       redirect("/mentor/dashboard");
     } else {
       redirect("/student/dashboard");

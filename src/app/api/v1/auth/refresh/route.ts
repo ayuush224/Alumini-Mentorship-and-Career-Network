@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { rotateRefreshToken, signAccessToken } from "@/lib/app-tokens";
+import { clearResponseAuthCookies, shouldUseSecureCookies } from "@/lib/token-verify";
 import { checkOriginIfPresent, rateLimit } from "@/lib/auth-security";
 import { isDatabaseUnavailableError } from "@/lib/db";
 
@@ -35,10 +36,12 @@ export async function POST(request?: Request) {
     const rotated = await rotateRefreshToken(refreshToken);
 
     if (!rotated) {
-      return NextResponse.json(
+      const response = NextResponse.json(
         { error: "Refresh token is expired, revoked, or invalid" },
         { status: 401 }
       );
+      clearResponseAuthCookies(response, request);
+      return response;
     }
 
     // Ensure access token is issued for rotated session
@@ -52,12 +55,12 @@ export async function POST(request?: Request) {
       }));
 
     const response = NextResponse.json({ success: true });
-    const isProduction = process.env.NODE_ENV === "production";
+    const secureCookie = shouldUseSecureCookies(request);
     const SESSION_MAX_AGE = 7 * 24 * 60 * 60; // 7 days (604,800 seconds)
 
     response.cookies.set("access_token", accessToken, {
       httpOnly: true,
-      secure: isProduction,
+      secure: secureCookie,
       sameSite: "lax",
       maxAge: SESSION_MAX_AGE,
       path: "/",
@@ -65,7 +68,7 @@ export async function POST(request?: Request) {
 
     response.cookies.set("refresh_token", rotated.newRefreshToken, {
       httpOnly: true,
-      secure: isProduction,
+      secure: secureCookie,
       sameSite: "lax",
       maxAge: 30 * 24 * 60 * 60,
       path: "/",

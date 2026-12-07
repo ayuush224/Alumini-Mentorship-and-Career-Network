@@ -3,6 +3,7 @@ import { z } from "zod";
 import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import { User, AuthEmailOtp } from "@/lib/models";
 import { signAccessToken, generateRefreshToken } from "@/lib/app-tokens";
+import { shouldUseSecureCookies } from "@/lib/token-verify";
 import { checkOriginIfPresent, checkRateLimit, rateLimit, resetRateLimit } from "@/lib/auth-security";
 import { verifyRedisOtp } from "@/lib/redis";
 
@@ -144,12 +145,13 @@ export async function POST(request: Request) {
       },
     });
 
-    const isProduction = process.env.NODE_ENV === "production";
+    const secureCookie = shouldUseSecureCookies(request);
     const SESSION_MAX_AGE = 7 * 24 * 60 * 60; // 7 days (604,800 seconds)
+    const REFRESH_MAX_AGE = 30 * 24 * 60 * 60; // 30 days
 
     response.cookies.set("access_token", accessToken, {
       httpOnly: true,
-      secure: isProduction,
+      secure: secureCookie,
       sameSite: "lax",
       path: "/",
       maxAge: SESSION_MAX_AGE,
@@ -157,10 +159,10 @@ export async function POST(request: Request) {
 
     response.cookies.set("refresh_token", refreshToken, {
       httpOnly: true,
-      secure: isProduction,
+      secure: secureCookie,
       sameSite: "lax",
       path: "/",
-      maxAge: SESSION_MAX_AGE,
+      maxAge: REFRESH_MAX_AGE,
     });
 
     return response;

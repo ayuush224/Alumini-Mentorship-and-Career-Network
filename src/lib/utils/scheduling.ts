@@ -75,6 +75,7 @@ export async function checkSessionOverlap(params: {
   menteeId?: string | null;
   date: Date | string;
   time: string;
+  exactStartTime?: Date;
   durationMinutes?: number;
   excludeSessionId?: string;
 }): Promise<OverlapValidationResult> {
@@ -90,11 +91,14 @@ export async function checkSessionOverlap(params: {
   await connectDB();
 
   const duration = params.durationMinutes || 45;
-  const { start: newStart, end: newEnd } = calculateSessionInterval(
-    params.date,
-    params.time,
-    duration
-  );
+  const safeDuration = Number.isFinite(duration) ? Math.max(duration, 15) : 45;
+  const { start: newStart, end: newEnd } =
+    params.exactStartTime && !Number.isNaN(params.exactStartTime.getTime())
+      ? {
+          start: params.exactStartTime,
+          end: new Date(params.exactStartTime.getTime() + safeDuration * 60 * 1000),
+        }
+      : calculateSessionInterval(params.date, params.time, safeDuration);
 
   // Look for sessions on the same calendar day (+- 1 day buffer for timezones)
   const dayStart = new Date(newStart);
