@@ -78,6 +78,13 @@ export function CreateSessionModal({
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const menteesAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      menteesAbortRef.current?.abort();
+    };
+  }, []);
 
   // Initialize date/time with a valid 5-minute rounded slot 1 hour in future
   useEffect(() => {
@@ -97,7 +104,8 @@ export function CreateSessionModal({
       // Reset errors & statuses
       setFormError(null);
       setFieldErrors({});
-      setConflictNotice(null);
+      if (isSubmitting) return;
+    setConflictNotice(null);
       setSuccessToast(null);
       setTopic("");
       setMeetingLink("");
@@ -138,17 +146,25 @@ export function CreateSessionModal({
   }, [searchQuery, isOpen]);
 
   const fetchActiveMentees = async (q: string) => {
+    menteesAbortRef.current?.abort();
+    const controller = new AbortController();
+    menteesAbortRef.current = controller;
     setIsLoadingMentees(true);
     try {
-      const res = await fetch(`/api/mentor/mentees${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+      const res = await fetch(`/api/mentor/mentees${q ? `?q=${encodeURIComponent(q)}` : ""}`, {
+        signal: controller.signal,
+      });
       if (res.ok) {
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         setMenteesList(data.mentees || []);
       }
-    } catch {
+    } catch (err) {
+      if ((err as { name?: string })?.name === "AbortError") return;
       // Degrade gracefully
     } finally {
-      setIsLoadingMentees(false);
+      if (menteesAbortRef.current === controller) {
+        setIsLoadingMentees(false);
+      }
     }
   };
 
@@ -227,6 +243,7 @@ export function CreateSessionModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    if (isSubmitting) return;
     setConflictNotice(null);
     const errors: Record<string, string> = {};
 
@@ -302,7 +319,7 @@ export function CreateSessionModal({
         body: JSON.stringify(payload),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
         if (res.status === 409) {

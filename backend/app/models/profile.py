@@ -26,9 +26,9 @@ class MentorProfileInput(BaseModel):
     external_id: str | None = Field(default=None, max_length=128)
     institution_id: str = Field(default="INST-001", min_length=1, max_length=128)
     name: str = Field(default="Alumni Mentor", min_length=1, max_length=160)
-    skills: list[str] = Field(default_factory=list)
-    skills_can_teach: list[str] = Field(default_factory=list)
-    interests: list[str] = Field(default_factory=list)
+    skills: list[str] = Field(default_factory=list, max_length=200)
+    skills_can_teach: list[str] = Field(default_factory=list, max_length=200)
+    interests: list[str] = Field(default_factory=list, max_length=200)
     career_goals: str = Field(default="", max_length=4000)
     company: str = Field(default="", max_length=200)
     job_title: str = Field(default="", max_length=200)
@@ -70,8 +70,8 @@ class SearchFilters(BaseModel):
     min_graduation_year: int | None = Field(default=None, ge=1950, le=2100)
     max_graduation_year: int | None = Field(default=None, ge=1950, le=2100)
     min_years_of_experience: float | None = Field(default=None, ge=0.0, le=80.0)
-    skills: list[str] = Field(default_factory=list)
-    interests: list[str] = Field(default_factory=list)
+    skills: list[str] = Field(default_factory=list, max_length=200)
+    interests: list[str] = Field(default_factory=list, max_length=200)
 
 
 class RankingWeightsInput(BaseModel):
@@ -90,12 +90,12 @@ class MentorSearchRequest(BaseModel):
     top_k: int = Field(default=10, ge=1, le=500)
     filters: SearchFilters = Field(default_factory=SearchFilters)
     student_id: str | None = Field(default=None, max_length=128)
-    exclude_mentor_ids: list[str] = Field(default_factory=list)
-    candidate_external_ids: list[str] | None = None
-    current_skills: list[str] = Field(default_factory=list)
-    desired_skills: list[str] = Field(default_factory=list)
+    exclude_mentor_ids: list[str] = Field(default_factory=list, max_length=500)
+    candidate_external_ids: list[str] | None = Field(default=None, max_length=2000)
+    current_skills: list[str] = Field(default_factory=list, max_length=200)
+    desired_skills: list[str] = Field(default_factory=list, max_length=200)
     career_goals: str | list[str] | None = None
-    interests: list[str] = Field(default_factory=list)
+    interests: list[str] = Field(default_factory=list, max_length=200)
     target_role: str | None = Field(default=None, max_length=200)
     target_industry: str | None = Field(default=None, max_length=200)
     student_department: str | None = Field(default=None, max_length=200)

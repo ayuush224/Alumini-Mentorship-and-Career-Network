@@ -153,7 +153,9 @@ export default async function MentorSessionsPage() {
             menteeMajor,
             menteeAvatarUrl,
             title: s.title,
-            date: s.date.toISOString(),
+            date: s.date && !Number.isNaN(new Date(s.date).getTime())
+              ? new Date(s.date).toISOString()
+              : new Date().toISOString(),
             time: s.time,
             durationMinutes: s.durationMinutes || 45,
             location: s.location || "https://meet.alma.edu/session",
@@ -190,7 +192,9 @@ export default async function MentorSessionsPage() {
           const addCount = ms.menteeIds.length - 1;
           const firstMenteeName = (firstMentee?.name as string) || "Mentee";
 
-          const msCutoffMs = ms.endTime.getTime() + ONE_HOUR_MS;
+          const msEnd = ms.endTime ? new Date(ms.endTime) : new Date();
+          const msStart = ms.startTime ? new Date(ms.startTime) : new Date();
+          const msCutoffMs = (Number.isNaN(msEnd.getTime()) ? Date.now() : msEnd.getTime()) + ONE_HOUR_MS;
           const canEditMaterials = nowMs <= msCutoffMs && ms.status !== "cancelled";
 
           initialSessions.push({
@@ -208,8 +212,8 @@ export default async function MentorSessionsPage() {
               ? undefined
               : ((firstMentee?.avatarUrl as string) || (embeddedSp.avatarUrl as string | undefined)),
             title: ms.topic || (isCohort ? "Cohort Mentoring Session" : "1:1 Mentoring Consultation"),
-            date: ms.startTime.toISOString(),
-            time: ms.startTime.toLocaleTimeString("en-US", {
+            date: Number.isNaN(msStart.getTime()) ? new Date().toISOString() : msStart.toISOString(),
+            time: (Number.isNaN(msStart.getTime()) ? new Date() : msStart).toLocaleTimeString("en-US", {
               hour: "numeric",
               minute: "2-digit",
               hour12: true,

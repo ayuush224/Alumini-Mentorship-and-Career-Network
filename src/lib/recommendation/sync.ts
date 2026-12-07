@@ -3,6 +3,18 @@ import { User, MentorProfile, MentorCapacity } from "@/lib/models";
 import { syncMentorsWithMlService } from "./embedding";
 import type { MentorCandidate } from "./types";
 
+function toStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+}
+
+function toSkillNames(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((s) => (typeof s === "string" ? s : (s as { name?: unknown })?.name))
+    .filter((s): s is string => typeof s === "string" && s.trim().length > 0);
+}
+
 /**
  * Best-effort synchronization of a single mentor's sanitized profile & capacity
  * from MongoDB to the FastAPI + SQLite BGE embedding store.
@@ -11,7 +23,7 @@ import type { MentorCandidate } from "./types";
  * so search queries never recompute mentor embeddings.
  */
 export async function syncMentorProfileToMlService(mentorUserId: string): Promise<void> {
-  if (!mentorUserId) return;
+  if (typeof mentorUserId !== "string" || !mentorUserId.trim()) return;
 
   try {
     await connectDB();
@@ -30,15 +42,21 @@ export async function syncMentorProfileToMlService(mentorUserId: string): Promis
     const standaloneObj = (standalone || {}) as Record<string, unknown>;
     const embedded = (userDoc.mentorProfile || {}) as Record<string, unknown>;
 
-    const rawSkills = (standaloneObj.skills as unknown[])?.length
-      ? (standaloneObj.skills as unknown[])
-      : (embedded.skills as unknown[]) || [];
-    const extractedSkills = rawSkills
-      .map((s) => (typeof s === "string" ? s : (s as { name?: string })?.name))
-      .filter((s): s is string => Boolean(s));
-    const expertiseTags =
-      (standaloneObj.expertiseTags as string[]) || (embedded.expertiseTags as string[]) || [];
+    const standaloneSkills = toSkillNames(standaloneObj.skills);
+    const extractedSkills = standaloneSkills.length > 0 ? standaloneSkills : toSkillNames(embedded.skills);
+    const standaloneTags = toStringArray(standaloneObj.expertiseTags);
+    const expertiseTags = standaloneTags.length > 0 ? standaloneTags : toStringArray(embedded.expertiseTags);
     const mergedSkills = Array.from(new Set([...extractedSkills, ...expertiseTags]));
+    const standaloneTeach = toStringArray(standaloneObj.skillsCanTeach);
+    const embeddedTeach = toStringArray(embedded.skillsCanTeach);
+    const standaloneTopics = toStringArray(standaloneObj.topicsCanMentor);
+    const embeddedTopics = toStringArray(embedded.topicsCanMentor);
+    const topicsCanMentor =
+      standaloneTopics.length > 0
+        ? standaloneTopics
+        : embeddedTopics.length > 0
+        ? embeddedTopics
+        : expertiseTags;
 
     const candidate: MentorCandidate = {
       mentorId: String(userDoc._id),
@@ -59,17 +77,13 @@ export async function syncMentorProfileToMlService(mentorUserId: string): Promis
         0,
       skills: mergedSkills,
       skillsCanTeach:
-        (standaloneObj.skillsCanTeach as string[]) ||
-        (embedded.skillsCanTeach as string[]) ||
-        mergedSkills,
-      topicsCanMentor:
-        (standaloneObj.topicsCanMentor as string[]) ||
-        (embedded.topicsCanMentor as string[]) ||
-        expertiseTags,
-      interests:
-        (standaloneObj.topicsCanMentor as string[]) ||
-        (embedded.topicsCanMentor as string[]) ||
-        expertiseTags,
+        standaloneTeach.length > 0
+          ? standaloneTeach
+          : embeddedTeach.length > 0
+          ? embeddedTeach
+          : mergedSkills,
+      topicsCanMentor,
+      interests: topicsCanMentor,
       bio: (standaloneObj.bio as string) || (embedded.bio as string) || "",
       headline: (standaloneObj.headline as string) || (embedded.headline as string) || "",
       preferredMentoringStyle:
@@ -97,8 +111,12 @@ export async function syncMentorProfileToMlService(mentorUserId: string): Promis
         (standaloneObj.reliabilityStats as MentorCandidate["reliabilityStats"]) ||
         (embedded.reliabilityStats as MentorCandidate["reliabilityStats"]) ||
         undefined,
-      averageRating: embedded.averageRating as number | undefined,
-      reviewCount: embedded.reviewCount as number | undefined,
+      averageRating:
+        (standaloneObj.averageRating as number | undefined) ??
+        (embedded.averageRating as number | undefined),
+      reviewCount:
+        (standaloneObj.reviewCount as number | undefined) ??
+        (embedded.reviewCount as number | undefined),
       expertiseTags,
     };
 

@@ -1,6 +1,7 @@
 import React from "react";
 import { cookies } from "next/headers";
 import { redirect, notFound } from "next/navigation";
+import mongoose from "mongoose";
 import { verifyAccess } from "@/lib/app-tokens";
 import { connectDB } from "@/lib/db";
 import { Mentorship } from "@/lib/models/Mentorship";
@@ -21,6 +22,9 @@ interface StudentChatPageProps {
 
 export default async function StudentChatPage({ params }: StudentChatPageProps) {
   const { mentorId } = await params;
+  if (!mongoose.Types.ObjectId.isValid(mentorId)) {
+    notFound();
+  }
   await connectDB();
 
   let studentId = "";
@@ -85,11 +89,11 @@ export default async function StudentChatPage({ params }: StudentChatPageProps) 
     fileName: m.fileName || undefined,
     fileType: m.fileType || undefined,
     fileSize: m.fileSize || undefined,
-    createdAt: m.createdAt.toISOString(),
+    createdAt: m.createdAt ? new Date(m.createdAt).toISOString() : new Date().toISOString(),
     isEdited: Boolean(m.isEdited),
-    editedAt: m.editedAt ? m.editedAt.toISOString() : undefined,
+    editedAt: m.editedAt ? new Date(m.editedAt).toISOString() : undefined,
     isDeleted: Boolean(m.isDeleted),
-    deletedAt: m.deletedAt ? m.deletedAt.toISOString() : undefined,
+    deletedAt: m.deletedAt ? new Date(m.deletedAt).toISOString() : undefined,
   }));
 
   return (

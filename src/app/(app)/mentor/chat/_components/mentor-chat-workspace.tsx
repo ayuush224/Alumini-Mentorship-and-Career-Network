@@ -206,7 +206,12 @@ export function MentorChatWorkspace({
       .then((res) => {
         if (isMounted && res.success && res.messages) {
           setMessages(res.messages);
+        } else if (isMounted && !res.success) {
+          setActionError(res.error || "Could not load messages.");
         }
+      })
+      .catch(() => {
+        if (isMounted) setActionError("Network error loading messages.");
       })
       .finally(() => {
         if (isMounted) setIsLoadingMessages(false);
@@ -346,6 +351,15 @@ export function MentorChatWorkspace({
       isImage: true,
     });
   };
+
+  useEffect(() => {
+    const url = pendingAttachment?.previewUrl;
+    return () => {
+      if (url && url.startsWith("blob:")) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [pendingAttachment?.previewUrl]);
 
   // =========================================================================
   // WHATSAPP-STYLE EDIT & DELETE HANDLERS

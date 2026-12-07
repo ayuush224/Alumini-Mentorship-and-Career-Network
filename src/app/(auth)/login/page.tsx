@@ -152,7 +152,7 @@ export default function LoginPage() {
         }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         setErrorMessage(data.error || "Unable to sign in. Please verify your credentials.");
@@ -162,10 +162,13 @@ export default function LoginPage() {
 
       if (data.user?.role === "alumni" || data.user?.role === "mentor" || data.user?.role === "alumni_mentor") {
         router.push("/mentor/dashboard");
-      } else if (data.user?.role === "alumni_relations_officer") {
+      } else if (
+        data.user?.role === "alumni_relations_officer" ||
+        data.user?.role === "administrator" ||
+        data.user?.role === "admin" ||
+        data.user?.role === "placement_officer"
+      ) {
         router.push("/officer");
-      } else if (data.user?.role === "administrator" || data.user?.role === "admin" || data.user?.role === "placement_officer") {
-        router.push("/analytics");
       } else {
         router.push("/student/dashboard");
       }
@@ -203,7 +206,7 @@ export default function LoginPage() {
         }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         setErrorMessage(data.error || "Unable to send sign-in code.");
@@ -244,7 +247,7 @@ export default function LoginPage() {
         }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         setErrorMessage(data.error || "Invalid verification code.");
@@ -254,10 +257,13 @@ export default function LoginPage() {
 
       if (data.user?.role === "alumni" || data.user?.role === "mentor" || data.user?.role === "alumni_mentor") {
         router.push("/mentor/dashboard");
-      } else if (data.user?.role === "alumni_relations_officer") {
+      } else if (
+        data.user?.role === "alumni_relations_officer" ||
+        data.user?.role === "administrator" ||
+        data.user?.role === "admin" ||
+        data.user?.role === "placement_officer"
+      ) {
         router.push("/officer");
-      } else if (data.user?.role === "administrator" || data.user?.role === "admin" || data.user?.role === "placement_officer") {
-        router.push("/analytics");
       } else {
         router.push("/student/dashboard");
       }
@@ -284,7 +290,7 @@ export default function LoginPage() {
         setResendNotification(true);
         setTimeout(() => setResendNotification(false), 5000);
       } else {
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
         setErrorMessage(data.error || "Could not resend code.");
       }
     } catch {
@@ -319,7 +325,7 @@ export default function LoginPage() {
         }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         setErrorMessage(data.error || "Unable to send password reset code.");
@@ -371,7 +377,7 @@ export default function LoginPage() {
         }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         setErrorMessage(data.error || "Unable to reset password.");

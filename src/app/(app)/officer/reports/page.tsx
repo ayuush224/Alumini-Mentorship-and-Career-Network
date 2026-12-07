@@ -36,6 +36,12 @@ export default async function ReportsPage() {
         </p>
       </div>
 
+      {!res.success ? (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
+          {res.error || "Unable to load accreditation analytics and audit logs right now. Please refresh to retry."}
+        </div>
+      ) : null}
+
       <AuditReports initialStats={stats} initialLogs={logs} />
     </div>
   );

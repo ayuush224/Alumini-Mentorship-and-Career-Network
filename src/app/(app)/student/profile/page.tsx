@@ -124,6 +124,7 @@ export default async function StudentProfilePage() {
       throw err;
     }
     console.error("Error loading student profile:", err);
+    throw err;
   }
 
   if (!profileData) {

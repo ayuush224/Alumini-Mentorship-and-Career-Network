@@ -10,13 +10,32 @@ const required = (key: string) => {
   return value;
 };
 
-let client: MongoClient | undefined;
-export const db = {
-  collection: (name: string) => {
-    client ??= new MongoClient(required("MONGODB_URI"));
-    return client.db(process.env.MONGODB_DB || "alumni_network").collection(name);
+const globalForMongo = globalThis as typeof globalThis & {
+  __almaBetterAuthMongoClient?: MongoClient;
+};
+
+function getMongoDb(): ReturnType<MongoClient["db"]> {
+  if (!globalForMongo.__almaBetterAuthMongoClient) {
+    const parsedTimeout = Number(process.env.MONGODB_SERVER_SELECTION_TIMEOUT_MS);
+    const serverSelectionTimeoutMS =
+      Number.isFinite(parsedTimeout) && parsedTimeout >= 1000 ? parsedTimeout : 8000;
+    globalForMongo.__almaBetterAuthMongoClient = new MongoClient(required("MONGODB_URI"), {
+      maxPoolSize: 10,
+      minPoolSize: 0,
+      serverSelectionTimeoutMS,
+      socketTimeoutMS: 30000,
+    });
+  }
+  return globalForMongo.__almaBetterAuthMongoClient.db(process.env.MONGODB_DB || "alumni_network");
+}
+
+export const db = new Proxy({} as ReturnType<MongoClient["db"]>, {
+  get(_target, prop) {
+    const targetDb = getMongoDb();
+    const value = Reflect.get(targetDb, prop, targetDb);
+    return typeof value === "function" ? value.bind(targetDb) : value;
   },
-} as ReturnType<MongoClient["db"]>;
+});
 const sendEmail = async (input: Parameters<Resend["emails"]["send"]>[0]) => {
   const resend = new Resend(required("RESEND_API_KEY"));
   return resend.emails.send(input);

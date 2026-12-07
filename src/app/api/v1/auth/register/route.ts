@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
-import { connectDB } from "@/lib/db";
+import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import {
   User,
   StudentProfile,
@@ -17,9 +17,19 @@ import {
 import { uploadVerificationDocumentToCloudinary } from "@/lib/cloudinary";
 import { signAccessToken, generateRefreshToken } from "@/lib/app-tokens";
 import { syncMentorProfileToMlService } from "@/lib/recommendation/sync";
-import { checkOriginIfPresent } from "@/lib/auth-security";
+import { checkOriginIfPresent, rateLimit } from "@/lib/auth-security";
+import { getCached } from "@/lib/redis";
+import { Institution } from "@/lib/models/Institution";
 
 export const runtime = "nodejs";
+
+const ALLOWED_DOC_MIMES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+const MAX_VERIFICATION_DOC_BYTES = 5 * 1024 * 1024; // 5 MB
 
 const registerSchema = z.object({
   email: z.string().trim().email("Invalid email address"),
@@ -53,6 +63,13 @@ export async function POST(request: Request) {
     if (!checkOriginIfPresent(request)) {
       return NextResponse.json({ error: "Untrusted request origin" }, { status: 403 });
     }
+    const allowed = await rateLimit(request, 10, 60);
+    if (!allowed) {
+      return NextResponse.json(
+        { error: "Too many registration attempts. Please try again shortly." },
+        { status: 429 }
+      );
+    }
 
     const contentType = request.headers.get("content-type") || "";
     let rawData: Record<string, unknown> = {};
@@ -60,7 +77,12 @@ export async function POST(request: Request) {
     let extraDocumentFile: File | null = null;
 
     if (contentType.includes("multipart/form-data")) {
-      const formData = await request.formData();
+      let formData: FormData;
+      try {
+        formData = await request.formData();
+      } catch {
+        return NextResponse.json({ error: "Invalid multipart form data" }, { status: 400 });
+      }
       for (const [key, value] of formData.entries()) {
         if (key === "idProof" && value instanceof File) {
           idProofFile = value;
@@ -107,17 +129,52 @@ export async function POST(request: Request) {
     } = parsed.data;
 
     const normalizedEmail = email.toLowerCase().trim();
+
+    if (process.env.NODE_ENV === "production") {
+      const emailVerified = await getCached<boolean>(`auth:email-verified:${normalizedEmail}`);
+      if (!emailVerified) {
+        return NextResponse.json(
+          { error: "Please verify your email address with a verification code before registering." },
+          { status: 403 }
+        );
+      }
+    }
+
+    for (const file of [idProofFile, extraDocumentFile]) {
+      if (file && file.size > 0) {
+        if (file.size > MAX_VERIFICATION_DOC_BYTES) {
+          return NextResponse.json(
+            { error: "Verification document exceeds the 5MB size limit." },
+            { status: 400 }
+          );
+        }
+        if (file.type && !ALLOWED_DOC_MIMES.has(file.type.toLowerCase())) {
+          return NextResponse.json(
+            { error: "Unsupported document format. Please upload a PDF, JPEG, PNG, or WEBP file." },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
     const resolvedName =
       fullName?.trim() ||
       name?.trim() ||
       normalizedEmail.split("@")[0] ||
       (role === "alumni" ? "Alumni Mentor" : "Student");
-    const resolvedInstitution =
-      institutionId?.trim() === "Lovely Professional University"
-        ? "INST-001"
-        : institutionId?.trim() || "INST-001";
 
+    let resolvedInstitution = "INST-001";
     await connectDB();
+    if (institutionId && institutionId.trim() && institutionId.trim() !== "Lovely Professional University") {
+      const candidateInst = institutionId.trim();
+      if (candidateInst !== "INST-001") {
+        const instDoc = await Institution.findOne({ code: candidateInst }).select("code").lean();
+        if (!instDoc) {
+          return NextResponse.json({ error: "Invalid or unrecognized institution identifier" }, { status: 400 });
+        }
+        resolvedInstitution = instDoc.code;
+      }
+    }
 
     const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
@@ -156,9 +213,13 @@ export async function POST(request: Request) {
 
       const parsedMajor =
         major?.trim() || (rolesExploring?.trim() ? rolesExploring.trim() : "Undergraduate Student");
-      const parsedGradYear = graduationYear
+      const rawGradYear = graduationYear !== undefined && graduationYear !== ""
         ? Number(graduationYear)
         : new Date().getFullYear() + 2;
+      if (!Number.isFinite(rawGradYear) || rawGradYear < 1950 || rawGradYear > 2100) {
+        return NextResponse.json({ error: "Invalid graduation year provided" }, { status: 400 });
+      }
+      const parsedGradYear = Math.floor(rawGradYear);
 
       studentProfilePayload = {
         bio: careerInterests ? `Exploring ${careerInterests}` : "",
@@ -321,7 +382,10 @@ export async function POST(request: Request) {
             fileUrl = uploadRes.data.secure_url;
             objectKey = uploadRes.data.public_id;
           } else {
-            // Safe fallback data-URI if Cloudinary is not configured or offline
+            if (buffer.byteLength > 2 * 1024 * 1024) {
+              throw new Error("Verification file upload failed and exceeds local fallback size");
+            }
+            // Safe bounded fallback data-URI if Cloudinary is not configured or offline
             const mimeType = file.type || "application/pdf";
             fileUrl = `data:${mimeType};base64,${buffer.toString("base64")}`;
             objectKey = `doc_${Date.now()}_${file.name.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
@@ -357,7 +421,13 @@ export async function POST(request: Request) {
         if (extraDocId) docIds.push(extraDocId);
       }
 
-      const parsedGradYear = graduationYear ? Number(graduationYear) : new Date().getFullYear();
+      const rawGradYear = graduationYear !== undefined && graduationYear !== ""
+        ? Number(graduationYear)
+        : new Date().getFullYear();
+      if (!Number.isFinite(rawGradYear) || rawGradYear < 1950 || rawGradYear > 2100) {
+        return NextResponse.json({ error: "Invalid graduation year provided" }, { status: 400 });
+      }
+      const parsedGradYear = Math.floor(rawGradYear);
       const resolvedIdentifier = institutionalId?.trim() || `LPU-ALUM-${parsedGradYear}-${Date.now().toString().slice(-4)}`;
 
       const verifReq = await VerificationRequest.create({
@@ -385,6 +455,7 @@ export async function POST(request: Request) {
       id: userId,
       email: user.email,
       role: user.role,
+      institutionId: user.institutionId,
     });
     const refreshToken = await generateRefreshToken(userId);
 
@@ -425,6 +496,12 @@ export async function POST(request: Request) {
     return response;
   } catch (error) {
     console.error("Registration error:", error);
+    if (isDatabaseUnavailableError(error)) {
+      return NextResponse.json(
+        { error: "Service temporarily unavailable due to a database connection issue. Please try again shortly." },
+        { status: 503 }
+      );
+    }
     return NextResponse.json(
       { error: "Internal server error during registration" },
       { status: 500 }

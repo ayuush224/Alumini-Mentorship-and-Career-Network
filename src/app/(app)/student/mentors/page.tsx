@@ -208,7 +208,7 @@ export default async function StudentMentorsPage() {
           .select("mentorId")
           .lean()
       : Promise.resolve([]),
-    getBaseMentorDirectory(),
+    getBaseMentorDirectory(studentInstitutionId),
   ]);
 
   studentUser = fetchedUser;
@@ -273,21 +273,23 @@ export default async function StudentMentorsPage() {
   if (eligibleBaseMentors.length > 0) {
     const dirVersion = getMentorDirectoryVersion();
     const rosterSig = eligibleBaseMentors
-      .map((m) => `${m.mentorId}:${m.activeMentees}/${m.maxMentees}`)
+      .map((m) => `${m.mentorId}:${m.activeMentees}/${m.maxMentees}:${m.pendingReservations ?? 0}`)
       .join(",");
-    const scoredCacheKey = JSON.stringify([
-      dirVersion,
-      !isMlCircuitOpen(),
-      studentMatchInput.studentId,
-      studentMatchInput.institutionId,
-      studentMatchInput.department || "",
-      studentMatchInput.targetRole || "",
-      studentMatchInput.careerGoals || "",
-      studentSkills.join("|"),
-      studentAllSkills.join("|"),
-      studentTargets.join("|"),
-      rosterSig,
-    ]);
+    const buildCacheKey = (mlHealthy: boolean) =>
+      JSON.stringify([
+        dirVersion,
+        mlHealthy,
+        studentMatchInput.studentId,
+        studentMatchInput.institutionId,
+        studentMatchInput.department || "",
+        studentMatchInput.targetRole || "",
+        studentMatchInput.careerGoals || "",
+        studentSkills.join("|"),
+        studentAllSkills.join("|"),
+        studentTargets.join("|"),
+        rosterSig,
+      ]);
+    const scoredCacheKey = buildCacheKey(!isMlCircuitOpen());
 
     const cachedScored = scoredMentorsCache.get(scoredCacheKey);
     let baseScoredMentors: Mentor[];
@@ -297,7 +299,9 @@ export default async function StudentMentorsPage() {
       const matchInputs: MentorProfileMatchInput[] = eligibleBaseMentors.map((alumni) => ({
         mentorId: alumni.mentorId,
         name: alumni.name || "Alumni Mentor",
-        institutionId: resolvedInstitutionId,
+        institutionId: alumni.institutionId || resolvedInstitutionId,
+        isVerified: true,
+        verificationStatus: "verified",
         company: alumni.company,
         jobTitle: alumni.jobTitle,
         industry: alumni.industry,
@@ -314,6 +318,7 @@ export default async function StudentMentorsPage() {
         reliabilityStats: alumni.reliabilityStats,
         maxMentees: alumni.maxMentees ?? 1,
         activeMentees: alumni.activeMentees ?? 0,
+        pendingReservations: alumni.pendingReservations ?? 0,
         availability: "open",
       }));
 
@@ -339,7 +344,8 @@ export default async function StudentMentorsPage() {
         const oldestKey = scoredMentorsCache.keys().next().value;
         if (oldestKey) scoredMentorsCache.delete(oldestKey);
       }
-      scoredMentorsCache.set(scoredCacheKey, {
+      const postCallCacheKey = buildCacheKey(!isMlCircuitOpen());
+      scoredMentorsCache.set(postCallCacheKey, {
         mentors: baseScoredMentors,
         expiresAt: Date.now() + SCORED_DIRECTORY_CACHE_TTL_MS,
       });

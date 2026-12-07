@@ -183,37 +183,47 @@ export function StudentDashboardView({
     });
   };
 
+  const [isCreatingTask, setIsCreatingTask] = useState(false);
+
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isCreatingTask) return;
     if (!newTaskTitle.trim() || !newTaskDate) return;
 
-    const res = await createTaskAction({
-      title: newTaskTitle.trim(),
-      description: newTaskDescription.trim() || undefined,
-      dueDate: newTaskDate,
-      addedBy: "student",
-    });
+    setIsCreatingTask(true);
+    try {
+      const res = await createTaskAction({
+        title: newTaskTitle.trim(),
+        description: newTaskDescription.trim() || undefined,
+        dueDate: newTaskDate,
+        addedBy: "student",
+      });
 
-    if (res.success && res.task) {
-      const createdTask = res.task;
-      setTasks((prev) => [
-        {
-          id: createdTask.id,
-          title: createdTask.title,
-          description: createdTask.description,
-          dueDate: createdTask.dueDate,
-          completed: false,
-          addedBy: "student",
-        },
-        ...prev,
-      ]);
-      setNewTaskTitle("");
-      setNewTaskDescription("");
-      setNewTaskDate("");
-      setShowAddTask(false);
-      setNotification("Personal sub-task added.");
-    } else {
-      setNotification(res.error || "Failed to create task.");
+      if (res.success && res.task) {
+        const createdTask = res.task;
+        setTasks((prev) => [
+          {
+            id: createdTask.id,
+            title: createdTask.title,
+            description: createdTask.description,
+            dueDate: createdTask.dueDate,
+            completed: false,
+            addedBy: "student",
+          },
+          ...prev,
+        ]);
+        setNewTaskTitle("");
+        setNewTaskDescription("");
+        setNewTaskDate("");
+        setShowAddTask(false);
+        setNotification("Personal sub-task added.");
+      } else {
+        setNotification(res.error || "Failed to create task.");
+      }
+    } catch {
+      setNotification("Network error while creating task.");
+    } finally {
+      setIsCreatingTask(false);
     }
   };
 

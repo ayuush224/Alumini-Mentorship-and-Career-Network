@@ -1,6 +1,8 @@
 import React, { Suspense } from "react";
 import { NavigationProgressBar } from "@/components/shared/navigation-progress-bar";
 
+export const dynamic = "force-dynamic";
+
 export default function AppLayout({
   children,
 }: {

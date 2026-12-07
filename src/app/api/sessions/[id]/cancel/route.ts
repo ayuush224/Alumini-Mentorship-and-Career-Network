@@ -40,13 +40,26 @@ export async function PATCH(
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
 
-    // Authorization: Only the creator mentor (or admin) can cancel
+    // Authorization: Only the creator mentor (or same-institution admin) can cancel
     const isOwner = String(session.mentorId) === authUser.sub;
-    const isAdmin = authUser.role === "administrator";
-    if (!isOwner && !isAdmin) {
+    let isTenantAdmin = false;
+    if (!isOwner && (authUser.role === "administrator" || authUser.role === "admin")) {
+      const { User } = await import("@/lib/models/User");
+      const mentorUser = await User.findById(session.mentorId).select("institutionId").lean();
+      const adminInst = (authUser.institutionId as string) || "INST-001";
+      isTenantAdmin = !mentorUser?.institutionId || mentorUser.institutionId === adminInst;
+    }
+    if (!isOwner && !isTenantAdmin) {
       return NextResponse.json(
         { error: "Forbidden: Only the mentor who scheduled this session can cancel it" },
         { status: 403 }
+      );
+    }
+
+    if (session.status === "completed") {
+      return NextResponse.json(
+        { error: "Cannot cancel a session that has already been completed" },
+        { status: 400 }
       );
     }
 

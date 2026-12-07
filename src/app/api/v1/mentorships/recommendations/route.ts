@@ -13,6 +13,8 @@ import {
   RecommendationSnapshot,
 } from "@/lib/models";
 import { extractAuthenticatedUser } from "@/lib/app-tokens";
+import { checkOriginIfPresent, rateLimit } from "@/lib/auth-security";
+import { isStudentRole } from "@/lib/token-verify";
 import {
   recommendMentors,
   DEFAULT_ENGINE_CONFIG,
@@ -132,19 +134,39 @@ async function loadMentorCandidates(institutionId?: string): Promise<MentorCandi
  */
 export async function POST(request: Request) {
   try {
+    if (!checkOriginIfPresent(request)) {
+      return NextResponse.json({ error: "Untrusted request origin" }, { status: 403 });
+    }
+    const allowed = await rateLimit(request, 20, 60);
+    if (!allowed) {
+      return NextResponse.json({ error: "Too many recommendation requests" }, { status: 429 });
+    }
+
     await connectDB();
 
     const authUser = await extractAuthenticatedUser(request);
     if (!authUser) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
+    if (!isStudentRole(authUser.role)) {
+      return NextResponse.json({ error: "Forbidden: Student role required" }, { status: 403 });
+    }
 
     const studentId = authUser.sub as string;
+    if (!mongoose.Types.ObjectId.isValid(studentId)) {
+      return NextResponse.json({ error: "Invalid student session" }, { status: 401 });
+    }
     const institutionId = (authUser.institutionId as string) || "INST-001";
-    const body = await request.json().catch(() => ({}));
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Invalid JSON request body" }, { status: 400 });
+    }
 
-    const title = typeof body.title === "string" ? body.title.trim() : "";
-    const goal = typeof body.goal === "string" ? body.goal.trim() : "";
+    const optStr = (val: unknown, maxLen = 500) =>
+      typeof val === "string" && val.trim() ? val.trim().slice(0, maxLen) : undefined;
+
+    const title = optStr(body.title, 200) || "";
+    const goal = optStr(body.goal, 2000) || "";
     const needs = Array.isArray(body.needs)
       ? body.needs.filter((n: unknown): n is string => typeof n === "string" && n.trim().length > 0)
       : [];
@@ -156,18 +178,27 @@ export async function POST(request: Request) {
       );
     }
 
+    const rawStyle = typeof body.preferredMentoringStyle === "string" ? body.preferredMentoringStyle : "any";
+    const preferredMentoringStyle = ["hands_on", "strategic", "structured", "casual", "any"].includes(rawStyle)
+      ? (rawStyle as "hands_on" | "strategic" | "structured" | "casual" | "any")
+      : "any";
+    const rawMeeting = typeof body.meetingPreference === "string" ? body.meetingPreference : "remote";
+    const meetingPreference = ["remote", "in_person", "hybrid"].includes(rawMeeting)
+      ? (rawMeeting as "remote" | "in_person" | "hybrid")
+      : "remote";
+
     const goalRequestDoc = await MentorshipGoalRequest.create({
       studentId: new mongoose.Types.ObjectId(studentId),
       institutionId,
       title,
       goal,
       needs,
-      targetRole: body.targetRole?.trim() || undefined,
-      targetIndustry: body.targetIndustry?.trim() || undefined,
-      problemDescription: body.problemDescription?.trim() || undefined,
-      preferredMentoringStyle: body.preferredMentoringStyle || "any",
-      preferredLanguage: body.preferredLanguage?.trim() || "English",
-      meetingPreference: body.meetingPreference || "remote",
+      targetRole: optStr(body.targetRole, 160),
+      targetIndustry: optStr(body.targetIndustry, 160),
+      problemDescription: optStr(body.problemDescription, 2000),
+      preferredMentoringStyle,
+      preferredLanguage: optStr(body.preferredLanguage, 80) || "English",
+      meetingPreference,
       availabilitySchedule: Array.isArray(body.availabilitySchedule) ? body.availabilitySchedule : [],
       status: "active",
     });
@@ -226,7 +257,10 @@ export async function POST(request: Request) {
           reasons: r.reasons,
         })),
         requestOutcome: "none",
-        weightsUsed: { ...DEFAULT_ENGINE_CONFIG.weights },
+        weightsUsed: {
+          ...DEFAULT_ENGINE_CONFIG.weights,
+          semantic: metrics.mlServiceAvailable ? DEFAULT_ENGINE_CONFIG.weights.semantic : 0,
+        },
       });
     } catch (snapshotErr) {
       console.warn("Failed to persist recommendation snapshot:", snapshotErr);
@@ -262,8 +296,14 @@ export async function GET(request: Request) {
     if (!authUser) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
+    if (!isStudentRole(authUser.role)) {
+      return NextResponse.json({ error: "Forbidden: Student role required" }, { status: 403 });
+    }
 
     const studentId = authUser.sub as string;
+    if (!mongoose.Types.ObjectId.isValid(studentId)) {
+      return NextResponse.json({ error: "Invalid student session" }, { status: 401 });
+    }
     const institutionId = (authUser.institutionId as string) || "INST-001";
     const url = new URL(request.url);
     const requestId = url.searchParams.get("requestId");

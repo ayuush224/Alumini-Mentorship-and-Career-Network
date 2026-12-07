@@ -10,6 +10,8 @@ import { Mentorship } from "@/lib/models/Mentorship";
 import { User, StudentProfile, MentorProfile } from "@/lib/models/User";
 import { AuditLog } from "@/lib/models/Analytics";
 import { broadcastToMentorChannel } from "@/lib/pusher-server";
+import { isMentorRole } from "@/lib/token-verify";
+import { acquireMentorLock, releaseMentorLock } from "@/lib/redis";
 
 // ============================================================================
 // SERIALIZED DATA INTERFACES
@@ -217,6 +219,9 @@ export async function createBroadcastAction(
     const auth = await getAuthenticatedUser();
     if (!auth) {
       return { success: false, error: "Authentication required to publish broadcasts." };
+    }
+    if (!isMentorRole(auth.role)) {
+      return { success: false, error: "Forbidden: Only alumni mentors can publish broadcasts." };
     }
 
     const mentorId = auth.userId;
@@ -467,27 +472,37 @@ export async function votePollAction(
       }
     }
 
-    // Concurrency-safe atomic updates:
-    // 1. Pull previous vote record
-    await Broadcast.updateOne(
-      { _id: broadcastId, "poll.isClosed": { $ne: true } },
-      { $pull: { "poll.votes": { studentId: new mongoose.Types.ObjectId(studentId) } } }
-    );
+    // Concurrency-safe updates serialized per (broadcast, student) vote
+    const voteLockKey = `poll:${broadcastId}:${studentId}`;
+    const lockToken = await acquireMentorLock(voteLockKey, studentId);
+    if (!lockToken) {
+      return { success: false, error: "Your vote is being processed. Please try again in a moment." };
+    }
 
-    // 2. If options remain selected, push updated vote record
-    if (updatedOptionIds.length > 0) {
+    try {
+      // 1. Pull previous vote record
       await Broadcast.updateOne(
         { _id: broadcastId, "poll.isClosed": { $ne: true } },
-        {
-          $push: {
-            "poll.votes": {
-              studentId: new mongoose.Types.ObjectId(studentId),
-              optionIds: updatedOptionIds,
-              votedAt: new Date(),
-            },
-          },
-        }
+        { $pull: { "poll.votes": { studentId: new mongoose.Types.ObjectId(studentId) } } }
       );
+
+      // 2. If options remain selected, push updated vote record
+      if (updatedOptionIds.length > 0) {
+        await Broadcast.updateOne(
+          { _id: broadcastId, "poll.isClosed": { $ne: true } },
+          {
+            $push: {
+              "poll.votes": {
+                studentId: new mongoose.Types.ObjectId(studentId),
+                optionIds: updatedOptionIds,
+                votedAt: new Date(),
+              },
+            },
+          }
+        );
+      }
+    } finally {
+      await releaseMentorLock(voteLockKey, lockToken).catch(() => {});
     }
 
     // 3. Fetch fresh document to serialize

@@ -95,50 +95,83 @@ export interface CachedMentorBase {
   reliabilityStats?: CachedReliabilityStats;
   maxMentees: number;
   activeMentees: number;
+  pendingReservations?: number;
+  institutionId?: string;
 }
 
 export const MENTORS_DIRECTORY_CACHE_KEY = "mentors:base_directory:v2";
+const DIRECTORY_VERSION_CACHE_KEY = "mentors:base_directory:version";
 
 const globalForDal = globalThis as typeof globalThis & {
   __almaMentorDirectoryVersion?: number;
+  __almaDirectoryCacheKeys?: Set<string>;
+  __almaDirectoryInflight?: Map<string, Promise<CachedMentorBase[]>>;
 };
 
 export function getMentorDirectoryVersion(): number {
   return globalForDal.__almaMentorDirectoryVersion ?? 1;
 }
 
+function getScopedDirectoryCacheKey(institutionId?: string): string {
+  const scope = institutionId && institutionId.trim() ? institutionId.trim() : "all";
+  return `${MENTORS_DIRECTORY_CACHE_KEY}:${scope}`;
+}
+
 /**
  * Retrieves the base verified alumni mentor directory.
- * Served directly from Upstash Redis if cached; falls back to MongoDB on miss
- * and populates the cache for subsequent platform-wide requests.
+ * Served from Upstash Redis (partitioned by institutionId) with in-flight stampede
+ * coalescing; falls back to MongoDB on miss.
  */
-export async function getBaseMentorDirectory(): Promise<CachedMentorBase[]> {
+export async function getBaseMentorDirectory(institutionId?: string): Promise<CachedMentorBase[]> {
+  const cacheKey = getScopedDirectoryCacheKey(institutionId);
+  if (!globalForDal.__almaDirectoryCacheKeys) {
+    globalForDal.__almaDirectoryCacheKeys = new Set([MENTORS_DIRECTORY_CACHE_KEY]);
+  }
+  globalForDal.__almaDirectoryCacheKeys.add(cacheKey);
+
   // 1. Check Upstash Redis cache
-  const cached = await getCached<CachedMentorBase[]>(MENTORS_DIRECTORY_CACHE_KEY);
-  if (cached && Array.isArray(cached) && cached.length > 0) {
+  const cached = await getCached<CachedMentorBase[]>(cacheKey);
+  if (cached && Array.isArray(cached)) {
     return cached;
   }
 
-  // 2. Fetch from MongoDB
-  await connectDB();
-
-  // Strictly filter for alumni who are verified by an alumni officer
-  const verifiedUsers = (await User.find({
-    role: { $in: ["alumni", "alumni_mentor"] },
-    isVerified: true,
-    verificationStatus: "verified",
-    isDeleted: { $ne: true },
-  })
-    .select("_id name mentorProfile")
-    .lean()) as unknown as Array<{
-      _id: unknown;
-      name?: string;
-      mentorProfile?: Record<string, unknown>;
-    }>;
-
-  if (verifiedUsers.length === 0) {
-    return [];
+  if (!globalForDal.__almaDirectoryInflight) {
+    globalForDal.__almaDirectoryInflight = new Map();
   }
+
+  const inflight = globalForDal.__almaDirectoryInflight.get(cacheKey);
+  if (inflight) {
+    return inflight;
+  }
+
+  const loadPromise = (async (): Promise<CachedMentorBase[]> => {
+    // 2. Fetch from MongoDB
+    await connectDB();
+
+    const userFilter: Record<string, unknown> = {
+      role: { $in: ["alumni", "alumni_mentor"] },
+      isVerified: true,
+      verificationStatus: "verified",
+      isDeleted: { $ne: true },
+    };
+    if (institutionId && institutionId.trim()) {
+      userFilter.institutionId = institutionId.trim();
+    }
+
+    // Strictly filter for alumni who are verified by an alumni officer
+    const verifiedUsers = (await User.find(userFilter)
+      .select("_id name institutionId mentorProfile")
+      .lean()) as unknown as Array<{
+        _id: unknown;
+        name?: string;
+        institutionId?: string;
+        mentorProfile?: Record<string, unknown>;
+      }>;
+
+    if (verifiedUsers.length === 0) {
+      await setCached(cacheKey, [], 30);
+      return [];
+    }
 
   const verifiedUserIds = verifiedUsers.map((u) => String(u._id));
   const verifiedUserMap = new Map(verifiedUsers.map((u) => [String(u._id), u]));
@@ -148,6 +181,7 @@ export async function getBaseMentorDirectory(): Promise<CachedMentorBase[]> {
     mentorId: string;
     maxMentees: number;
     activeMentees: number;
+    pendingReservations?: number;
     acceptingRequests?: boolean;
   }
 
@@ -155,10 +189,16 @@ export async function getBaseMentorDirectory(): Promise<CachedMentorBase[]> {
     mentorId: { $in: verifiedUserIds },
     acceptingRequests: { $ne: false },
     status: { $ne: "paused" },
-    $expr: { $lt: ["$activeMentees", "$maxMentees"] },
+    $expr: {
+      $lt: [
+        { $add: ["$activeMentees", { $ifNull: ["$pendingReservations", 0] }] },
+        "$maxMentees",
+      ],
+    },
   }).lean()) as unknown as CapacityRecord[];
 
   if (availableCapacities.length === 0) {
+    await setCached(cacheKey, [], 30);
     return [];
   }
 
@@ -212,6 +252,8 @@ export async function getBaseMentorDirectory(): Promise<CachedMentorBase[]> {
 
       const maxMentees = capacity.maxMentees ?? 1;
       const activeMentees = capacity.activeMentees ?? 0;
+      const pendingReservations = capacity.pendingReservations ?? 0;
+      if (maxMentees <= 0 || activeMentees + pendingReservations >= maxMentees) return null;
 
       const sanitizedSkills: Array<CachedMentorSkill | string> = Array.isArray(standalone?.skills)
         ? standalone.skills
@@ -295,25 +337,47 @@ export async function getBaseMentorDirectory(): Promise<CachedMentorBase[]> {
         reliabilityStats: sanitizedReliability,
         maxMentees,
         activeMentees,
+        pendingReservations,
+        institutionId: userDoc.institutionId || "INST-001",
       };
     })
     .filter((m): m is CachedMentorBase => m !== null);
 
-  if (sanitizedDirectory.length > 0) {
     await setCached(
-      MENTORS_DIRECTORY_CACHE_KEY,
+      cacheKey,
       sanitizedDirectory,
-      REDIS_MENTORS_CACHE_TTL_SECONDS
+      sanitizedDirectory.length > 0 ? REDIS_MENTORS_CACHE_TTL_SECONDS : 30
     );
-  }
 
-  return sanitizedDirectory;
+    return sanitizedDirectory;
+  })();
+
+  globalForDal.__almaDirectoryInflight.set(cacheKey, loadPromise);
+  try {
+    return await loadPromise;
+  } finally {
+    globalForDal.__almaDirectoryInflight.delete(cacheKey);
+  }
 }
 
 /**
  * Invalidates the base mentor directory cache (called when mentor status or capacity changes).
  */
-export async function invalidateMentorDirectoryCache(): Promise<void> {
+export async function invalidateMentorDirectoryCache(institutionId?: string): Promise<void> {
   globalForDal.__almaMentorDirectoryVersion = getMentorDirectoryVersion() + 1;
-  await invalidateCache(MENTORS_DIRECTORY_CACHE_KEY);
+  const keys = new Set<string>([
+    MENTORS_DIRECTORY_CACHE_KEY,
+    getScopedDirectoryCacheKey("all"),
+    getScopedDirectoryCacheKey("INST-001"),
+    DIRECTORY_VERSION_CACHE_KEY,
+  ]);
+  if (institutionId && institutionId.trim()) {
+    keys.add(getScopedDirectoryCacheKey(institutionId));
+  }
+  if (globalForDal.__almaDirectoryCacheKeys) {
+    for (const k of globalForDal.__almaDirectoryCacheKeys) {
+      keys.add(k);
+    }
+  }
+  await invalidateCache(...Array.from(keys));
 }

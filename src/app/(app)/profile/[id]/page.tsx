@@ -48,14 +48,12 @@ export default async function PublicMentorProfilePage({ params }: PublicProfileP
           id: String(g._id),
           title: g.title,
         }));
-      } else {
-        cookieStore.delete("access_token");
-        cookieStore.delete("refresh_token");
-        cookieStore.delete("better-auth.session_token");
       }
     }
-  } catch {
-    // Non-blocking
+  } catch (err) {
+    if (err && typeof err === "object" && "digest" in err) {
+      throw err;
+    }
   }
 
   if (!viewerUserId) {
@@ -66,60 +64,56 @@ export default async function PublicMentorProfilePage({ params }: PublicProfileP
   let mentorData: PublicMentorData | null = null;
 
   if (mongoose.Types.ObjectId.isValid(id)) {
-    try {
-      const [mentorUser, standaloneProfile, capacity, ratingSummary] = await Promise.all([
-        User.findById(id).select("-password -email").lean(),
-        MentorProfile.findOne({ userId: id }).lean(),
-        MentorCapacity.findOne({ mentorId: id }).lean(),
-        getMentorRatingSummary(id),
-      ]);
-      const impactStats = await getMentorImpactStats(id, capacity?.activeMentees ?? 0);
+    const [mentorUser, standaloneProfile, capacity, ratingSummary] = await Promise.all([
+      User.findById(id).select("-password -email").lean(),
+      MentorProfile.findOne({ userId: id }).lean(),
+      MentorCapacity.findOne({ mentorId: id }).lean(),
+      getMentorRatingSummary(id),
+    ]);
+    const impactStats = await getMentorImpactStats(id, capacity?.activeMentees ?? 0);
 
-      const isPrivilegedViewer =
-        viewerUserId === id ||
-        viewerRole === "administrator" ||
-        viewerRole === "alumni_relations_officer";
+    const isPrivilegedViewer =
+      viewerUserId === id ||
+      viewerRole === "administrator" ||
+      viewerRole === "alumni_relations_officer";
 
-      const isVerifiedMentor =
-        mentorUser?.isVerified === true && mentorUser?.verificationStatus === "verified";
+    const isVerifiedMentor =
+      mentorUser?.isVerified === true && mentorUser?.verificationStatus === "verified";
 
-      if (mentorUser && (isVerifiedMentor || isPrivilegedViewer)) {
-        const standalone = standaloneProfile as Record<string, unknown> | null;
-        const embedded = ((mentorUser.mentorProfile || {}) as Record<string, unknown>);
+    if (mentorUser && (isVerifiedMentor || isPrivilegedViewer)) {
+      const standalone = standaloneProfile as Record<string, unknown> | null;
+      const embedded = ((mentorUser.mentorProfile || {}) as Record<string, unknown>);
 
-        const isStopped =
-          capacity?.acceptingRequests === false ||
-          capacity?.status === "paused" ||
-          standalone?.availability === "stopped" ||
-          embedded.availability === "stopped" ||
-          standalone?.availability === "waitlist" ||
-          embedded.availability === "waitlist";
+      const isStopped =
+        capacity?.acceptingRequests === false ||
+        capacity?.status === "paused" ||
+        standalone?.availability === "stopped" ||
+        embedded.availability === "stopped" ||
+        standalone?.availability === "waitlist" ||
+        embedded.availability === "waitlist";
 
-        mentorData = {
-          id: String(mentorUser._id),
-          name: mentorUser.name || "Alumni Mentor",
-          avatarUrl: (standalone?.avatarUrl as string) || (embedded.avatarUrl as string | undefined),
-          bannerUrl: (standalone?.bannerUrl as string) || (embedded.bannerUrl as string | undefined),
-          jobTitle: (standalone?.jobTitle as string) || (embedded.jobTitle as string) || "Mentor",
-          company: (standalone?.company as string) || (embedded.company as string) || "Independent",
-          industry: (standalone?.industry as string) || (embedded.industry as string) || "Technology",
-          headline: (standalone?.headline as string) ?? (embedded.headline as string) ?? "Alma Verified Mentor",
-          bio: (standalone?.bio as string) ?? (embedded.bio as string) ?? "",
-          availability: isStopped ? "stopped" : "open",
-          activeMentees: capacity?.activeMentees ?? 0,
-          maxMentees: capacity?.maxMentees ?? MAX_MENTEES_PER_MENTOR,
-          sessionsCompleted: impactStats.sessionsCompleted,
-          averageRating: ratingSummary.averageRating,
-          reviewCount: ratingSummary.reviewCount,
-          skills: ((standalone?.skills as PublicMentorData["skills"]) || (embedded.skills as PublicMentorData["skills"]) || []),
-          mentorshipAreas: ((standalone?.mentorshipAreas as PublicMentorData["mentorshipAreas"]) || (embedded.mentorshipAreas as PublicMentorData["mentorshipAreas"]) || []),
-          experience: ((standalone?.experience as PublicMentorData["experience"]) || (embedded.experience as PublicMentorData["experience"]) || []),
-          featuredWork: ((standalone?.featuredWork as PublicMentorData["featuredWork"]) || (embedded.featuredWork as PublicMentorData["featuredWork"]) || []),
-          reviews: ((standalone?.reviews as PublicMentorData["reviews"]) || (embedded.reviews as PublicMentorData["reviews"]) || []),
-        };
-      }
-    } catch (err) {
-      console.error("Error fetching mentor by id:", err);
+      mentorData = {
+        id: String(mentorUser._id),
+        name: mentorUser.name || "Alumni Mentor",
+        avatarUrl: (standalone?.avatarUrl as string) || (embedded.avatarUrl as string | undefined),
+        bannerUrl: (standalone?.bannerUrl as string) || (embedded.bannerUrl as string | undefined),
+        jobTitle: (standalone?.jobTitle as string) || (embedded.jobTitle as string) || "Mentor",
+        company: (standalone?.company as string) || (embedded.company as string) || "Independent",
+        industry: (standalone?.industry as string) || (embedded.industry as string) || "Technology",
+        headline: (standalone?.headline as string) ?? (embedded.headline as string) ?? "Alma Verified Mentor",
+        bio: (standalone?.bio as string) ?? (embedded.bio as string) ?? "",
+        availability: isStopped ? "stopped" : "open",
+        activeMentees: capacity?.activeMentees ?? 0,
+        maxMentees: capacity?.maxMentees ?? MAX_MENTEES_PER_MENTOR,
+        sessionsCompleted: impactStats.sessionsCompleted,
+        averageRating: ratingSummary.averageRating,
+        reviewCount: ratingSummary.reviewCount,
+        skills: ((standalone?.skills as PublicMentorData["skills"]) || (embedded.skills as PublicMentorData["skills"]) || []),
+        mentorshipAreas: ((standalone?.mentorshipAreas as PublicMentorData["mentorshipAreas"]) || (embedded.mentorshipAreas as PublicMentorData["mentorshipAreas"]) || []),
+        experience: ((standalone?.experience as PublicMentorData["experience"]) || (embedded.experience as PublicMentorData["experience"]) || []),
+        featuredWork: ((standalone?.featuredWork as PublicMentorData["featuredWork"]) || (embedded.featuredWork as PublicMentorData["featuredWork"]) || []),
+        reviews: ((standalone?.reviews as PublicMentorData["reviews"]) || (embedded.reviews as PublicMentorData["reviews"]) || []),
+      };
     }
   }
 

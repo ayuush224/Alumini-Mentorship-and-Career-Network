@@ -66,8 +66,11 @@ export async function getMentorImpactStats(
     seenIds.add(idStr);
 
     if (ms.meetingLink && ms.startTime) {
-      const dateStr = new Date(ms.startTime).toISOString().slice(0, 10);
-      seenLinkDateKeys.add(`${ms.meetingLink}::${dateStr}`);
+      const startDate = new Date(ms.startTime);
+      if (!Number.isNaN(startDate.getTime())) {
+        const dateStr = startDate.toISOString().slice(0, 10);
+        seenLinkDateKeys.add(`${ms.meetingLink}::${dateStr}`);
+      }
     }
     sessionsCompleted++;
   }
@@ -77,11 +80,14 @@ export async function getMentorImpactStats(
     if (seenIds.has(idStr)) continue;
 
     if (s.location && s.date) {
-      const dateStr = new Date(s.date).toISOString().slice(0, 10);
-      if (seenLinkDateKeys.has(`${s.location}::${dateStr}`)) {
-        continue;
+      const sDate = new Date(s.date);
+      if (!Number.isNaN(sDate.getTime())) {
+        const dateStr = sDate.toISOString().slice(0, 10);
+        if (seenLinkDateKeys.has(`${s.location}::${dateStr}`)) {
+          continue;
+        }
+        seenLinkDateKeys.add(`${s.location}::${dateStr}`);
       }
-      seenLinkDateKeys.add(`${s.location}::${dateStr}`);
     }
 
     seenIds.add(idStr);

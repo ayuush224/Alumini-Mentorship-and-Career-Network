@@ -57,9 +57,9 @@ export function generateExplanations(
     reasons.push("Eligible verified mentor with open mentorship capacity");
   }
 
-  const maxMentees = mentor.maxMentees || 1;
-  const activeMentees = mentor.activeMentees || 0;
-  const pendingReservations = mentor.pendingReservations || 0;
+  const maxMentees = mentor.maxMentees ?? 1;
+  const activeMentees = mentor.activeMentees ?? 0;
+  const pendingReservations = mentor.pendingReservations ?? 0;
   const remainingSpots = Math.max(0, maxMentees - activeMentees - pendingReservations);
 
   return {

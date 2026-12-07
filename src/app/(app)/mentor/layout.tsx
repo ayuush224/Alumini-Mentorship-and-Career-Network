@@ -2,7 +2,7 @@ import React from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { verifyAccess } from "@/lib/app-tokens";
-import { connectDB } from "@/lib/db";
+import { connectDB, toPlainDatabaseError } from "@/lib/db";
 import { User } from "@/lib/models/User";
 import { VerificationRequest } from "@/lib/models/Verification";
 import { getCachedUser, getCachedMentorProfile, getCachedPendingRequestsCount } from "@/lib/dal";
@@ -19,7 +19,6 @@ export default async function MentorLayout({
   let mentorName = "Mentor";
   let mentorEmail = "";
   let mentorId = "";
-  let avatarUrl: string | undefined;
   let pendingRequestsCount = 0;
   let isVerified = false;
   let verificationStatus = "pending";
@@ -39,40 +38,38 @@ export default async function MentorLayout({
     }>;
   } | null = null;
 
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (!token) {
-      redirect("/login");
-    }
+  const cookieStore = await cookies();
+  const token = cookieStore.get("access_token")?.value;
+  if (!token) {
+    redirect("/login");
+  }
 
-    const payload = await verifyAccess(token);
-    if (!payload?.sub) {
-      cookieStore.delete("access_token");
-      cookieStore.delete("refresh_token");
-      cookieStore.delete("better-auth.session_token");
-      redirect("/login");
-    }
+  const payload = await verifyAccess(token);
+  if (!payload?.sub) {
+    redirect("/login");
+  }
 
-    // Role-based boundary: only mentors/alumni (or admin)
+  // Role-based boundary: only mentors/alumni (or admin)
+  if (
+    payload.role !== "alumni" &&
+    payload.role !== "mentor" &&
+    payload.role !== "alumni_mentor" &&
+    payload.role !== "administrator"
+  ) {
     if (
-      payload.role !== "alumni" &&
-      payload.role !== "mentor" &&
-      payload.role !== "alumni_mentor" &&
-      payload.role !== "administrator"
+      payload.role === "alumni_relations_officer" ||
+      payload.role === "placement_officer"
     ) {
-      if (
-        payload.role === "alumni_relations_officer" ||
-        payload.role === "placement_officer"
-      ) {
-        redirect("/officer");
-      } else {
-        redirect("/student/dashboard");
-      }
+      redirect("/officer");
+    } else {
+      redirect("/student/dashboard");
     }
+  }
 
-    mentorId = payload.sub;
+  mentorId = payload.sub;
+  let avatarUrl: string | undefined;
 
+  try {
     await connectDB();
     const [user, profile, reqCount, verificationReq] = await Promise.all([
       getCachedUser(mentorId),
@@ -87,9 +84,6 @@ export default async function MentorLayout({
     ]);
 
     if (!user) {
-      cookieStore.delete("access_token");
-      cookieStore.delete("refresh_token");
-      cookieStore.delete("better-auth.session_token");
       redirect("/login");
     }
 
@@ -99,10 +93,6 @@ export default async function MentorLayout({
     pendingRequestsCount = reqCount;
 
     // Determine verification status
-    // A user is verified if:
-    // 1. user.isVerified === true OR user.verificationStatus === "verified"
-    // 2. OR their latest VerificationRequest status is "verified"
-    // 3. OR profile.isVerified === true
     if (
       user.isVerified === true ||
       user.verificationStatus === "verified" ||
@@ -157,11 +147,7 @@ export default async function MentorLayout({
       };
     }
   } catch (err) {
-    if (err && typeof err === "object" && "digest" in err) {
-      throw err;
-    }
-    console.error("Mentor layout authentication error:", err);
-    redirect("/login");
+    throw toPlainDatabaseError(err);
   }
 
   // If alumni is NOT verified, restrict access and show Verification Pending Screen

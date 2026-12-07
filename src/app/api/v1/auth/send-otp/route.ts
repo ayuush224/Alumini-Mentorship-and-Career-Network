@@ -1,9 +1,10 @@
+import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { Resend } from "resend";
-import { connectDB } from "@/lib/db";
+import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import { AuthEmailOtp, User } from "@/lib/models";
-import { checkRateLimit } from "@/lib/auth-security";
+import { checkOriginIfPresent, checkRateLimit, rateLimit } from "@/lib/auth-security";
 import { storeRedisOtp } from "@/lib/redis";
 import { REDIS_OTP_TTL_SECONDS } from "@/lib/config";
 
@@ -18,6 +19,17 @@ const sendOtpSchema = z
 
 export async function POST(request: Request) {
   try {
+    if (!checkOriginIfPresent(request)) {
+      return NextResponse.json({ error: "Untrusted request origin" }, { status: 403 });
+    }
+    const ipAllowed = await rateLimit(request, 15, 60);
+    if (!ipAllowed) {
+      return NextResponse.json(
+        { error: "Too many OTP requests from this network. Please wait a moment." },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json().catch(() => null);
     const parsed = sendOtpSchema.safeParse(body);
 
@@ -29,7 +41,7 @@ export async function POST(request: Request) {
     const { email, purpose } = parsed.data;
     const normalizedEmail = email.toLowerCase().trim();
 
-    // Rate limit OTP requests
+    // Rate limit OTP requests per email
     const allowed = await checkRateLimit(`otp:${normalizedEmail}`);
     if (!allowed) {
       return NextResponse.json(
@@ -40,19 +52,18 @@ export async function POST(request: Request) {
 
     await connectDB();
 
-    // For login or reset-password, ensure the account actually exists
+    // For login or reset-password, avoid sending emails to unregistered addresses without leaking account existence
     if (purpose === "login" || purpose === "reset-password") {
-      const existingUser = await User.findOne({ email: normalizedEmail });
+      const existingUser = await User.findOne({ email: normalizedEmail }).select("_id").lean();
       if (!existingUser) {
-        return NextResponse.json(
-          { error: "No account found with this email. Please check your email or register." },
-          { status: 404 }
-        );
+        return NextResponse.json({
+          message: "If an account exists for this email, a verification code has been sent.",
+        });
       }
     }
 
-    // Generate secure 6-digit OTP code
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate cryptographically secure 6-digit OTP code
+    const otp = randomInt(100000, 1000000).toString();
 
     // 1. Store in Upstash Redis with configured TTL
     const storedInRedis = await storeRedisOtp(
@@ -62,12 +73,13 @@ export async function POST(request: Request) {
       REDIS_OTP_TTL_SECONDS
     );
 
-    // 2. Fall back to MongoDB AuthEmailOtp only if Redis is unavailable
+    // 2. Fall back to MongoDB AuthEmailOtp if Redis unavailable
     if (!storedInRedis) {
       const expiresAt = new Date(Date.now() + REDIS_OTP_TTL_SECONDS * 1000);
-      await AuthEmailOtp.deleteMany({ email: normalizedEmail });
+      await AuthEmailOtp.deleteMany({ email: normalizedEmail, purpose });
       await AuthEmailOtp.create({
         email: normalizedEmail,
+        purpose,
         otp,
         expiresAt,
         attempts: 0,
@@ -111,16 +123,21 @@ export async function POST(request: Request) {
       console.warn("RESEND_API_KEY is not defined. Email dispatch skipped.");
     }
 
-    // Always log OTP to server console for local testing visibility
-    console.log(`\n======================================================`);
-    console.log(`[ALMA AUTH] ${purpose.toUpperCase()} OTP for ${normalizedEmail}: ${otp}`);
-    console.log(`======================================================\n`);
+    if (process.env.NODE_ENV !== "production") {
+      console.log(`[ALMA AUTH] ${purpose.toUpperCase()} OTP dispatched in dev mode for ${normalizedEmail}: ${otp}`);
+    }
 
     return NextResponse.json({
       message: "Verification code sent to your email",
     });
   } catch (error) {
     console.error("Send OTP error:", error);
+    if (isDatabaseUnavailableError(error)) {
+      return NextResponse.json(
+        { error: "Service temporarily unavailable due to a database connection issue. Please try again shortly." },
+        { status: 503 }
+      );
+    }
     return NextResponse.json(
       { error: "Internal server error while sending verification code" },
       { status: 500 }

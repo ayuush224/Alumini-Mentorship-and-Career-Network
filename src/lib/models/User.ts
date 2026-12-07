@@ -618,10 +618,11 @@ export const UserSchema = new Schema<IUser>(
       lowercase: true,
       trim: true,
     },
-    designation: { type: String, trim: true, default: "Director of Alumni Relations & Mentorship Governance" },
+    designation: { type: String, trim: true },
     password: {
       type: String,
       required: true,
+      select: false,
     },
     name: {
       type: String,
@@ -659,6 +660,7 @@ export const UserSchema = new Schema<IUser>(
     twoFactorSecret: {
       type: String,
       trim: true,
+      select: false,
     },
     studentProfile: {
       type: StudentProfileSchema,

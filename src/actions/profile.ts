@@ -2,12 +2,16 @@
 
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
+import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { User, StudentProfile, MentorProfile } from "@/lib/models/User";
-import { MentorCapacity } from "@/lib/models/Mentorship";
+import { MentorCapacity, Mentorship, MentorshipRequest } from "@/lib/models/Mentorship";
+import { MAX_MENTEES_PER_MENTOR } from "@/lib/config";
+import { isMentorRole, isOfficerRole } from "@/lib/token-verify";
 import { verifyAccess } from "@/lib/app-tokens";
 import { purgeCloudinaryAsset, extractCloudinaryPublicId, cloudinary } from "@/lib/cloudinary";
 import { invalidateMentorDirectoryCache } from "@/lib/dal";
+import { syncMentorProfileToMlService } from "@/lib/recommendation/sync";
 import {
   serializeStudentProjects,
   serializeStudentExperience,
@@ -17,16 +21,30 @@ import {
 } from "@/lib/utils/profile-serialization";
 import { getMentorImpactStats } from "@/lib/utils/mentor-stats";
 
-async function getAuthenticatedUserId(): Promise<string | null> {
+async function getAuthenticatedCaller(): Promise<{
+  userId: string;
+  role?: string;
+  institutionId?: string;
+} | null> {
   try {
     const cookieStore = await cookies();
     const token = cookieStore.get("access_token")?.value;
     if (!token) return null;
     const payload = await verifyAccess(token);
-    return (payload?.sub as string) || null;
+    if (!payload?.sub) return null;
+    return {
+      userId: String(payload.sub),
+      role: payload.role,
+      institutionId: payload.institutionId,
+    };
   } catch {
     return null;
   }
+}
+
+async function getAuthenticatedUserId(): Promise<string | null> {
+  const caller = await getAuthenticatedCaller();
+  return caller?.userId ?? null;
 }
 
 // ============================================================================
@@ -34,93 +52,107 @@ async function getAuthenticatedUserId(): Promise<string | null> {
 // ============================================================================
 
 export async function updateAvatarUrl(url: string, newPublicId?: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const caller = await getAuthenticatedCaller();
+    if (!caller) return { success: false, error: "Authentication required" };
+    const userId = caller.userId;
 
-  // Step 2: Asset Cleanup - Retrieve existing publicId to purge obsolete asset
-  const existingUser = await User.findById(userId).lean();
-  const oldPublicId =
-    existingUser?.studentProfile?.avatarPublicId ||
-    existingUser?.mentorProfile?.avatarPublicId;
+    const existingUser = await User.findById(userId).select("role studentProfile mentorProfile").lean();
+    if (!existingUser) return { success: false, error: "User record not found" };
+    const oldPublicId =
+      existingUser?.studentProfile?.avatarPublicId ||
+      existingUser?.mentorProfile?.avatarPublicId;
 
-  const derivedPublicId = newPublicId || extractCloudinaryPublicId(url);
+    const derivedPublicId = newPublicId || extractCloudinaryPublicId(url);
 
-  if (oldPublicId && oldPublicId !== derivedPublicId) {
-    try {
-      await purgeCloudinaryAsset(oldPublicId);
-    } catch (purgeErr) {
-      console.warn("[Cloudinary] Could not purge old avatar:", purgeErr);
+    if (oldPublicId && oldPublicId !== derivedPublicId) {
+      try {
+        await purgeCloudinaryAsset(oldPublicId);
+      } catch (purgeErr) {
+        console.warn("[Cloudinary] Could not purge old avatar:", purgeErr);
+      }
     }
+
+    const mentorRole = isMentorRole(existingUser.role || caller.role);
+    const setPayload: Record<string, unknown> = mentorRole
+      ? { "mentorProfile.avatarUrl": url }
+      : { "studentProfile.avatarUrl": url };
+    if (derivedPublicId) {
+      if (mentorRole) setPayload["mentorProfile.avatarPublicId"] = derivedPublicId;
+      else setPayload["studentProfile.avatarPublicId"] = derivedPublicId;
+    }
+
+    const standalonePayload: Record<string, unknown> = { avatarUrl: url };
+    if (derivedPublicId) standalonePayload.avatarPublicId = derivedPublicId;
+
+    await Promise.all([
+      User.findByIdAndUpdate(userId, { $set: setPayload }),
+      mentorRole
+        ? MentorProfile.findOneAndUpdate({ userId }, { $set: standalonePayload }, { upsert: true })
+        : StudentProfile.findOneAndUpdate({ userId }, { $set: standalonePayload }, { upsert: true }),
+    ]);
+
+    revalidatePath("/student/profile");
+    revalidatePath("/mentor/profile");
+    revalidatePath("/student/dashboard");
+    revalidatePath("/mentor/dashboard");
+    return { success: true, url, publicId: derivedPublicId };
+  } catch (err) {
+    console.error("updateAvatarUrl error:", err);
+    return { success: false, error: "Failed to update avatar URL." };
   }
-
-  const setPayload: Record<string, unknown> = {
-    "studentProfile.avatarUrl": url,
-    "mentorProfile.avatarUrl": url,
-  };
-  if (derivedPublicId) {
-    setPayload["studentProfile.avatarPublicId"] = derivedPublicId;
-    setPayload["mentorProfile.avatarPublicId"] = derivedPublicId;
-  }
-
-  const standalonePayload: Record<string, unknown> = { avatarUrl: url };
-  if (derivedPublicId) standalonePayload.avatarPublicId = derivedPublicId;
-
-  await Promise.all([
-    User.findByIdAndUpdate(userId, { $set: setPayload }),
-    StudentProfile.findOneAndUpdate({ userId }, { $set: standalonePayload }, { upsert: true }),
-    MentorProfile.findOneAndUpdate({ userId }, { $set: standalonePayload }, { upsert: true }),
-  ]);
-
-  revalidatePath("/student/profile");
-  revalidatePath("/mentor/profile");
-  revalidatePath("/student/dashboard");
-  revalidatePath("/mentor/dashboard");
-  return { success: true, url, publicId: derivedPublicId };
 }
 
 export async function updateBannerUrl(url: string, newPublicId?: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const caller = await getAuthenticatedCaller();
+    if (!caller) return { success: false, error: "Authentication required" };
+    const userId = caller.userId;
 
-  // Step 2: Asset Cleanup - Retrieve existing banner publicId to purge obsolete asset
-  const existingUser = await User.findById(userId).lean();
-  const oldPublicId =
-    existingUser?.studentProfile?.bannerPublicId ||
-    existingUser?.mentorProfile?.bannerPublicId;
+    const existingUser = await User.findById(userId).select("role studentProfile mentorProfile").lean();
+    if (!existingUser) return { success: false, error: "User record not found" };
+    const oldPublicId =
+      existingUser?.studentProfile?.bannerPublicId ||
+      existingUser?.mentorProfile?.bannerPublicId;
 
-  const derivedPublicId = newPublicId || extractCloudinaryPublicId(url);
+    const derivedPublicId = newPublicId || extractCloudinaryPublicId(url);
 
-  if (oldPublicId && oldPublicId !== derivedPublicId) {
-    try {
-      await purgeCloudinaryAsset(oldPublicId);
-    } catch (purgeErr) {
-      console.warn("[Cloudinary] Could not purge old banner:", purgeErr);
+    if (oldPublicId && oldPublicId !== derivedPublicId) {
+      try {
+        await purgeCloudinaryAsset(oldPublicId);
+      } catch (purgeErr) {
+        console.warn("[Cloudinary] Could not purge old banner:", purgeErr);
+      }
     }
+
+    const mentorRole = isMentorRole(existingUser.role || caller.role);
+    const setPayload: Record<string, unknown> = mentorRole
+      ? { "mentorProfile.bannerUrl": url }
+      : { "studentProfile.bannerUrl": url };
+    if (derivedPublicId) {
+      if (mentorRole) setPayload["mentorProfile.bannerPublicId"] = derivedPublicId;
+      else setPayload["studentProfile.bannerPublicId"] = derivedPublicId;
+    }
+
+    const standalonePayload: Record<string, unknown> = { bannerUrl: url };
+    if (derivedPublicId) standalonePayload.bannerPublicId = derivedPublicId;
+
+    await Promise.all([
+      User.findByIdAndUpdate(userId, { $set: setPayload }),
+      mentorRole
+        ? MentorProfile.findOneAndUpdate({ userId }, { $set: standalonePayload }, { upsert: true })
+        : StudentProfile.findOneAndUpdate({ userId }, { $set: standalonePayload }, { upsert: true }),
+    ]);
+
+    revalidatePath("/student/profile");
+    revalidatePath("/mentor/profile");
+    return { success: true, url, publicId: derivedPublicId };
+  } catch (err) {
+    console.error("updateBannerUrl error:", err);
+    return { success: false, error: "Failed to update banner URL." };
   }
-
-  const setPayload: Record<string, unknown> = {
-    "studentProfile.bannerUrl": url,
-    "mentorProfile.bannerUrl": url,
-  };
-  if (derivedPublicId) {
-    setPayload["studentProfile.bannerPublicId"] = derivedPublicId;
-    setPayload["mentorProfile.bannerPublicId"] = derivedPublicId;
-  }
-
-  const standalonePayload: Record<string, unknown> = { bannerUrl: url };
-  if (derivedPublicId) standalonePayload.bannerPublicId = derivedPublicId;
-
-  await Promise.all([
-    User.findByIdAndUpdate(userId, { $set: setPayload }),
-    StudentProfile.findOneAndUpdate({ userId }, { $set: standalonePayload }, { upsert: true }),
-    MentorProfile.findOneAndUpdate({ userId }, { $set: standalonePayload }, { upsert: true }),
-  ]);
-
-  revalidatePath("/student/profile");
-  revalidatePath("/mentor/profile");
-  return { success: true, url, publicId: derivedPublicId };
 }
 
 // ============================================================================
@@ -128,17 +160,23 @@ export async function updateBannerUrl(url: string, newPublicId?: string) {
 // ============================================================================
 
 export async function updateStudentBio(bio: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
+    const cleanBio = typeof bio === "string" ? bio.trim() : "";
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, { $set: { "studentProfile.bio": bio.trim() } }),
-    StudentProfile.findOneAndUpdate({ userId }, { $set: { bio: bio.trim() } }, { upsert: true }),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, { $set: { "studentProfile.bio": cleanBio } }),
+      StudentProfile.findOneAndUpdate({ userId }, { $set: { bio: cleanBio } }, { upsert: true }),
+    ]);
 
-  revalidatePath("/student/profile");
-  return { success: true };
+    revalidatePath("/student/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("updateStudentBio error:", err);
+    return { success: false, error: "Failed to update bio." };
+  }
 }
 
 export async function updateStudentEducation(data: {
@@ -146,67 +184,87 @@ export async function updateStudentEducation(data: {
   graduationYear?: number;
   cgpa?: number;
 }) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  const updateFields: Record<string, unknown> = {};
-  if (data.major !== undefined) updateFields["studentProfile.major"] = data.major.trim();
-  if (data.graduationYear !== undefined) updateFields["studentProfile.graduationYear"] = Number(data.graduationYear);
-  if (data.cgpa !== undefined) updateFields["studentProfile.cgpa"] = Number(data.cgpa);
+    const updateFields: Record<string, unknown> = {};
+    const standaloneFields: Record<string, unknown> = {};
+    if (data.major !== undefined) {
+      const cleanMajor = String(data.major).trim();
+      updateFields["studentProfile.major"] = cleanMajor;
+      standaloneFields.major = cleanMajor;
+    }
+    if (data.graduationYear !== undefined) {
+      const yearNum = Number(data.graduationYear);
+      if (!Number.isFinite(yearNum)) return { success: false, error: "Invalid graduation year." };
+      updateFields["studentProfile.graduationYear"] = yearNum;
+      standaloneFields.graduationYear = yearNum;
+    }
+    if (data.cgpa !== undefined) {
+      const cgpaNum = Number(data.cgpa);
+      if (!Number.isFinite(cgpaNum)) return { success: false, error: "Invalid CGPA value." };
+      updateFields["studentProfile.cgpa"] = cgpaNum;
+      standaloneFields.cgpa = cgpaNum;
+    }
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, { $set: updateFields }),
-    StudentProfile.findOneAndUpdate(
-      { userId },
-      {
-        $set: {
-          ...(data.major !== undefined && { major: data.major.trim() }),
-          ...(data.graduationYear !== undefined && { graduationYear: Number(data.graduationYear) }),
-          ...(data.cgpa !== undefined && { cgpa: Number(data.cgpa) }),
-        },
-      },
-      { upsert: true }
-    ),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, { $set: updateFields }),
+      StudentProfile.findOneAndUpdate({ userId }, { $set: standaloneFields }, { upsert: true }),
+    ]);
 
-  revalidatePath("/student/profile");
-  return { success: true };
+    revalidatePath("/student/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("updateStudentEducation error:", err);
+    return { success: false, error: "Failed to update education details." };
+  }
 }
 
 export async function addStudentSkill(skill: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  const cleanSkill = skill.trim();
-  if (!cleanSkill) return { success: false, error: "Skill name is required" };
+    const cleanSkill = typeof skill === "string" ? skill.trim() : "";
+    if (!cleanSkill) return { success: false, error: "Skill name is required" };
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, { $addToSet: { "studentProfile.skills": cleanSkill } }),
-    StudentProfile.findOneAndUpdate(
-      { userId },
-      { $addToSet: { skills: cleanSkill } },
-      { upsert: true }
-    ),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, { $addToSet: { "studentProfile.skills": cleanSkill } }),
+      StudentProfile.findOneAndUpdate(
+        { userId },
+        { $addToSet: { skills: cleanSkill } },
+        { upsert: true }
+      ),
+    ]);
 
-  revalidatePath("/student/profile");
-  return { success: true };
+    revalidatePath("/student/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("addStudentSkill error:", err);
+    return { success: false, error: "Failed to add skill." };
+  }
 }
 
 export async function removeStudentSkill(skill: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, { $pull: { "studentProfile.skills": skill } }),
-    StudentProfile.findOneAndUpdate({ userId }, { $pull: { skills: skill } }),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, { $pull: { "studentProfile.skills": skill } }),
+      StudentProfile.findOneAndUpdate({ userId }, { $pull: { skills: skill } }),
+    ]);
 
-  revalidatePath("/student/profile");
-  return { success: true };
+    revalidatePath("/student/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("removeStudentSkill error:", err);
+    return { success: false, error: "Failed to remove skill." };
+  }
 }
 
 export async function addStudentProject(project: {
@@ -216,50 +274,60 @@ export async function addStudentProject(project: {
   githubLink?: string;
   techStack?: string[];
 }) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  if (!project.title.trim()) return { success: false, error: "Project title is required" };
+    if (!project.title?.trim()) return { success: false, error: "Project title is required" };
 
-  const newProject = {
-    title: project.title.trim(),
-    description: project.description?.trim(),
-    liveLink: project.liveLink?.trim(),
-    githubLink: project.githubLink?.trim(),
-    techStack: project.techStack || [],
-  };
+    const newProject = {
+      title: project.title.trim(),
+      description: project.description?.trim(),
+      liveLink: project.liveLink?.trim(),
+      githubLink: project.githubLink?.trim(),
+      techStack: project.techStack || [],
+    };
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, { $push: { "studentProfile.projects": newProject } }),
-    StudentProfile.findOneAndUpdate(
-      { userId },
-      { $push: { projects: newProject } },
-      { upsert: true }
-    ),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, { $push: { "studentProfile.projects": newProject } }),
+      StudentProfile.findOneAndUpdate(
+        { userId },
+        { $push: { projects: newProject } },
+        { upsert: true }
+      ),
+    ]);
 
-  revalidatePath("/student/profile");
-  return { success: true };
+    revalidatePath("/student/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("addStudentProject error:", err);
+    return { success: false, error: "Failed to add project." };
+  }
 }
 
 export async function deleteStudentProject(title: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, {
-      $pull: { "studentProfile.projects": { title } },
-    }),
-    StudentProfile.findOneAndUpdate(
-      { userId },
-      { $pull: { projects: { title } } }
-    ),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, {
+        $pull: { "studentProfile.projects": { title } },
+      }),
+      StudentProfile.findOneAndUpdate(
+        { userId },
+        { $pull: { projects: { title } } }
+      ),
+    ]);
 
-  revalidatePath("/student/profile");
-  return { success: true };
+    revalidatePath("/student/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("deleteStudentProject error:", err);
+    return { success: false, error: "Failed to delete project." };
+  }
 }
 
 export async function addStudentExperience(exp: {
@@ -270,53 +338,66 @@ export async function addStudentExperience(exp: {
   current?: boolean;
   description?: string;
 }) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  if (!exp.role.trim() || !exp.company.trim()) {
-    return { success: false, error: "Role and company are required" };
+    if (!exp.role?.trim() || !exp.company?.trim()) {
+      return { success: false, error: "Role and company are required" };
+    }
+
+    const parsedStart = exp.startDate ? new Date(exp.startDate) : undefined;
+    const parsedEnd = exp.endDate ? new Date(exp.endDate) : undefined;
+
+    const newExp = {
+      role: exp.role.trim(),
+      company: exp.company.trim(),
+      startDate: parsedStart && !Number.isNaN(parsedStart.getTime()) ? parsedStart : undefined,
+      endDate: parsedEnd && !Number.isNaN(parsedEnd.getTime()) ? parsedEnd : undefined,
+      current: Boolean(exp.current),
+      description: exp.description?.trim(),
+    };
+
+    await Promise.all([
+      User.findByIdAndUpdate(userId, { $push: { "studentProfile.experience": newExp } }),
+      StudentProfile.findOneAndUpdate(
+        { userId },
+        { $push: { experience: newExp } },
+        { upsert: true }
+      ),
+    ]);
+
+    revalidatePath("/student/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("addStudentExperience error:", err);
+    return { success: false, error: "Failed to add experience." };
   }
-
-  const newExp = {
-    role: exp.role.trim(),
-    company: exp.company.trim(),
-    startDate: exp.startDate ? new Date(exp.startDate) : undefined,
-    endDate: exp.endDate ? new Date(exp.endDate) : undefined,
-    current: Boolean(exp.current),
-    description: exp.description?.trim(),
-  };
-
-  await Promise.all([
-    User.findByIdAndUpdate(userId, { $push: { "studentProfile.experience": newExp } }),
-    StudentProfile.findOneAndUpdate(
-      { userId },
-      { $push: { experience: newExp } },
-      { upsert: true }
-    ),
-  ]);
-
-  revalidatePath("/student/profile");
-  return { success: true };
 }
 
 export async function deleteStudentExperience(company: string, role: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, {
-      $pull: { "studentProfile.experience": { company, role } },
-    }),
-    StudentProfile.findOneAndUpdate(
-      { userId },
-      { $pull: { experience: { company, role } } }
-    ),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, {
+        $pull: { "studentProfile.experience": { company, role } },
+      }),
+      StudentProfile.findOneAndUpdate(
+        { userId },
+        { $pull: { experience: { company, role } } }
+      ),
+    ]);
 
-  revalidatePath("/student/profile");
-  return { success: true };
+    revalidatePath("/student/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("deleteStudentExperience error:", err);
+    return { success: false, error: "Failed to delete experience." };
+  }
 }
 
 // ============================================================================
@@ -329,78 +410,98 @@ export async function updateMentorProfile(data: {
   availability?: "open" | "waitlist" | "stopped";
   maxMentees?: number;
 }) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const caller = await getAuthenticatedCaller();
+    if (!caller) return { success: false, error: "Authentication required" };
+    const userId = caller.userId;
 
-  const updateFields: Record<string, unknown> = {};
-  if (data.headline !== undefined) {
-    updateFields["mentorProfile.headline"] = data.headline.trim();
-  }
-  if (data.bio !== undefined) {
-    updateFields["mentorProfile.bio"] = data.bio.trim();
-  }
-  if (data.availability !== undefined) {
-    updateFields["mentorProfile.availability"] = data.availability;
-  }
-
-  if (Object.keys(updateFields).length > 0) {
-    await Promise.all([
-      User.findByIdAndUpdate(userId, { $set: updateFields }),
-      MentorProfile.findOneAndUpdate(
-        { userId },
-        {
-          $set: {
-            ...(data.headline !== undefined && { headline: data.headline.trim() }),
-            ...(data.bio !== undefined && { bio: data.bio.trim() }),
-            ...(data.availability !== undefined && { availability: data.availability }),
-          },
-        },
-        { upsert: true }
-      ),
-    ]);
-  }
-
-  // Handle Capacity & Stopped Status updates
-  if (data.maxMentees !== undefined || data.availability !== undefined) {
-    const existingCapacity = await MentorCapacity.findOne({ mentorId: userId });
-    const currentMax = existingCapacity?.maxMentees ?? 5;
-    const currentActive = existingCapacity?.activeMentees ?? 0;
-    const newMax = data.maxMentees !== undefined ? Math.max(1, Math.floor(Number(data.maxMentees))) : currentMax;
-
-    // Determine whether requests are stopped
-    let isStopped = false;
-    if (data.availability === "stopped" || data.availability === "waitlist") {
-      isStopped = true;
-    } else if (data.availability === "open") {
-      isStopped = false;
-    } else {
-      isStopped = existingCapacity?.acceptingRequests === false || existingCapacity?.status === "paused";
+    const userRecord = await User.findById(userId).select("role institutionId").lean();
+    if (!userRecord || !isMentorRole(userRecord.role)) {
+      return { success: false, error: "Forbidden: Only mentor accounts can update mentor profiles." };
     }
 
-    const calculatedStatus = isStopped ? "paused" : currentActive >= newMax ? "at_capacity" : "available";
+    const updateFields: Record<string, unknown> = {};
+    if (data.headline !== undefined) {
+      updateFields["mentorProfile.headline"] = data.headline.trim();
+    }
+    if (data.bio !== undefined) {
+      updateFields["mentorProfile.bio"] = data.bio.trim();
+    }
+    if (data.availability !== undefined) {
+      updateFields["mentorProfile.availability"] = data.availability;
+    }
 
-    await MentorCapacity.findOneAndUpdate(
-      { mentorId: userId },
-      {
-        $set: {
-          maxMentees: newMax,
-          acceptingRequests: !isStopped,
-          status: calculatedStatus,
+    if (Object.keys(updateFields).length > 0) {
+      await Promise.all([
+        User.findByIdAndUpdate(userId, { $set: updateFields }),
+        MentorProfile.findOneAndUpdate(
+          { userId },
+          {
+            $set: {
+              ...(data.headline !== undefined && { headline: data.headline.trim() }),
+              ...(data.bio !== undefined && { bio: data.bio.trim() }),
+              ...(data.availability !== undefined && { availability: data.availability }),
+            },
+          },
+          { upsert: true }
+        ),
+      ]);
+    }
+
+    // Handle Capacity & Stopped Status updates safely with MAX_MENTEES_PER_MENTOR ceiling
+    if (data.maxMentees !== undefined || data.availability !== undefined) {
+      if (data.maxMentees !== undefined) {
+        const rawMax = Number(data.maxMentees);
+        if (!Number.isFinite(rawMax)) {
+          return { success: false, error: "Invalid mentor capacity number." };
+        }
+      }
+
+      const existingCapacity = await MentorCapacity.findOne({ mentorId: userId });
+      const currentMax = Math.min(existingCapacity?.maxMentees ?? MAX_MENTEES_PER_MENTOR, MAX_MENTEES_PER_MENTOR);
+      const currentActive = existingCapacity?.activeMentees ?? 0;
+      const newMax =
+        data.maxMentees !== undefined
+          ? Math.min(MAX_MENTEES_PER_MENTOR, Math.max(1, Math.floor(Number(data.maxMentees))))
+          : currentMax;
+
+      let isStopped = false;
+      if (data.availability === "stopped" || data.availability === "waitlist") {
+        isStopped = true;
+      } else if (data.availability === "open") {
+        isStopped = false;
+      } else {
+        isStopped = existingCapacity?.acceptingRequests === false || existingCapacity?.status === "paused";
+      }
+
+      const calculatedStatus = isStopped ? "paused" : currentActive >= newMax ? "at_capacity" : "available";
+
+      await MentorCapacity.findOneAndUpdate(
+        { mentorId: userId },
+        {
+          $set: {
+            maxMentees: newMax,
+            acceptingRequests: !isStopped,
+            status: calculatedStatus,
+          },
         },
-      },
-      { upsert: true, new: true }
-    );
+        { upsert: true, new: true }
+      );
 
-    // Invalidate discovery directory cache so student searches update immediately
-    await invalidateMentorDirectoryCache();
+      // Invalidate discovery directory cache (non-fatal post-write)
+      await invalidateMentorDirectoryCache(userRecord.institutionId).catch(() => {});
+    }
+
+    void syncMentorProfileToMlService(userId).catch(() => {});
+    revalidatePath("/mentor/profile");
+    revalidatePath("/mentor/dashboard");
+    revalidatePath("/student/mentors");
+    return { success: true };
+  } catch (err) {
+    console.error("updateMentorProfile error:", err);
+    return { success: false, error: "Failed to update mentor profile." };
   }
-
-  void syncMentorProfileToMlService(userId);
-  revalidatePath("/mentor/profile");
-  revalidatePath("/mentor/dashboard");
-  revalidatePath("/student/mentors");
-  return { success: true };
 }
 
 export async function updateMentorCapacity(maxMentees: number) {
@@ -408,47 +509,57 @@ export async function updateMentorCapacity(maxMentees: number) {
 }
 
 export async function addMentorSkill(name: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  const cleanName = name.trim();
-  if (!cleanName) return { success: false, error: "Skill name is required" };
+    const cleanName = typeof name === "string" ? name.trim() : "";
+    if (!cleanName) return { success: false, error: "Skill name is required" };
 
-  const newSkill = { name: cleanName, endorsements: 0 };
+    const newSkill = { name: cleanName, endorsements: 0 };
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, { $push: { "mentorProfile.skills": newSkill } }),
-    MentorProfile.findOneAndUpdate(
-      { userId },
-      { $push: { skills: newSkill } },
-      { upsert: true }
-    ),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, { $push: { "mentorProfile.skills": newSkill } }),
+      MentorProfile.findOneAndUpdate(
+        { userId },
+        { $push: { skills: newSkill } },
+        { upsert: true }
+      ),
+    ]);
 
-  void syncMentorProfileToMlService(userId);
-  revalidatePath("/mentor/profile");
-  return { success: true };
+    void syncMentorProfileToMlService(userId).catch(() => {});
+    revalidatePath("/mentor/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("addMentorSkill error:", err);
+    return { success: false, error: "Failed to add mentor skill." };
+  }
 }
 
 export async function removeMentorSkill(name: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, {
-      $pull: { "mentorProfile.skills": { name } },
-    }),
-    MentorProfile.findOneAndUpdate(
-      { userId },
-      { $pull: { skills: { name } } }
-    ),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, {
+        $pull: { "mentorProfile.skills": { name } },
+      }),
+      MentorProfile.findOneAndUpdate(
+        { userId },
+        { $pull: { skills: { name } } }
+      ),
+    ]);
 
-  void syncMentorProfileToMlService(userId);
-  revalidatePath("/mentor/profile");
-  return { success: true };
+    void syncMentorProfileToMlService(userId).catch(() => {});
+    revalidatePath("/mentor/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("removeMentorSkill error:", err);
+    return { success: false, error: "Failed to remove mentor skill." };
+  }
 }
 
 export async function addMentorshipArea(area: {
@@ -456,50 +567,60 @@ export async function addMentorshipArea(area: {
   description?: string;
   icon?: string;
 }) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  if (!area.title.trim()) return { success: false, error: "Title is required" };
+    if (!area.title?.trim()) return { success: false, error: "Title is required" };
 
-  const newArea = {
-    title: area.title.trim(),
-    description: area.description?.trim(),
-    icon: area.icon?.trim() || "compass",
-  };
+    const newArea = {
+      title: area.title.trim(),
+      description: area.description?.trim(),
+      icon: area.icon?.trim() || "compass",
+    };
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, { $push: { "mentorProfile.mentorshipAreas": newArea } }),
-    MentorProfile.findOneAndUpdate(
-      { userId },
-      { $push: { mentorshipAreas: newArea } },
-      { upsert: true }
-    ),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, { $push: { "mentorProfile.mentorshipAreas": newArea } }),
+      MentorProfile.findOneAndUpdate(
+        { userId },
+        { $push: { mentorshipAreas: newArea } },
+        { upsert: true }
+      ),
+    ]);
 
-  void syncMentorProfileToMlService(userId);
-  revalidatePath("/mentor/profile");
-  return { success: true };
+    void syncMentorProfileToMlService(userId).catch(() => {});
+    revalidatePath("/mentor/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("addMentorshipArea error:", err);
+    return { success: false, error: "Failed to add mentorship area." };
+  }
 }
 
 export async function deleteMentorshipArea(title: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, {
-      $pull: { "mentorProfile.mentorshipAreas": { title } },
-    }),
-    MentorProfile.findOneAndUpdate(
-      { userId },
-      { $pull: { mentorshipAreas: { title } } }
-    ),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, {
+        $pull: { "mentorProfile.mentorshipAreas": { title } },
+      }),
+      MentorProfile.findOneAndUpdate(
+        { userId },
+        { $pull: { mentorshipAreas: { title } } }
+      ),
+    ]);
 
-  void syncMentorProfileToMlService(userId);
-  revalidatePath("/mentor/profile");
-  return { success: true };
+    void syncMentorProfileToMlService(userId).catch(() => {});
+    revalidatePath("/mentor/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("deleteMentorshipArea error:", err);
+    return { success: false, error: "Failed to delete mentorship area." };
+  }
 }
 
 export async function addMentorExperience(exp: {
@@ -512,57 +633,70 @@ export async function addMentorExperience(exp: {
   bullets?: string[];
   skills?: string[];
 }) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  if (!exp.role.trim() || !exp.company.trim()) {
-    return { success: false, error: "Role and company are required" };
+    if (!exp.role?.trim() || !exp.company?.trim()) {
+      return { success: false, error: "Role and company are required" };
+    }
+
+    const parsedStart = exp.startDate ? new Date(exp.startDate) : new Date();
+    const parsedEnd = exp.endDate ? new Date(exp.endDate) : undefined;
+
+    const newExp = {
+      role: exp.role.trim(),
+      company: exp.company.trim(),
+      type: exp.type?.trim() || "Full-time",
+      location: exp.location?.trim(),
+      startDate: !Number.isNaN(parsedStart.getTime()) ? parsedStart : new Date(),
+      endDate: parsedEnd && !Number.isNaN(parsedEnd.getTime()) ? parsedEnd : undefined,
+      bullets: exp.bullets || [],
+      skills: exp.skills || [],
+    };
+
+    await Promise.all([
+      User.findByIdAndUpdate(userId, { $push: { "mentorProfile.experience": newExp } }),
+      MentorProfile.findOneAndUpdate(
+        { userId },
+        { $push: { experience: newExp } },
+        { upsert: true }
+      ),
+    ]);
+
+    void syncMentorProfileToMlService(userId).catch(() => {});
+    revalidatePath("/mentor/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("addMentorExperience error:", err);
+    return { success: false, error: "Failed to add mentor experience." };
   }
-
-  const newExp = {
-    role: exp.role.trim(),
-    company: exp.company.trim(),
-    type: exp.type?.trim() || "Full-time",
-    location: exp.location?.trim(),
-    startDate: exp.startDate ? new Date(exp.startDate) : new Date(),
-    endDate: exp.endDate ? new Date(exp.endDate) : undefined,
-    bullets: exp.bullets || [],
-    skills: exp.skills || [],
-  };
-
-  await Promise.all([
-    User.findByIdAndUpdate(userId, { $push: { "mentorProfile.experience": newExp } }),
-    MentorProfile.findOneAndUpdate(
-      { userId },
-      { $push: { experience: newExp } },
-      { upsert: true }
-    ),
-  ]);
-
-  void syncMentorProfileToMlService(userId);
-  revalidatePath("/mentor/profile");
-  return { success: true };
 }
 
 export async function deleteMentorExperience(company: string, role: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, {
-      $pull: { "mentorProfile.experience": { company, role } },
-    }),
-    MentorProfile.findOneAndUpdate(
-      { userId },
-      { $pull: { experience: { company, role } } }
-    ),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, {
+        $pull: { "mentorProfile.experience": { company, role } },
+      }),
+      MentorProfile.findOneAndUpdate(
+        { userId },
+        { $pull: { experience: { company, role } } }
+      ),
+    ]);
 
-  void syncMentorProfileToMlService(userId);
-  revalidatePath("/mentor/profile");
-  return { success: true };
+    void syncMentorProfileToMlService(userId).catch(() => {});
+    revalidatePath("/mentor/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("deleteMentorExperience error:", err);
+    return { success: false, error: "Failed to delete mentor experience." };
+  }
 }
 
 export async function addMentorFeaturedWork(work: {
@@ -572,50 +706,60 @@ export async function addMentorFeaturedWork(work: {
   tags?: string[];
   link?: string;
 }) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  if (!work.title.trim()) return { success: false, error: "Title is required" };
+    if (!work.title?.trim()) return { success: false, error: "Title is required" };
 
-  const newWork = {
-    title: work.title.trim(),
-    description: work.description?.trim(),
-    thumbnailUrl: work.thumbnailUrl?.trim(),
-    tags: work.tags || [],
-    link: work.link?.trim(),
-  };
+    const newWork = {
+      title: work.title.trim(),
+      description: work.description?.trim(),
+      thumbnailUrl: work.thumbnailUrl?.trim(),
+      tags: work.tags || [],
+      link: work.link?.trim(),
+    };
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, { $push: { "mentorProfile.featuredWork": newWork } }),
-    MentorProfile.findOneAndUpdate(
-      { userId },
-      { $push: { featuredWork: newWork } },
-      { upsert: true }
-    ),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, { $push: { "mentorProfile.featuredWork": newWork } }),
+      MentorProfile.findOneAndUpdate(
+        { userId },
+        { $push: { featuredWork: newWork } },
+        { upsert: true }
+      ),
+    ]);
 
-  revalidatePath("/mentor/profile");
-  return { success: true };
+    revalidatePath("/mentor/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("addMentorFeaturedWork error:", err);
+    return { success: false, error: "Failed to add featured work." };
+  }
 }
 
 export async function deleteMentorFeaturedWork(title: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, {
-      $pull: { "mentorProfile.featuredWork": { title } },
-    }),
-    MentorProfile.findOneAndUpdate(
-      { userId },
-      { $pull: { featuredWork: { title } } }
-    ),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, {
+        $pull: { "mentorProfile.featuredWork": { title } },
+      }),
+      MentorProfile.findOneAndUpdate(
+        { userId },
+        { $pull: { featuredWork: { title } } }
+      ),
+    ]);
 
-  revalidatePath("/mentor/profile");
-  return { success: true };
+    revalidatePath("/mentor/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("deleteMentorFeaturedWork error:", err);
+    return { success: false, error: "Failed to delete featured work." };
+  }
 }
 
 
@@ -676,9 +820,24 @@ export async function getStudentCareerProfile(
 }> {
   try {
     await connectDB();
-    const callerId = await getAuthenticatedUserId();
-    if (!callerId) {
+    const caller = await getAuthenticatedCaller();
+    if (!caller) {
       return { success: false, error: "Authentication required." };
+    }
+
+    if (!studentId || !mongoose.Types.ObjectId.isValid(studentId)) {
+      return { success: false, error: "Invalid student identifier." };
+    }
+
+    const callerId = caller.userId;
+    if (callerId !== studentId && !isOfficerRole(caller.role)) {
+      const [hasPairing, hasPendingReq] = await Promise.all([
+        Mentorship.findOne({ mentorId: callerId, studentId, status: { $in: ["active", "completed"] } }).lean(),
+        MentorshipRequest.findOne({ mentorId: callerId, studentId, status: { $in: ["pending", "accepted"] } }).lean(),
+      ]);
+      if (!hasPairing && !hasPendingReq) {
+        return { success: false, error: "Forbidden: You are not authorized to view this student profile." };
+      }
     }
 
     const [studentUser, standalone] = await Promise.all([
@@ -1202,6 +1361,16 @@ export async function getMentorPublicProfile(
       };
     }
 
+    if (!mongoose.Types.ObjectId.isValid(mentorId)) {
+      const foundDemo = Object.values(DEMO_MENTOR_PROFILES).find(
+        (m) => m.mentorId === mentorId
+      );
+      if (foundDemo) {
+        return { success: true, profile: foundDemo };
+      }
+      return { success: false, error: "Invalid mentor identifier." };
+    }
+
     await connectDB();
 
     // 2. Query MongoDB user record (Strict projection to prevent contact detail leakage)
@@ -1391,103 +1560,128 @@ export async function getMentorPublicProfile(
 export async function updateStudentCodingProfiles(
   codingProfiles: Array<{ platform: string; username?: string; url?: string; synced?: boolean }>
 ) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, {
-      $set: { "studentProfile.codingProfiles": codingProfiles },
-    }),
-    StudentProfile.findOneAndUpdate(
-      { userId },
-      { $set: { codingProfiles } },
-      { upsert: true }
-    ),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, {
+        $set: { "studentProfile.codingProfiles": codingProfiles },
+      }),
+      StudentProfile.findOneAndUpdate(
+        { userId },
+        { $set: { codingProfiles } },
+        { upsert: true }
+      ),
+    ]);
 
-  revalidatePath("/student/profile");
-  return { success: true, codingProfiles };
+    revalidatePath("/student/profile");
+    return { success: true, codingProfiles };
+  } catch (err) {
+    console.error("updateStudentCodingProfiles error:", err);
+    return { success: false, error: "Failed to update coding profiles." };
+  }
 }
 
 export async function addStudentSocialLink(platform: string, url: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  const link = { platform: platform.trim(), url: url.trim() };
-  await Promise.all([
-    User.findByIdAndUpdate(userId, {
-      $push: { "studentProfile.socialLinks": link },
-    }),
-    StudentProfile.findOneAndUpdate(
-      { userId },
-      { $push: { socialLinks: link } },
-      { upsert: true }
-    ),
-  ]);
+    const link = { platform: String(platform || "").trim(), url: String(url || "").trim() };
+    await Promise.all([
+      User.findByIdAndUpdate(userId, {
+        $push: { "studentProfile.socialLinks": link },
+      }),
+      StudentProfile.findOneAndUpdate(
+        { userId },
+        { $push: { socialLinks: link } },
+        { upsert: true }
+      ),
+    ]);
 
-  revalidatePath("/student/profile");
-  return { success: true, link };
+    revalidatePath("/student/profile");
+    return { success: true, link };
+  } catch (err) {
+    console.error("addStudentSocialLink error:", err);
+    return { success: false, error: "Failed to add social link." };
+  }
 }
 
 export async function removeStudentSocialLink(url: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, {
-      $pull: { "studentProfile.socialLinks": { url } },
-    }),
-    StudentProfile.findOneAndUpdate(
-      { userId },
-      { $pull: { socialLinks: { url } } }
-    ),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, {
+        $pull: { "studentProfile.socialLinks": { url } },
+      }),
+      StudentProfile.findOneAndUpdate(
+        { userId },
+        { $pull: { socialLinks: { url } } }
+      ),
+    ]);
 
-  revalidatePath("/student/profile");
-  return { success: true };
+    revalidatePath("/student/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("removeStudentSocialLink error:", err);
+    return { success: false, error: "Failed to remove social link." };
+  }
 }
 
 export async function addStudentOtherLink(title: string, url: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  const link = { title: title.trim(), url: url.trim() };
-  await Promise.all([
-    User.findByIdAndUpdate(userId, {
-      $push: { "studentProfile.otherLinks": link },
-    }),
-    StudentProfile.findOneAndUpdate(
-      { userId },
-      { $push: { otherLinks: link } },
-      { upsert: true }
-    ),
-  ]);
+    const link = { title: String(title || "").trim(), url: String(url || "").trim() };
+    await Promise.all([
+      User.findByIdAndUpdate(userId, {
+        $push: { "studentProfile.otherLinks": link },
+      }),
+      StudentProfile.findOneAndUpdate(
+        { userId },
+        { $push: { otherLinks: link } },
+        { upsert: true }
+      ),
+    ]);
 
-  revalidatePath("/student/profile");
-  return { success: true, link };
+    revalidatePath("/student/profile");
+    return { success: true, link };
+  } catch (err) {
+    console.error("addStudentOtherLink error:", err);
+    return { success: false, error: "Failed to add custom link." };
+  }
 }
 
 export async function removeStudentOtherLink(url: string) {
-  await connectDB();
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return { success: false, error: "Authentication required" };
+  try {
+    await connectDB();
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return { success: false, error: "Authentication required" };
 
-  await Promise.all([
-    User.findByIdAndUpdate(userId, {
-      $pull: { "studentProfile.otherLinks": { url } },
-    }),
-    StudentProfile.findOneAndUpdate(
-      { userId },
-      { $pull: { otherLinks: { url } } }
-    ),
-  ]);
+    await Promise.all([
+      User.findByIdAndUpdate(userId, {
+        $pull: { "studentProfile.otherLinks": { url } },
+      }),
+      StudentProfile.findOneAndUpdate(
+        { userId },
+        { $pull: { otherLinks: { url } } }
+      ),
+    ]);
 
-  revalidatePath("/student/profile");
-  return { success: true };
+    revalidatePath("/student/profile");
+    return { success: true };
+  } catch (err) {
+    console.error("removeStudentOtherLink error:", err);
+    return { success: false, error: "Failed to remove custom link." };
+  }
 }
 
 // ============================================================================
@@ -1501,16 +1695,38 @@ export async function uploadCroppedProfileImageAction(formData: FormData): Promi
   error?: string;
 }> {
   try {
+    const userId = await getAuthenticatedUserId();
+    if (!userId) {
+      return { success: false, error: "Authentication required to upload profile images." };
+    }
+
     const file = formData.get("file") as File | null;
     if (!file) {
       return { success: false, error: "No file provided for upload." };
     }
+
+    if (file.size > 10 * 1024 * 1024) {
+      return { success: false, error: "Image exceeds 10MB size limit." };
+    }
+
+    if (file.type && !file.type.startsWith("image/")) {
+      return { success: false, error: "Only image uploads are allowed." };
+    }
+
     const variant = (formData.get("variant") as string) || "avatar";
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
     const folder = variant === "banner" ? "alma_banners" : "alma_avatars";
     const uploadRes = await new Promise<{ secure_url: string; public_id: string }>((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          reject(new Error("Image upload timed out."));
+        }
+      }, 25_000);
+
       const uploadStream = cloudinary.uploader.upload_stream(
         {
           folder,
@@ -1518,12 +1734,23 @@ export async function uploadCroppedProfileImageAction(formData: FormData): Promi
           transformation: [{ quality: "auto" }, { fetch_format: "auto" }],
         },
         (err, result) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
           if (err || !result) {
             return reject(err || new Error("Failed to upload image to Cloudinary."));
           }
           resolve({ secure_url: result.secure_url, public_id: result.public_id });
         }
       );
+
+      uploadStream.on("error", (streamErr) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(streamErr);
+      });
+
       uploadStream.end(buffer);
     });
 

@@ -1,4 +1,5 @@
 import React from "react";
+import mongoose from "mongoose";
 import { cookies } from "next/headers";
 import { verifyAccess } from "@/lib/app-tokens";
 import { connectDB } from "@/lib/db";
@@ -104,6 +105,7 @@ export default async function StudentDashboardPage() {
           if (studentActions.length === 0) {
             const starterTasks = [
               {
+                _id: new mongoose.Types.ObjectId(),
                 studentId: user._id,
                 title: "Explore verified alumni mentors in your focus industries",
                 dueDate: new Date(Date.now() + 86400000 * 2),
@@ -113,6 +115,7 @@ export default async function StudentDashboardPage() {
                 status: "active" as const,
               },
               {
+                _id: new mongoose.Types.ObjectId(),
                 studentId: user._id,
                 title: "Review career goals and update your student skills profile",
                 dueDate: new Date(Date.now() + 86400000 * 4),
@@ -122,6 +125,7 @@ export default async function StudentDashboardPage() {
                 status: "active" as const,
               },
               {
+                _id: new mongoose.Types.ObjectId(),
                 studentId: user._id,
                 title: "Draft questions and schedule your first 1-on-1 mentorship consultation",
                 dueDate: new Date(Date.now() + 86400000 * 6),
@@ -131,7 +135,7 @@ export default async function StudentDashboardPage() {
                 status: "active" as const,
               },
             ];
-            // Non-blocking background persistence
+            // Non-blocking background persistence with concrete _id already assigned
             Action.insertMany(starterTasks).catch(() => {});
             studentActions = starterTasks as unknown as typeof dbActions;
           }

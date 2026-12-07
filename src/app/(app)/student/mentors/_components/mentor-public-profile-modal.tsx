@@ -165,6 +165,7 @@ export function MentorPublicProfileModal({
   };
 
   const handleSendRequest = () => {
+    if (isPending || isSent) return;
     setSendError(null);
     const trimmed = message.trim();
     if (!trimmed) {
@@ -173,22 +174,25 @@ export function MentorPublicProfileModal({
     }
 
     startTransition(async () => {
-      const result = await requestMentorship(mentor.mentorId, trimmed);
-      if (result.success) {
-        setIsSent(true);
-        // Clean up saved draft upon successful request dispatch
-        if (typeof window !== "undefined") {
-          try {
-            localStorage.removeItem(`alma_draft_intro_${mentor.mentorId || mentor.id}`);
-          } catch {
-            // Ignore
+      try {
+        const result = await requestMentorship(mentor.mentorId, trimmed);
+        if (result.success) {
+          setIsSent(true);
+          if (typeof window !== "undefined") {
+            try {
+              localStorage.removeItem(`alma_draft_intro_${mentor.mentorId || mentor.id}`);
+            } catch {
+              // Ignore
+            }
           }
+          if (onRequestSent) {
+            onRequestSent(mentor.mentorId);
+          }
+        } else {
+          setSendError(result.error || "Unable to send request. Please try again.");
         }
-        if (onRequestSent) {
-          onRequestSent(mentor.mentorId);
-        }
-      } else {
-        setSendError(result.error || "Unable to send request. Please try again.");
+      } catch {
+        setSendError("Network error while sending request. Please try again.");
       }
     });
   };
@@ -692,11 +696,11 @@ export function MentorPublicProfileModal({
                                 <h4 className="text-xs font-bold text-stone-900">
                                   {item.title}
                                 </h4>
-                                {item.link && (
+                                {item.link && /^https?:\/\//i.test(item.link) && (
                                   <a
                                     href={item.link}
                                     target="_blank"
-                                    rel="noreferrer"
+                                    rel="noopener noreferrer"
                                     className="text-blue-600 hover:text-blue-700 transition-colors p-0.5"
                                     title="Open external link"
                                   >

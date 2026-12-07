@@ -33,11 +33,6 @@ export default async function AuthLayout({
         } else {
           redirect("/student/dashboard");
         }
-      } else {
-        // Token exists but failed verification: purge corrupt cookies immediately to avoid loops
-        cookieStore.delete("access_token");
-        cookieStore.delete("refresh_token");
-        cookieStore.delete("better-auth.session_token");
       }
     }
   } catch (err) {

@@ -149,7 +149,7 @@ export default function RegisterPage() {
         body: JSON.stringify({ email: trimmed }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         setErrorMessage(data.error || "Unable to send verification code. Please try again.");
@@ -185,7 +185,7 @@ export default function RegisterPage() {
         body: JSON.stringify({ email: email.trim(), otp: cleanOtp }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         setErrorMessage(data.error || "Invalid verification code.");
@@ -216,7 +216,7 @@ export default function RegisterPage() {
         setResendNotification(true);
         setTimeout(() => setResendNotification(false), 5000);
       } else {
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
         setErrorMessage(data.error || "Failed to resend code.");
       }
     } catch {
@@ -279,7 +279,7 @@ export default function RegisterPage() {
         body: formData,
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         setErrorMessage(data.error || "Unable to create account. Please try again.");

@@ -117,7 +117,7 @@ export async function toggleActionCompletion(
         ]);
         currentTotal = sp?.totalPoints ?? u?.studentProfile?.totalPoints ?? 0;
       } else {
-        pointsAwarded = isComplete ? 20 : -20;
+        return { success: false, error: "Authentication required to update tasks." };
       }
 
       revalidatePath("/student/dashboard");
@@ -161,14 +161,15 @@ export async function toggleActionCompletion(
     let pointsAwardedThisToggle = 0;
 
     if (isComplete) {
-      action.completed = true;
-      action.completedAt = new Date(); // Stored in UTC
+      // Atomically claim the pointsAwarded flag when transitioning to completed (prevents double-award race)
+      const claimedForPoints = await Action.findOneAndUpdate(
+        { _id: actionId, pointsAwarded: { $ne: true } },
+        { $set: { completed: true, completedAt: new Date(), pointsAwarded: true } },
+        { new: true, ...(session ? { session } : {}) }
+      );
 
-      // Award points (+20) if points haven't been awarded yet
-      if (!action.pointsAwarded) {
-        action.pointsAwarded = true;
+      if (claimedForPoints) {
         pointsAwardedThisToggle = 20;
-
         if (action.studentId) {
           await User.findByIdAndUpdate(
             action.studentId,
@@ -182,33 +183,45 @@ export async function toggleActionCompletion(
             { upsert: true, session: session || undefined }
           );
         }
+      } else {
+        await Action.updateOne(
+          { _id: actionId },
+          { $set: { completed: true, completedAt: new Date() } },
+          session ? { session } : {}
+        );
       }
     } else {
-      action.completed = false;
-      action.completedAt = undefined;
+      // Atomically revert the pointsAwarded flag only once when uncompleting
+      const releasedPoints = await Action.findOneAndUpdate(
+        { _id: actionId, pointsAwarded: true },
+        { $set: { completed: false, pointsAwarded: false }, $unset: { completedAt: 1 } },
+        { new: true, ...(session ? { session } : {}) }
+      );
 
-      // Deduct points (-20) if points were previously awarded
-      if (action.pointsAwarded) {
-        action.pointsAwarded = false;
+      if (releasedPoints) {
         pointsAwardedThisToggle = -20;
-
         if (action.studentId) {
-          await User.findByIdAndUpdate(
-            action.studentId,
+          await User.updateOne(
+            { _id: action.studentId, "studentProfile.totalPoints": { $gte: 20 } },
             { $inc: { "studentProfile.totalPoints": -20 } },
             session ? { session } : {}
           );
 
-          await StudentProfile.findOneAndUpdate(
-            { userId: action.studentId },
+          await StudentProfile.updateOne(
+            { userId: action.studentId, totalPoints: { $gte: 20 } },
             { $inc: { totalPoints: -20 } },
-            { upsert: true, session: session || undefined }
+            session ? { session } : {}
           );
         }
+      } else {
+        await Action.updateOne(
+          { _id: actionId },
+          { $set: { completed: false }, $unset: { completedAt: 1 } },
+          session ? { session } : {}
+        );
       }
     }
 
-    await action.save(session ? { session } : {});
     if (session) {
       await session.commitTransaction();
       session.endSession();
@@ -225,9 +238,9 @@ export async function toggleActionCompletion(
       currentTotalPoints = sp?.totalPoints ?? u?.studentProfile?.totalPoints;
     }
 
-    // Invalidate distributed analytics cache
+    // Invalidate distributed analytics cache (non-fatal post-commit)
     if (action.studentId) {
-      await invalidateStudentAnalyticsCache(String(action.studentId));
+      await invalidateStudentAnalyticsCache(String(action.studentId)).catch(() => {});
     }
 
     // Revalidate affected views
@@ -314,15 +327,50 @@ export async function createTaskAction(data: {
       return { success: false, error: "Due date is mandatory." };
     }
 
+    const caller = await User.findById(userId).select("role").lean();
+    const callerRole = (caller?.role || "student").toLowerCase();
+    const isCallerMentor = ["alumni", "mentor", "alumni_mentor"].includes(callerRole);
+
+    let resolvedStudentId: string | undefined;
+    let resolvedMentorId: string | undefined;
+    let resolvedAddedBy: "student" | "mentor";
+
+    if (isCallerMentor) {
+      resolvedAddedBy = data.addedBy === "student" ? "student" : "mentor";
+      resolvedMentorId = userId;
+      if (data.studentId) {
+        if (!mongoose.Types.ObjectId.isValid(data.studentId)) {
+          return { success: false, error: "Invalid student identifier." };
+        }
+        const { Mentorship } = await import("@/lib/models/Mentorship");
+        const hasPairing = await Mentorship.findOne({
+          mentorId: new mongoose.Types.ObjectId(userId),
+          studentId: new mongoose.Types.ObjectId(data.studentId),
+          status: "active",
+        }).lean();
+        if (!hasPairing) {
+          return { success: false, error: "Forbidden: Student is not in your active mentorship cohort." };
+        }
+        resolvedStudentId = data.studentId;
+      }
+    } else {
+      // Students can only create personal tasks for themselves
+      resolvedAddedBy = "student";
+      resolvedStudentId = userId;
+      if (data.mentorId && mongoose.Types.ObjectId.isValid(data.mentorId)) {
+        resolvedMentorId = data.mentorId;
+      }
+    }
+
     const newTask = await Action.create({
       title: data.title.trim(),
       description: data.description?.trim(),
       dueDate: parseDueDate(data.dueDate),
-      studentId: data.studentId || (data.addedBy === "student" ? userId : undefined),
-      mentorId: data.mentorId || (data.addedBy === "mentor" ? userId : undefined),
-      goalId: data.goalId,
-      mentorshipId: data.mentorshipId,
-      addedBy: data.addedBy || (data.mentorId && !data.studentId ? "mentor" : "student"),
+      studentId: resolvedStudentId,
+      mentorId: resolvedMentorId,
+      goalId: data.goalId && mongoose.Types.ObjectId.isValid(data.goalId) ? data.goalId : undefined,
+      mentorshipId: data.mentorshipId && mongoose.Types.ObjectId.isValid(data.mentorshipId) ? data.mentorshipId : undefined,
+      addedBy: resolvedAddedBy,
       status: "active",
       isDeleted: false,
     });
