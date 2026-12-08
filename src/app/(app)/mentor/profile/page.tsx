@@ -49,6 +49,10 @@ export default async function MentorProfilePage() {
             standalone?.availability === "waitlist" ||
             embedded.availability === "waitlist";
 
+          const isStoppedByOfficer = Boolean(
+            isStopped && capacity?.pauseSource === "officer"
+          );
+
           profileData = {
             name: user.name || user.email.split("@")[0] || "Mentor",
             email: user.email,
@@ -60,6 +64,15 @@ export default async function MentorProfilePage() {
             headline: (standalone?.headline as string) ?? (embedded.headline as string) ?? "",
             bio: (standalone?.bio as string) ?? (embedded.bio as string) ?? "",
             availability: isStopped ? "stopped" : "open",
+            intakeStoppedByOfficer: isStoppedByOfficer,
+            intakeStopReason: isStoppedByOfficer ? (capacity?.pauseReason as string | undefined) : undefined,
+            intakeStoppedAt:
+              isStoppedByOfficer && capacity?.pausedAt
+                ? new Date(capacity.pausedAt).toISOString()
+                : undefined,
+            intakeStoppedByName: isStoppedByOfficer
+              ? (capacity?.pausedByName as string | undefined)
+              : undefined,
             activeMentees: capacity?.activeMentees ?? 0,
             maxMentees: capacity?.maxMentees ?? MAX_MENTEES_PER_MENTOR,
             sessionsCompleted: impactStats.sessionsCompleted,

@@ -40,11 +40,12 @@ export function checkOrigin(request: Request) {
       })
   );
 
-  if (process.env.BETTER_AUTH_URL) {
+  for (const envUrl of [process.env.BETTER_AUTH_URL, process.env.PRODUCTION_APP_URL]) {
+    if (!envUrl) continue;
     try {
-      allowed.add(new URL(process.env.BETTER_AUTH_URL).origin);
+      allowed.add(new URL(envUrl).origin);
     } catch {
-      // Ignore malformed BETTER_AUTH_URL
+      // Ignore malformed origin URLs
     }
   }
 

@@ -33,6 +33,15 @@ export default async function MentorRequestsPage() {
   const pendingRequests: PendingRequestItem[] = [];
   let activeMenteesCount = 0;
   let maxMenteesLimit = MAX_MENTEES_PER_MENTOR;
+  let isIntakePaused = false;
+  let intakeLock:
+    | {
+        stoppedByOfficer: boolean;
+        reason?: string;
+        stoppedByName?: string;
+        stoppedAt?: string;
+      }
+    | undefined;
 
   try {
     {
@@ -48,6 +57,17 @@ export default async function MentorRequestsPage() {
         const capacity = await MentorCapacity.findOne({ mentorId }).lean();
         if (capacity?.maxMentees && capacity.maxMentees > 0) {
           maxMenteesLimit = Math.min(capacity.maxMentees, MAX_MENTEES_PER_MENTOR);
+        }
+        isIntakePaused = Boolean(
+          capacity && (capacity.acceptingRequests === false || capacity.status === "paused")
+        );
+        if (isIntakePaused && capacity?.pauseSource === "officer") {
+          intakeLock = {
+            stoppedByOfficer: true,
+            reason: capacity.pauseReason || undefined,
+            stoppedByName: capacity.pausedByName || undefined,
+            stoppedAt: capacity.pausedAt ? new Date(capacity.pausedAt).toISOString() : undefined,
+          };
         }
 
         // 2. Query pending requests for this mentor
@@ -189,6 +209,8 @@ export default async function MentorRequestsPage() {
         initialRequests={pendingRequests}
         activeMenteesCount={activeMenteesCount}
         maxMenteesLimit={maxMenteesLimit}
+        isIntakePaused={isIntakePaused}
+        intakeLock={intakeLock}
       />
     </div>
   );

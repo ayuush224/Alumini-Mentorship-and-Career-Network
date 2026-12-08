@@ -15,6 +15,7 @@ import {
   MentorDashboardView,
   MentorUpcomingSession,
   MentorAdminTask,
+  OfficerIntakeLockInfo,
 } from "./_components/mentor-dashboard-view";
 
 
@@ -39,6 +40,7 @@ export default async function MentorDashboardPage() {
   let pendingRequestsCount = 0;
   let upcomingSession: MentorUpcomingSession | null = null;
   let tasks: MentorAdminTask[] = [];
+  let intakeLock: OfficerIntakeLockInfo | undefined;
   const activeMentees: Array<{ id: string; name: string; major: string; avatarUrl?: string }> = [];
 
   try {
@@ -112,6 +114,19 @@ export default async function MentorDashboardPage() {
           }
           activeMenteesCount = capacity?.activeMentees ?? activeCount;
           pendingRequestsCount = pendingCount;
+
+          if (
+            capacity &&
+            capacity.pauseSource === "officer" &&
+            (capacity.acceptingRequests === false || capacity.status === "paused")
+          ) {
+            intakeLock = {
+              stoppedByOfficer: true,
+              reason: capacity.pauseReason || undefined,
+              stoppedByName: capacity.pausedByName || undefined,
+              stoppedAt: capacity.pausedAt ? new Date(capacity.pausedAt).toISOString() : undefined,
+            };
+          }
 
           if (nextMentorSessionDoc) {
             const firstMentee =
@@ -219,6 +234,7 @@ export default async function MentorDashboardPage() {
       initialTasks={tasks}
       mentorId={mentorId}
       activeMentees={activeMentees}
+      intakeLock={intakeLock}
     />
   );
 }
