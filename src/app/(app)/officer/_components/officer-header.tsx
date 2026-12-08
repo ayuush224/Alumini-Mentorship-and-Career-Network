@@ -16,6 +16,7 @@ import {
   Loader2,
   ExternalLink,
   ChevronDown,
+  ShieldAlert,
 } from "lucide-react";
 
 interface OfficerHeaderProps {
@@ -66,6 +67,7 @@ export function OfficerHeader({
       badgeTone: "rose",
     },
     { label: "Capacity Watchdog", href: "/officer/capacity", icon: Users },
+    { label: "Governance Hub", href: "/officer/governance", icon: ShieldAlert },
     { label: "Audit Reports", href: "/officer/reports", icon: FileText },
     { label: "Profile", href: "/officer/profile", icon: User },
   ];

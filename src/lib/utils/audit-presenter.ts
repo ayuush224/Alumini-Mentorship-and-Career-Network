@@ -220,6 +220,66 @@ export function presentOfficerAuditLog(
       };
     }
 
+    case "ACCOUNT_TERMINATION_INITIATED": {
+      const targetName =
+        readNonEmptyString(details.targetName) || "Account Holder";
+      const roleLabel =
+        details.targetRole === "mentor" ? "Mentor" : "Mentee";
+      const reason = readNonEmptyString(details.reason);
+      const metaTags: string[] = ["7-day notice period"];
+      if (details.emailSent === true) metaTags.push("Email notice sent");
+      return {
+        badgeLabel: "Termination Notice",
+        tone: "rose",
+        headline: `Scheduled ${roleLabel} account termination for ${targetName}`,
+        resourceLabel,
+        ...(reason ? { quoteLabel: "Notice Reason", quoteText: reason } : {}),
+        metaTags,
+      };
+    }
+
+    case "ACCOUNT_TERMINATION_REVOKED": {
+      const targetName =
+        readNonEmptyString(details.targetName) || "Account Holder";
+      const roleLabel =
+        details.targetRole === "mentor" ? "Mentor" : "Mentee";
+      const metaTags: string[] = [];
+      if (details.emailSent === true) metaTags.push("Restoration email sent");
+      return {
+        badgeLabel: "Termination Revoked",
+        tone: "emerald",
+        headline: `Revoked account termination for ${targetName} (${roleLabel})`,
+        resourceLabel,
+        metaTags,
+      };
+    }
+
+    case "TERMINATION_APPEAL_SUBMITTED": {
+      const targetName =
+        readNonEmptyString(details.targetName) || "Account Holder";
+      const appeal = readNonEmptyString(details.appeal);
+      return {
+        badgeLabel: "Termination Appeal",
+        tone: "amber",
+        headline: `${targetName} submitted a one-time appeal against account termination`,
+        resourceLabel,
+        ...(appeal ? { quoteLabel: "Appeal Statement", quoteText: appeal } : {}),
+        metaTags: [],
+      };
+    }
+
+    case "ACCOUNT_PURGED_AFTER_NOTICE": {
+      const roleLabel =
+        details.roleType === "mentor" ? "Mentor" : "Mentee";
+      return {
+        badgeLabel: "Account Deleted",
+        tone: "stone",
+        headline: `Permanently removed ${roleLabel} account data & credentials after 7-day notice`,
+        resourceLabel,
+        metaTags: ["Audit record anonymized"],
+      };
+    }
+
     default: {
       const label = toTitleCase(log.action);
       const metaTags = Object.entries(details)

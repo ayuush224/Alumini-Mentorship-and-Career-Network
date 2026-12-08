@@ -605,6 +605,14 @@ export interface IUser extends Document {
   verificationStatus?: "pending" | "verified" | "rejected";
   isVerified?: boolean;
   isDeleted?: boolean;
+  terminationStatus?: "none" | "pending_termination";
+  terminationReason?: string | null;
+  terminationRequestedAt?: Date | null;
+  terminationScheduledFor?: Date | null;
+  terminationRequestedBy?: mongoose.Types.ObjectId | null;
+  terminationAppealSubmitted?: boolean;
+  terminationAppealText?: string | null;
+  terminationAppealAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -682,6 +690,46 @@ export const UserSchema = new Schema<IUser>(
       default: false,
       index: true,
     },
+    terminationStatus: {
+      type: String,
+      enum: ["none", "pending_termination"],
+      default: "none",
+      index: true,
+    },
+    terminationReason: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: 1000,
+    },
+    terminationRequestedAt: {
+      type: Date,
+      default: null,
+    },
+    terminationScheduledFor: {
+      type: Date,
+      default: null,
+      index: true,
+    },
+    terminationRequestedBy: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    terminationAppealSubmitted: {
+      type: Boolean,
+      default: false,
+    },
+    terminationAppealText: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: 2000,
+    },
+    terminationAppealAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -690,6 +738,7 @@ export const UserSchema = new Schema<IUser>(
 
 // Compound indexes for rapid login lookups and mentor discovery queries
 UserSchema.index({ role: 1, isVerified: 1, verificationStatus: 1, isDeleted: 1 });
+UserSchema.index({ terminationStatus: 1, terminationScheduledFor: 1 });
 
 // Exclude soft-deleted users automatically
 function excludeDeletedUsers(this: mongoose.Query<unknown, unknown>) {
@@ -705,6 +754,13 @@ UserSchema.pre("countDocuments", excludeDeletedUsers);
 // ============================================================================
 // MODEL EXPORTS (With Next.js hot-reload safe pattern)
 // ============================================================================
+
+if (
+  mongoose.models.User &&
+  !mongoose.models.User.schema.path("terminationStatus")
+) {
+  delete (mongoose.models as Record<string, unknown>).User;
+}
 
 export const User: Model<IUser> =
   mongoose.models.User || mongoose.model<IUser>("User", UserSchema);

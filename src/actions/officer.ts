@@ -1,10 +1,9 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
-import { connectDB, isDatabaseUnavailableError, toPlainDatabaseError } from "@/lib/db";
+import { toPlainDatabaseError } from "@/lib/db";
 import {
   User,
   AlumniProfile,
@@ -25,8 +24,14 @@ import {
 } from "@/lib/models/Analytics";
 import { Feedback } from "@/lib/models/Feedback";
 import { Institution } from "@/lib/models/Institution";
-import { verifyAccess } from "@/lib/app-tokens";
-import { isMentorRole, isOfficerRole, isStudentRole } from "@/lib/token-verify";
+import { isMentorRole, isStudentRole } from "@/lib/token-verify";
+import {
+  classifyOfficerError,
+  getOfficerContext,
+  getTenantInstitutionIds,
+  getTenantUserFilter,
+  type OfficerActionErrorCode,
+} from "@/lib/officer-context";
 import { getMentorImpactStats } from "@/lib/utils/mentor-stats";
 import {
   mapMentorProfileViewData,
@@ -48,73 +53,6 @@ import {
 } from "@/lib/email";
 import { invalidateMentorDirectoryCache } from "@/lib/dal";
 import { syncMentorProfileToMlService } from "@/lib/recommendation/sync";
-
-type OfficerActionErrorCode = "UNAUTHORIZED" | "FORBIDDEN" | "DB_UNAVAILABLE" | "INTERNAL";
-
-function classifyOfficerError(error: unknown): OfficerActionErrorCode {
-  if (isDatabaseUnavailableError(error)) {
-    return "DB_UNAVAILABLE";
-  }
-  const msg = error instanceof Error ? error.message : String(error);
-  if (msg.startsWith("Unauthorized:") || msg.includes("User record not found")) {
-    return "UNAUTHORIZED";
-  }
-  if (msg.startsWith("Forbidden:")) {
-    return "FORBIDDEN";
-  }
-  return "INTERNAL";
-}
-
-function getTenantInstitutionIds(institutionId: string): string[] {
-  return institutionId === "INST-001"
-    ? ["INST-001", "Lovely Professional University"]
-    : [institutionId];
-}
-
-function getTenantUserFilter(institutionId: string) {
-  const tenantIds = getTenantInstitutionIds(institutionId);
-  if (institutionId === "INST-001") {
-    return {
-      $or: [
-        { institutionId: { $in: tenantIds } },
-        { institutionId: { $exists: false } },
-        { institutionId: null },
-      ],
-    };
-  }
-  return { institutionId: { $in: tenantIds } };
-}
-
-// Multi-tenant officer session validator
-async function getOfficerContext() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("access_token")?.value;
-  if (!token) {
-    throw new Error("Unauthorized: No session token found.");
-  }
-
-  const payload = await verifyAccess(token);
-  if (!payload || !payload.sub || !mongoose.Types.ObjectId.isValid(payload.sub)) {
-    throw new Error("Unauthorized: Invalid session.");
-  }
-
-  await connectDB();
-  const user = await User.findById(payload.sub).lean();
-  if (!user || user.isDeleted === true) {
-    throw new Error("User record not found.");
-  }
-
-  if (!isOfficerRole(user.role)) {
-    throw new Error("Forbidden: Access restricted to Alumni Relations Officers.");
-  }
-
-  return {
-    officerId: String(user._id),
-    officerName: user.name || "Alumni Relations Officer",
-    role: user.role,
-    institutionId: user.institutionId || "INST-001",
-  };
-}
 
 // ----------------------------------------------------------------------------
 // 1. DASHBOARD OVERVIEW DATA
@@ -2044,7 +1982,8 @@ export async function getOfficerParticipantProfile(input: {
         activeMentees?: number;
         status?: string;
         acceptingRequests?: boolean;
-        pausedByOfficerReason?: string | null;
+        pauseSource?: "officer" | "mentor" | null;
+        pauseReason?: string | null;
       } | null>,
     ]);
 
@@ -2084,7 +2023,10 @@ export async function getOfficerParticipantProfile(input: {
         email: mentorUser.email,
         verificationStatus: mentorUser.verificationStatus || "pending",
         isVerified: Boolean(mentorUser.isVerified),
-        pausedByOfficerReason: capacityDoc?.pausedByOfficerReason ?? null,
+        pausedByOfficerReason:
+          capacityDoc?.pauseSource === "officer"
+            ? capacityDoc.pauseReason ?? null
+            : null,
       },
     };
   } catch (error) {
