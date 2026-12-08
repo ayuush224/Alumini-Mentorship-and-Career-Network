@@ -1,9 +1,8 @@
 import React from "react";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { verifyAccess } from "@/lib/app-tokens";
-import { isMentorRole, isOfficerRole } from "@/lib/token-verify";
+import { isOfficerRole } from "@/lib/token-verify";
 import { connectDB, toPlainDatabaseError } from "@/lib/db";
+import { verifySessionUser } from "@/lib/dal";
 import { User } from "@/lib/models/User";
 import { VerificationRequest } from "@/lib/models/Verification";
 import { Mentorship, Session } from "@/lib/models/Mentorship";
@@ -15,41 +14,20 @@ export default async function OfficerLayout({
 }: {
   children: React.ReactNode;
 }) {
-  let officerName = "Officer";
+  const session = await verifySessionUser();
+  if (!session || !isOfficerRole(session.role)) {
+    redirect("/api/v1/auth/clear-session?next=%2Fofficer");
+  }
+
+  const officerName = session.name || "Officer";
   let pendingVerificationsCount = 0;
   let stalledMentorshipsCount = 0;
-
-  const cookieStore = await cookies();
-  const token = cookieStore.get("access_token")?.value;
-
-  if (!token) {
-    redirect("/login");
-  }
-
-  const payload = await verifyAccess(token);
-  if (!payload?.sub) {
-    redirect("/login");
-  }
-
-  // Role-based gatekeeper (aligned with proxy.ts & token-verify.ts)
-  if (!isOfficerRole(payload.role)) {
-    if (isMentorRole(payload.role)) {
-      redirect("/mentor/dashboard");
-    } else {
-      redirect("/student/dashboard");
-    }
-  }
 
   let avatarUrl: string | undefined;
   try {
     await connectDB();
-
-    const user = await User.findById(payload.sub).lean();
-    if (!user) {
-      redirect("/login");
-    }
-
-    const institutionId = user.institutionId || "INST-001";
+    const user = session.user as { avatarUrl?: string; institutionId?: string };
+    const institutionId = session.institutionId || "INST-001";
     const tenantIds =
       institutionId === "INST-001"
         ? ["INST-001", "Lovely Professional University"]
@@ -79,7 +57,6 @@ export default async function OfficerLayout({
         .lean(),
     ]);
 
-    officerName = user.name || (user.email ? user.email.split("@")[0] : "Officer");
     avatarUrl = user.avatarUrl;
     pendingVerificationsCount = pendingCount;
 
@@ -114,7 +91,7 @@ export default async function OfficerLayout({
       <OfficerHeader
         user={{
           name: officerName,
-          role: "alumni_relations_officer",
+          role: session.role,
           avatarUrl,
         }}
         pendingVerificationsCount={pendingVerificationsCount}

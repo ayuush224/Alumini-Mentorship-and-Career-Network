@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import mongoose from "mongoose";
-import { connectDB } from "@/lib/db";
+import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import { MentorshipRequest, MentorCapacity, Mentorship, User, MentorProfile } from "@/lib/models";
-import { extractAuthenticatedUser } from "@/lib/app-tokens";
+import { requireAuthenticatedDbUser } from "@/lib/app-tokens";
 import { isStudentRole } from "@/lib/token-verify";
 import { checkOriginIfPresent, rateLimit } from "@/lib/auth-security";
 import { MAX_MENTEES_PER_MENTOR, MAX_MENTORS_PER_STUDENT, MAX_PENDING_REQUESTS_PER_STUDENT } from "@/lib/config";
@@ -30,15 +30,15 @@ export async function POST(request: Request) {
 
     await connectDB();
 
-    const authUser = await extractAuthenticatedUser(request);
-    if (!authUser) {
+    const dbAuth = await requireAuthenticatedDbUser(request);
+    if (!dbAuth) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
-    if (!isStudentRole(authUser.role)) {
+    if (!isStudentRole(dbAuth.role)) {
       return NextResponse.json({ error: "Forbidden: Only students can submit mentorship requests" }, { status: 403 });
     }
 
-    const studentId = authUser.sub as string;
+    const studentId = dbAuth.userId;
 
     const body = await request.json().catch(() => null);
     const parsed = requestBodySchema.safeParse(body);
@@ -81,15 +81,12 @@ export async function POST(request: Request) {
 
     try {
       // Verify mentor exists, belongs to same institution, is an alumni, and is verified
-      const [mentorUser, studentUser] = await Promise.all([
-        User.findById(mentorId),
-        User.findById(studentId).select("institutionId").lean(),
-      ]);
+      const mentorUser = await User.findById(mentorId);
       if (!mentorUser) {
         return NextResponse.json({ error: "Mentor not found" }, { status: 404 });
       }
 
-      const studentInst = (authUser.institutionId as string) || studentUser?.institutionId || "INST-001";
+      const studentInst = dbAuth.institutionId || "INST-001";
       const mentorInst = mentorUser.institutionId || "INST-001";
       if (studentInst !== mentorInst) {
         return NextResponse.json(
@@ -203,6 +200,12 @@ export async function POST(request: Request) {
       await releaseMentorLock(mentorId, lockToken);
     }
   } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      return NextResponse.json(
+        { error: "Database service temporarily unavailable" },
+        { status: 503 }
+      );
+    }
     console.error("Mentorship request creation error:", error);
     return NextResponse.json(
       { error: "Internal server error creating mentorship request" },

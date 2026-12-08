@@ -1,8 +1,8 @@
 import React from "react";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connectDB } from "@/lib/db";
-import { verifyAccess } from "@/lib/app-tokens";
+import { verifySessionUser } from "@/lib/dal";
+import { isMentorRole } from "@/lib/token-verify";
 import { Session, Mentorship } from "@/lib/models/Mentorship";
 import { SharedNote } from "@/lib/models/Communication";
 import { MentorSession } from "@/lib/models/MentorSession";
@@ -21,19 +21,20 @@ export const metadata = {
 };
 
 export default async function MentorSessionsPage() {
+  const session = await verifySessionUser();
+  if (!session || !isMentorRole(session.role)) {
+    redirect("/api/v1/auth/clear-session?next=%2Fmentor%2Fsessions");
+  }
+
   await connectDB();
 
-  let mentorId = "";
+  const mentorId = session.userId;
   const initialSessions: MentorSessionItem[] = [];
   const activeMentees: MentorMenteeOption[] = [];
 
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (token) {
-      const payload = await verifyAccess(token);
-      if (payload?.sub) {
-        mentorId = payload.sub;
+    {
+      {
 
         // 1. Fetch active mentorships to populate the mentee roster dropdown
         const rawMentorships = await Mentorship.find({
@@ -239,7 +240,7 @@ export default async function MentorSessionsPage() {
   }
 
   if (!mentorId) {
-    redirect("/login");
+    redirect("/api/v1/auth/clear-session?next=%2Fmentor%2Fsessions");
   }
 
   return (

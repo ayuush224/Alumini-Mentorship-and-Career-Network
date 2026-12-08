@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
-import { connectDB } from "@/lib/db";
+import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import {
   User,
   StudentProfile,
@@ -12,7 +12,7 @@ import {
   type IMentorshipGoalRequest,
   RecommendationSnapshot,
 } from "@/lib/models";
-import { extractAuthenticatedUser } from "@/lib/app-tokens";
+import { requireAuthenticatedDbUser } from "@/lib/app-tokens";
 import { checkOriginIfPresent, rateLimit } from "@/lib/auth-security";
 import { isStudentRole } from "@/lib/token-verify";
 import {
@@ -144,19 +144,19 @@ export async function POST(request: Request) {
 
     await connectDB();
 
-    const authUser = await extractAuthenticatedUser(request);
-    if (!authUser) {
+    const dbAuth = await requireAuthenticatedDbUser(request);
+    if (!dbAuth) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
-    if (!isStudentRole(authUser.role)) {
+    if (!isStudentRole(dbAuth.role)) {
       return NextResponse.json({ error: "Forbidden: Student role required" }, { status: 403 });
     }
 
-    const studentId = authUser.sub as string;
+    const studentId = dbAuth.userId;
     if (!mongoose.Types.ObjectId.isValid(studentId)) {
       return NextResponse.json({ error: "Invalid student session" }, { status: 401 });
     }
-    const institutionId = (authUser.institutionId as string) || "INST-001";
+    const institutionId = dbAuth.institutionId;
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return NextResponse.json({ error: "Invalid JSON request body" }, { status: 400 });
@@ -279,6 +279,9 @@ export async function POST(request: Request) {
       metrics,
     });
   } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      return NextResponse.json({ error: "Database service temporarily unavailable" }, { status: 503 });
+    }
     console.error("POST /api/v1/mentorships/recommendations error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -292,19 +295,19 @@ export async function GET(request: Request) {
   try {
     await connectDB();
 
-    const authUser = await extractAuthenticatedUser(request);
-    if (!authUser) {
+    const dbAuth = await requireAuthenticatedDbUser(request);
+    if (!dbAuth) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
-    if (!isStudentRole(authUser.role)) {
+    if (!isStudentRole(dbAuth.role)) {
       return NextResponse.json({ error: "Forbidden: Student role required" }, { status: 403 });
     }
 
-    const studentId = authUser.sub as string;
+    const studentId = dbAuth.userId;
     if (!mongoose.Types.ObjectId.isValid(studentId)) {
       return NextResponse.json({ error: "Invalid student session" }, { status: 401 });
     }
-    const institutionId = (authUser.institutionId as string) || "INST-001";
+    const institutionId = dbAuth.institutionId;
     const url = new URL(request.url);
     const requestId = url.searchParams.get("requestId");
 
@@ -379,6 +382,9 @@ export async function GET(request: Request) {
       metrics,
     });
   } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      return NextResponse.json({ error: "Database service temporarily unavailable" }, { status: 503 });
+    }
     console.error("GET /api/v1/mentorships/recommendations error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

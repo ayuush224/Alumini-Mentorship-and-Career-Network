@@ -1,6 +1,5 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import mongoose from "mongoose";
 import { connectDB, startSafeTransaction } from "@/lib/db";
@@ -13,14 +12,13 @@ import { AuditLog } from "@/lib/models/Analytics";
 import { broadcastMessage } from "@/lib/pusher-server";
 import { checkSessionOverlap, calculateSessionInterval } from "@/lib/utils/scheduling";
 import { generate5MinSlots, roundToFiveMinutes } from "@/lib/session-service";
-import { verifyAccess } from "@/lib/app-tokens";
-import { isStudentRole } from "@/lib/token-verify";
+import { isMentorRole, isStudentRole } from "@/lib/token-verify";
 import {
   MAX_MENTEES_PER_MENTOR,
   MAX_MENTORS_PER_STUDENT,
   MAX_PENDING_REQUESTS_PER_STUDENT,
 } from "@/lib/config";
-import { invalidateMentorDirectoryCache } from "@/lib/dal";
+import { invalidateMentorDirectoryCache, verifySessionUser } from "@/lib/dal";
 import { invalidateCache, acquireMentorLock, releaseMentorLock } from "@/lib/redis";
 import { STANDARD_INDUSTRIES } from "@/lib/recommendation/taxonomy";
 import { syncMentorProfileToMlService } from "@/lib/recommendation/sync";
@@ -48,32 +46,17 @@ export async function requestMentorship(
   try {
     await connectDB();
 
-    // 1. Authenticate student via access token cookie
-    let token: string | undefined;
-    try {
-      const cookieStore = await cookies();
-      token = cookieStore.get("access_token")?.value;
-    } catch {
-      token = undefined;
-    }
-
-    if (!token) {
+    // 1. Authenticate student via live DB session
+    const session = await verifySessionUser();
+    if (!session) {
       return {
         success: false,
         error: "Please sign in to send a mentorship request.",
       };
     }
 
-    const payload = await verifyAccess(token);
-    if (!payload || typeof payload.sub !== "string") {
-      return {
-        success: false,
-        error: "Your session has expired. Please sign in again.",
-      };
-    }
-
-    const studentId = payload.sub;
-    if (!isStudentRole(payload.role)) {
+    const studentId = session.userId;
+    if (!isStudentRole(session.role)) {
       return {
         success: false,
         error: "Only student accounts can submit mentorship requests.",
@@ -133,7 +116,7 @@ export async function requestMentorship(
       }
 
       const studentInstitutionId =
-        (payload as { institutionId?: string }).institutionId ||
+        session.institutionId ||
         studentUser?.institutionId ||
         "INST-001";
       const mentorInstitutionId = mentorUser.institutionId || "INST-001";
@@ -338,8 +321,36 @@ export async function fetchScoredMentorsAction({
     const { StudentProfile, MentorProfile } = await import("@/lib/models/User");
     const { MAX_MENTEES_PER_MENTOR } = await import("@/lib/config");
 
-    // 1. Authenticate user if available
-    let studentId: string | null = null;
+    // 1. Require authenticated student session from DB (fail closed)
+    const session = await verifySessionUser();
+    if (!session) {
+      return {
+        success: false,
+        mentors: [],
+        total: 0,
+        page: 1,
+        hasMore: false,
+        pendingRequestsCount: 0,
+        maxPendingAllowed: MAX_PENDING_REQUESTS_PER_STUDENT,
+        hasReachedPendingLimit: false,
+        error: "Authentication required to browse mentors.",
+      };
+    }
+    if (!isStudentRole(session.role)) {
+      return {
+        success: false,
+        mentors: [],
+        total: 0,
+        page: 1,
+        hasMore: false,
+        pendingRequestsCount: 0,
+        maxPendingAllowed: MAX_PENDING_REQUESTS_PER_STUDENT,
+        hasReachedPendingLimit: false,
+        error: "Forbidden: Only students can access mentor recommendations.",
+      };
+    }
+
+    const studentId = session.userId;
     let studentProfileData: {
       studentId?: string;
       institutionId?: string;
@@ -355,48 +366,49 @@ export async function fetchScoredMentorsAction({
       knowledgeGaps?: string[];
       rawQuery?: string;
     } = {
+      studentId,
+      institutionId: session.institutionId || "INST-001",
       skills: ["TypeScript", "Next.js", "System Design", "Docker", "PostgreSQL"],
       targetIndustries: ["Technology", "Financial Technology", "Cloud Infrastructure"],
       major: "Computer Science",
     };
 
-    try {
-      const cookieStore = await cookies();
-      const token = cookieStore.get("access_token")?.value;
-      if (token) {
-        const payload = await verifyAccess(token);
-        if (payload?.sub) {
-          studentId = payload.sub;
-          const user = await User.findById(studentId).lean();
-          const sp = await StudentProfile.findOne({ userId: studentId }).lean();
-          if (user || sp) {
-            studentProfileData = {
-              studentId,
-              institutionId: (user?.institutionId as string) || "INST-001",
-              skills:
-                (sp?.skills?.length ? sp.skills : user?.studentProfile?.skills) ||
-                studentProfileData.skills,
-              skillsToDevelop:
-                (sp?.skillsToDevelop?.length
-                  ? sp.skillsToDevelop
-                  : user?.studentProfile?.skillsToDevelop) || [],
-              targetIndustries: sp?.targetIndustries?.length
-                ? sp.targetIndustries
-                : user?.studentProfile?.targetIndustries || studentProfileData.targetIndustries,
-              major: sp?.major || user?.studentProfile?.major || "Computer Science",
-              department: sp?.department || user?.studentProfile?.department,
-              graduationYear: sp?.graduationYear || user?.studentProfile?.graduationYear,
-              bio: sp?.bio || user?.studentProfile?.bio || "",
-              targetRole: sp?.targetJobRole || user?.studentProfile?.targetJobRole,
-              careerGoals: sp?.careerGoals || user?.studentProfile?.careerGoals,
-              knowledgeGaps: sp?.knowledgeGaps || user?.studentProfile?.knowledgeGaps || [],
-            };
-          }
+    const user = session.user as {
+      institutionId?: string;
+      studentProfile?: Record<string, unknown>;
+    };
+    const sp = await StudentProfile.findOne({ userId: studentId }).lean();
+    const embeddedSp = user?.studentProfile as
+      | {
+          skills?: string[];
+          skillsToDevelop?: string[];
+          targetIndustries?: string[];
+          major?: string;
+          department?: string;
+          graduationYear?: number;
+          bio?: string;
+          targetJobRole?: string;
+          careerGoals?: string;
+          knowledgeGaps?: string[];
         }
-      }
-    } catch {
-      // Non-blocking
-    }
+      | undefined;
+    studentProfileData = {
+      studentId,
+      institutionId: session.institutionId || user?.institutionId || "INST-001",
+      skills: (sp?.skills?.length ? sp.skills : embeddedSp?.skills) || studentProfileData.skills,
+      skillsToDevelop:
+        (sp?.skillsToDevelop?.length ? sp.skillsToDevelop : embeddedSp?.skillsToDevelop) || [],
+      targetIndustries: sp?.targetIndustries?.length
+        ? sp.targetIndustries
+        : embeddedSp?.targetIndustries || studentProfileData.targetIndustries,
+      major: sp?.major || embeddedSp?.major || "Computer Science",
+      department: sp?.department || embeddedSp?.department,
+      graduationYear: sp?.graduationYear || embeddedSp?.graduationYear,
+      bio: sp?.bio || embeddedSp?.bio || "",
+      targetRole: sp?.targetJobRole || embeddedSp?.targetJobRole,
+      careerGoals: sp?.careerGoals || embeddedSp?.careerGoals,
+      knowledgeGaps: sp?.knowledgeGaps || embeddedSp?.knowledgeGaps || [],
+    };
     if (search.trim()) {
       studentProfileData.rawQuery = search.trim();
     }
@@ -757,19 +769,19 @@ export async function acceptMentorshipRequest(requestId: string): Promise<{
     await connectDB();
     const { MAX_MENTEES_PER_MENTOR } = await import("@/lib/config");
 
-    // 1. Authenticate mentor
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (!token) {
+    // 1. Authenticate verified mentor
+    const callerSession = await verifySessionUser();
+    if (!callerSession) {
       return { success: false, error: "Authentication required to accept mentorship." };
     }
-
-    const payload = await verifyAccess(token);
-    if (!payload?.sub) {
-      return { success: false, error: "Your session has expired. Please sign in again." };
+    if (!isMentorRole(callerSession.role)) {
+      return { success: false, error: "Forbidden: Only mentors can accept mentorship requests." };
+    }
+    if (!callerSession.isVerified || callerSession.verificationStatus !== "verified") {
+      return { success: false, error: "Forbidden: Mentor verification is required to accept requests." };
     }
 
-    const mentorId = payload.sub;
+    const mentorId = callerSession.userId;
 
     if (!requestId || !mongoose.Types.ObjectId.isValid(requestId)) {
       return { success: false, error: "Invalid request ID provided." };
@@ -1004,18 +1016,18 @@ export async function declineMentorshipRequest(requestId: string): Promise<{
   try {
     await connectDB();
 
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (!token) {
+    const callerSession = await verifySessionUser();
+    if (!callerSession) {
       return { success: false, error: "Authentication required to decline request." };
     }
-
-    const payload = await verifyAccess(token);
-    if (!payload?.sub) {
-      return { success: false, error: "Your session has expired. Please sign in again." };
+    if (!isMentorRole(callerSession.role)) {
+      return { success: false, error: "Forbidden: Only mentors can decline mentorship requests." };
+    }
+    if (!callerSession.isVerified || callerSession.verificationStatus !== "verified") {
+      return { success: false, error: "Forbidden: Mentor verification is required." };
     }
 
-    const mentorId = payload.sub;
+    const mentorId = callerSession.userId;
 
     if (!requestId || !mongoose.Types.ObjectId.isValid(requestId)) {
       return { success: false, error: "Invalid request ID." };
@@ -1083,32 +1095,31 @@ export async function terminateMentorshipAction(
       };
     }
 
-    // 1. Authenticate user
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (!token) {
+    // 1. Authenticate user from DB
+    const callerSession = await verifySessionUser();
+    if (!callerSession) {
       return { success: false, error: "Authentication required to end mentorship." };
     }
 
-    const payload = await verifyAccess(token);
-    if (!payload?.sub) {
-      return { success: false, error: "Session expired. Please sign in again." };
-    }
-
-    const userId = payload.sub;
+    const userId = callerSession.userId;
 
     if (!mentorshipId || !mongoose.Types.ObjectId.isValid(mentorshipId)) {
       return { success: false, error: "Invalid mentorship ID." };
     }
 
-    // 2. Fetch mentorship & verify caller is a participant
+    // 2. Fetch mentorship & verify caller is an authorized participant with matching role
     const existingMentorship = await Mentorship.findById(mentorshipId);
     if (!existingMentorship) {
       return { success: false, error: "Mentorship record not found." };
     }
 
-    const isStudent = String(existingMentorship.studentId) === userId;
-    const isMentor = String(existingMentorship.mentorId) === userId;
+    const isStudent =
+      String(existingMentorship.studentId) === userId && isStudentRole(callerSession.role);
+    const isMentor =
+      String(existingMentorship.mentorId) === userId &&
+      isMentorRole(callerSession.role) &&
+      callerSession.isVerified &&
+      callerSession.verificationStatus === "verified";
 
     if (!isStudent && !isMentor) {
       return { success: false, error: "Forbidden: You are not a participant in this mentorship." };
@@ -1231,7 +1242,7 @@ export async function terminateMentorshipAction(
         ? "MENTORSHIP_TERMINATED_BY_STUDENT"
         : "MENTORSHIP_TERMINATED_BY_MENTOR";
 
-      const institutionId = (payload as { institutionId?: string })?.institutionId || "INST-001";
+      const institutionId = callerSession.institutionId || "INST-001";
 
       await AuditLog.create({
         institutionId,
@@ -1258,7 +1269,7 @@ export async function terminateMentorshipAction(
     }
 
     // 10. Invalidate distributed mentor directory & officer dashboard caches (non-fatal post-commit)
-    const instId = (payload as { institutionId?: string })?.institutionId || "INST-001";
+    const instId = callerSession.institutionId || "INST-001";
     await Promise.all([
       invalidateMentorDirectoryCache(instId),
       invalidateCache(`officer:dashboard:${instId}`, "officer:dashboard:INST-001"),
@@ -1329,24 +1340,12 @@ export async function scheduleMentorshipSession(data: {
   try {
     await connectDB();
 
-    let token: string | undefined;
-    try {
-      const cookieStore = await cookies();
-      token = cookieStore.get("access_token")?.value;
-    } catch {
-      token = undefined;
-    }
-
-    if (!token) {
+    const callerSession = await verifySessionUser();
+    if (!callerSession) {
       return { success: false, error: "Please sign in to schedule a session." };
     }
 
-    const payload = await verifyAccess(token);
-    if (!payload?.sub) {
-      return { success: false, error: "Your session has expired. Please sign in again." };
-    }
-
-    const userId = payload.sub;
+    const userId = callerSession.userId;
 
     if (!data.mentorId || !mongoose.Types.ObjectId.isValid(data.mentorId)) {
       return { success: false, error: "Invalid mentor ID." };
@@ -1366,10 +1365,19 @@ export async function scheduleMentorshipSession(data: {
 
     const durationMinutes = data.durationMinutes || 45;
 
-    // Verify authorized participant
+    // Verify authorized participant with strict DB role
     const isAllMentees = data.menteeId === "all";
-    const isMentor = userId === data.mentorId;
-    const isMentee = Boolean(data.menteeId && data.menteeId !== "all" && userId === data.menteeId);
+    const isMentor =
+      userId === data.mentorId &&
+      isMentorRole(callerSession.role) &&
+      callerSession.isVerified &&
+      callerSession.verificationStatus === "verified";
+    const isMentee = Boolean(
+      data.menteeId &&
+        data.menteeId !== "all" &&
+        userId === data.menteeId &&
+        isStudentRole(callerSession.role)
+    );
 
     if (isAllMentees && !isMentor) {
       return { success: false, error: "Only mentors can schedule a session for all mentees." };
@@ -1573,12 +1581,8 @@ export async function updateSessionStatusAction(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     await connectDB();
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (!token) return { success: false, error: "Unauthorized" };
-
-    const payload = await verifyAccess(token);
-    if (!payload?.sub) return { success: false, error: "Unauthorized" };
+    const callerSession = await verifySessionUser();
+    if (!callerSession) return { success: false, error: "Unauthorized" };
 
     if (!mongoose.Types.ObjectId.isValid(sessionId)) {
       return { success: false, error: "Invalid session ID." };
@@ -1591,8 +1595,14 @@ export async function updateSessionStatusAction(
     const sessionDoc = await Session.findById(sessionId);
     if (!sessionDoc) return { success: false, error: "Session not found." };
 
-    const isMentor = String(sessionDoc.mentorId) === payload.sub;
-    const isMentee = String(sessionDoc.menteeId) === payload.sub;
+    const isMentor =
+      String(sessionDoc.mentorId) === callerSession.userId &&
+      isMentorRole(callerSession.role) &&
+      callerSession.isVerified &&
+      callerSession.verificationStatus === "verified";
+    const isMentee =
+      String(sessionDoc.menteeId) === callerSession.userId &&
+      isStudentRole(callerSession.role);
     if (!isMentor && !isMentee) {
       return { success: false, error: "Forbidden: Not a participant in this session." };
     }
@@ -1681,14 +1691,17 @@ export async function updateSessionMaterialsAction(
 ): Promise<UpdateSessionMaterialsResult> {
   try {
     await connectDB();
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (!token) return { success: false, error: "Authentication required." };
+    const callerSession = await verifySessionUser();
+    if (!callerSession) return { success: false, error: "Authentication required." };
+    if (
+      !isMentorRole(callerSession.role) ||
+      !callerSession.isVerified ||
+      callerSession.verificationStatus !== "verified"
+    ) {
+      return { success: false, error: "Forbidden: Only verified mentors can edit session materials." };
+    }
 
-    const payload = await verifyAccess(token);
-    if (!payload?.sub) return { success: false, error: "Session expired. Sign in again." };
-
-    const mentorId = payload.sub;
+    const mentorId = callerSession.userId;
 
     if (!params.sessionId || !mongoose.Types.ObjectId.isValid(params.sessionId)) {
       return { success: false, error: "Invalid session ID." };

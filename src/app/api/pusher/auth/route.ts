@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import mongoose from "mongoose";
-import { verifyAccess } from "@/lib/app-tokens";
-import { connectDB } from "@/lib/db";
+import { verifyAccess, getUserById } from "@/lib/app-tokens";
+import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import { Mentorship } from "@/lib/models/Mentorship";
 import { getPusherServer } from "@/lib/pusher-server";
 import { checkOriginIfPresent, rateLimit } from "@/lib/auth-security";
+import { isMentorRole, isStudentRole } from "@/lib/token-verify";
 
 export const dynamic = "force-dynamic";
 
@@ -31,8 +32,13 @@ export async function POST(request: NextRequest) {
     }
 
     // 1. Authenticate user from JWT cookie
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
+    let token: string | undefined;
+    try {
+      const cookieStore = await cookies();
+      token = cookieStore.get("access_token")?.value;
+    } catch {
+      token = request.cookies.get("access_token")?.value;
+    }
     if (!token) {
       return NextResponse.json(
         { error: "Unauthorized: Missing access token." },
@@ -47,7 +53,16 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       );
     }
-    const authenticatedUserId = String(payload.sub);
+    await connectDB();
+    const dbUser = await getUserById(String(payload.sub));
+    if (!dbUser || (dbUser as { isDeleted?: boolean }).isDeleted === true) {
+      return NextResponse.json(
+        { error: "Unauthorized: Account not found or deactivated." },
+        { status: 401 }
+      );
+    }
+    const authenticatedUserId = String(dbUser._id);
+    const dbRole = String((dbUser as { role?: string }).role || "");
 
     // 2. Parse socket_id and channel_name from request body
     let socketId = "";
@@ -115,8 +130,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const isStudent = String(mentorship.studentId) === authenticatedUserId;
-    const isMentor = String(mentorship.mentorId) === authenticatedUserId;
+    const isStudent = String(mentorship.studentId) === authenticatedUserId && isStudentRole(dbRole);
+    const isMentor = String(mentorship.mentorId) === authenticatedUserId && isMentorRole(dbRole);
 
     if (!isStudent && !isMentor) {
       // Invariant 2: Contact Details & Workspace Must Never Leak to unauthorized parties
@@ -144,6 +159,12 @@ export async function POST(request: NextRequest) {
     const authResponse = pusher.authorizeChannel(socketId, channelName);
     return NextResponse.json(authResponse);
   } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      return NextResponse.json(
+        { error: "Database service temporarily unavailable" },
+        { status: 503 }
+      );
+    }
     console.error("Pusher auth handshake error:", error);
     return NextResponse.json(
       { error: "Internal Server Error during channel authorization." },

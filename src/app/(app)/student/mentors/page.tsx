@@ -1,16 +1,20 @@
-import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { connectDB } from "@/lib/db";
 import {
   User as UserModel,
   StudentProfile as StudentProfileModel,
   MentorshipRequest as MentorshipRequestModel,
 } from "@/lib/models";
-import { verifyAccess } from "@/lib/app-tokens";
 import { matchMentors, type MentorProfileMatchInput } from "@/lib/utils/matching";
 import { isMlCircuitOpen } from "@/lib/recommendation/embedding";
 import { type Mentor } from "./_components/mentor-card";
 import { StudentMentorsDirectory } from "./_components/student-mentors-directory";
-import { getBaseMentorDirectory, getMentorDirectoryVersion } from "@/lib/dal";
+import {
+  getBaseMentorDirectory,
+  getMentorDirectoryVersion,
+  verifySessionUser,
+} from "@/lib/dal";
+import { isStudentRole } from "@/lib/token-verify";
 
 const SCORED_DIRECTORY_CACHE_TTL_MS = 30_000;
 const MAX_SCORED_DIRECTORY_CACHE_ENTRIES = 200;
@@ -150,10 +154,15 @@ interface StudentUserDoc {
 }
 
 export default async function StudentMentorsPage() {
+  const session = await verifySessionUser();
+  if (!session || !isStudentRole(session.role)) {
+    redirect("/api/v1/auth/clear-session?next=%2Fstudent%2Fmentors");
+  }
+
   await connectDB();
 
-  let studentUserId: string | null = null;
-  let studentInstitutionId: string | undefined = undefined;
+  const studentUserId = session.userId;
+  const studentInstitutionId = session.institutionId || "INST-001";
   let studentUser: StudentUserDoc | null = null;
   let studentProfile: {
     targetIndustries?: string[];
@@ -167,21 +176,6 @@ export default async function StudentMentorsPage() {
     bio?: string;
     knowledgeGaps?: string[];
   } | null = null;
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (token) {
-      const payload = await verifyAccess(token);
-      if (payload?.sub && typeof payload.sub === "string") {
-        studentUserId = payload.sub;
-        if (typeof payload.institutionId === "string") {
-          studentInstitutionId = payload.institutionId;
-        }
-      }
-    }
-  } catch (err) {
-    if (err && typeof err === "object" && "digest" in err) throw err;
-  }
 
   const [fetchedUser, fetchedProfile, pendingRequests, baseMentors] = await Promise.all([
     studentUserId

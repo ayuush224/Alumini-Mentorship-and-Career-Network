@@ -1,8 +1,8 @@
 import React from "react";
-import { cookies } from "next/headers";
 import { redirect, notFound } from "next/navigation";
 import mongoose from "mongoose";
-import { verifyAccess } from "@/lib/app-tokens";
+import { verifySessionUser } from "@/lib/dal";
+import { isStudentRole } from "@/lib/token-verify";
 import { connectDB } from "@/lib/db";
 import { Mentorship } from "@/lib/models/Mentorship";
 import { Message } from "@/lib/models/Communication";
@@ -27,19 +27,11 @@ export default async function StudentChatPage({ params }: StudentChatPageProps) 
   }
   await connectDB();
 
-  let studentId = "";
-
-  const cookieStore = await cookies();
-  const token = cookieStore.get("access_token")?.value;
-  if (!token) {
-    redirect("/login");
+  const session = await verifySessionUser();
+  if (!session || !isStudentRole(session.role)) {
+    redirect(`/api/v1/auth/clear-session?next=${encodeURIComponent(`/student/mentorship/${mentorId}/chat`)}`);
   }
-
-  const payload = await verifyAccess(token);
-  if (!payload?.sub) {
-    redirect("/login");
-  }
-  studentId = payload.sub;
+  const studentId = session.userId;
 
   // Step 4 Verification: Ensure active mentorship contract exists between this student and mentorId
   const mentorship = await Mentorship.findOne({

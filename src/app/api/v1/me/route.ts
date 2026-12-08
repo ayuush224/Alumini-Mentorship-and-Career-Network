@@ -1,5 +1,6 @@
+import { NextResponse } from "next/server";
 import { getUserById, verifyAccess } from "@/lib/app-tokens";
-import { shouldUseSecureCookies } from "@/lib/token-verify";
+import { clearResponseAuthCookies, shouldUseSecureCookies } from "@/lib/token-verify";
 import { csrfToken } from "@/lib/auth-security";
 import { isDatabaseUnavailableError } from "@/lib/db";
 
@@ -10,15 +11,19 @@ export async function GET(request: Request) {
     const token = request.headers.get("cookie")?.match(/(?:^|;\s*)access_token=([^;]+)/)?.[1];
     const payload = token ? await verifyAccess(token) : null;
     if (typeof payload?.sub !== "string") {
-      return Response.json({ error: "Authentication required" }, { status: 401 });
+      const res = NextResponse.json({ error: "Authentication required" }, { status: 401 });
+      clearResponseAuthCookies(res, request);
+      return res;
     }
     const user = await getUserById(payload.sub);
-    if (!user) {
-      return Response.json({ error: "Authentication required" }, { status: 401 });
+    if (!user || (user as { isDeleted?: boolean }).isDeleted === true) {
+      const res = NextResponse.json({ error: "Authentication required" }, { status: 401 });
+      clearResponseAuthCookies(res, request);
+      return res;
     }
-    const response = Response.json({
+    const response = NextResponse.json({
       id: String(user._id),
-      role: user.role || "student",
+      role: user.role || "",
       institutionId: user.institutionId,
     });
     const csrf = csrfToken();
@@ -31,11 +36,11 @@ export async function GET(request: Request) {
   } catch (err) {
     console.error("GET /api/v1/me error:", err);
     if (isDatabaseUnavailableError(err)) {
-      return Response.json(
+      return NextResponse.json(
         { error: "Service temporarily unavailable due to a database connection issue." },
         { status: 503 }
       );
     }
-    return Response.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

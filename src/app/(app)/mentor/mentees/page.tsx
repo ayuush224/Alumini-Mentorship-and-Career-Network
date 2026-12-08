@@ -1,8 +1,8 @@
 import React from "react";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import mongoose from "mongoose";
-import { verifyAccess } from "@/lib/app-tokens";
+import { verifySessionUser } from "@/lib/dal";
+import { isMentorRole } from "@/lib/token-verify";
 import { connectDB } from "@/lib/db";
 import { Mentorship, Session } from "@/lib/models/Mentorship";
 import { Action } from "@/lib/models/Tasks";
@@ -28,18 +28,19 @@ export const metadata = {
 };
 
 export default async function MentorMenteesPage() {
+  const session = await verifySessionUser();
+  if (!session || !isMentorRole(session.role)) {
+    redirect("/api/v1/auth/clear-session?next=%2Fmentor%2Fmentees");
+  }
+
   await connectDB();
 
-  let mentorId = "";
+  const mentorId = session.userId;
   const menteesList: ActiveMenteeItem[] = [];
 
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (token) {
-      const payload = await verifyAccess(token);
-      if (payload?.sub) {
-        mentorId = payload.sub;
+    {
+      {
 
         const rawMentorships = await Mentorship.find({
           mentorId,
@@ -295,7 +296,7 @@ export default async function MentorMenteesPage() {
   }
 
   if (!mentorId) {
-    redirect("/login");
+    redirect("/api/v1/auth/clear-session?next=%2Fmentor%2Fmentees");
   }
 
   return <MentorMenteesView mentees={menteesList} />;

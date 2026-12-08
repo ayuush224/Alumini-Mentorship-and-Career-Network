@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import mongoose from "mongoose";
-import { connectDB } from "@/lib/db";
+import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import { MentorSession, MentorSessionSlot } from "@/lib/models/MentorSession";
 import { Session } from "@/lib/models/Mentorship";
-import { extractAuthenticatedUser } from "@/lib/app-tokens";
+import { requireAuthenticatedDbUser } from "@/lib/app-tokens";
 import { checkOriginIfPresent } from "@/lib/auth-security";
+import { isMentorRole } from "@/lib/token-verify";
 import { calculateSessionInterval } from "@/lib/utils/scheduling";
 
 export const dynamic = "force-dynamic";
@@ -26,9 +27,22 @@ export async function PATCH(
 
     await connectDB();
 
-    const authUser = await extractAuthenticatedUser(request);
-    if (!authUser) {
+    const dbAuth = await requireAuthenticatedDbUser(request);
+    if (!dbAuth) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+
+    if (!isMentorRole(dbAuth.role)) {
+      return NextResponse.json(
+        { error: "Forbidden: Only verified mentors can cancel sessions" },
+        { status: 403 }
+      );
+    }
+    if (!dbAuth.isVerified || dbAuth.verificationStatus !== "verified") {
+      return NextResponse.json(
+        { error: "Forbidden: Mentor verification is required to manage sessions" },
+        { status: 403 }
+      );
     }
 
     const { id } = await params;
@@ -41,16 +55,8 @@ export async function PATCH(
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
 
-    // Authorization: Only the creator mentor (or same-institution admin) can cancel
-    const isOwner = String(session.mentorId) === authUser.sub;
-    let isTenantAdmin = false;
-    if (!isOwner && (authUser.role === "administrator" || authUser.role === "admin")) {
-      const { User } = await import("@/lib/models/User");
-      const mentorUser = await User.findById(session.mentorId).select("institutionId").lean();
-      const adminInst = (authUser.institutionId as string) || "INST-001";
-      isTenantAdmin = !mentorUser?.institutionId || mentorUser.institutionId === adminInst;
-    }
-    if (!isOwner && !isTenantAdmin) {
+    // Authorization: Only the creator mentor can cancel
+    if (String(session.mentorId) !== dbAuth.userId) {
       return NextResponse.json(
         { error: "Forbidden: Only the mentor who scheduled this session can cancel it" },
         { status: 403 }
@@ -136,6 +142,9 @@ export async function PATCH(
       message: "Session cancelled successfully and time slot freed.",
     });
   } catch (err: unknown) {
+    if (isDatabaseUnavailableError(err)) {
+      return NextResponse.json({ error: "Database service temporarily unavailable" }, { status: 503 });
+    }
     const message = err instanceof Error ? err.message : "Internal error";
     console.error("[PATCH /api/sessions/[id]/cancel] Error:", message);
     return NextResponse.json({ error: "Failed to cancel session" }, { status: 500 });

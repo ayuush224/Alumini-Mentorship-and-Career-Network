@@ -1,11 +1,16 @@
 import React from "react";
-import { cookies } from "next/headers";
-import { verifyAccess } from "@/lib/app-tokens";
+import { redirect } from "next/navigation";
 import { connectDB } from "@/lib/db";
 import { Session, Mentorship, MentorCapacity } from "@/lib/models/Mentorship";
 import { MentorSession } from "@/lib/models/MentorSession";
 import { MentorTask } from "@/lib/models/Tasks";
-import { getCachedUser, getCachedMentorProfile, getCachedPendingRequestsCount } from "@/lib/dal";
+import {
+  getCachedUser,
+  getCachedMentorProfile,
+  getCachedPendingRequestsCount,
+  verifySessionUser,
+} from "@/lib/dal";
+import { isMentorRole } from "@/lib/token-verify";
 import {
   MentorDashboardView,
   MentorUpcomingSession,
@@ -19,11 +24,16 @@ export const metadata = {
 };
 
 export default async function MentorDashboardPage() {
+  const session = await verifySessionUser();
+  if (!session || !isMentorRole(session.role)) {
+    redirect("/api/v1/auth/clear-session?next=%2Fmentor%2Fdashboard");
+  }
+
   await connectDB();
 
   let mentorName = "Mentor";
   let mentorHeadline = "Alumni Mentor";
-  let mentorId = "";
+  const mentorId = session.userId;
   let activeMenteesCount = 0;
   let maxMenteesLimit = Number(process.env.MAX_MENTEES_PER_MENTOR || 5);
   let pendingRequestsCount = 0;
@@ -32,12 +42,8 @@ export default async function MentorDashboardPage() {
   const activeMentees: Array<{ id: string; name: string; major: string; avatarUrl?: string }> = [];
 
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (token) {
-      const payload = await verifyAccess(token);
-      if (payload?.sub) {
-        mentorId = payload.sub;
+    {
+      {
         const now = new Date();
 
         // Parallel Fetching Optimization with Request-Scoped Cache (Promise.all)

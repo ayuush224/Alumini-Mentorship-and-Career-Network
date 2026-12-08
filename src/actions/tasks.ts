@@ -1,24 +1,21 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import mongoose from "mongoose";
 import { connectDB, startSafeTransaction } from "@/lib/db";
 import { Action } from "@/lib/models/Tasks";
 import { User, StudentProfile } from "@/lib/models/User";
-import { verifyAccess } from "@/lib/app-tokens";
+import { verifySessionUser } from "@/lib/dal";
 import { invalidateStudentAnalyticsCache } from "@/lib/utils/analytics";
+import { isMentorRole, isStudentRole } from "@/lib/token-verify";
 
-async function getAuthenticatedUserId(): Promise<string | null> {
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (!token) return null;
-    const payload = await verifyAccess(token);
-    return (payload?.sub as string) || null;
-  } catch {
+async function getVerifiedTaskCaller() {
+  const session = await verifySessionUser();
+  if (!session) return null;
+  if (!isStudentRole(session.role) && !isMentorRole(session.role)) {
     return null;
   }
+  return session;
 }
 
 export interface ToggleActionResponse {
@@ -52,9 +49,20 @@ export async function toggleActionCompletion(
 
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
+    const callerSession = await getVerifiedTaskCaller();
+    if (!callerSession) {
+      return { success: false, error: "Authentication required to update tasks." };
+    }
+    const isCallerMentor = isMentorRole(callerSession.role);
+    if (isCallerMentor && (!callerSession.isVerified || callerSession.verificationStatus !== "verified")) {
+      return { success: false, error: "Forbidden: Verified mentor account required." };
+    }
+    const userId = callerSession.userId;
 
     if (actionId.startsWith("demo-")) {
+      if (!isStudentRole(callerSession.role)) {
+        return { success: false, error: "Student authentication required to update demo tasks." };
+      }
       let currentTotal = 0;
       let pointsAwarded = 0;
 
@@ -326,8 +334,9 @@ export async function createTaskAction(data: {
 }> {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required." };
+    const callerSession = await getVerifiedTaskCaller();
+    if (!callerSession) return { success: false, error: "Authentication required." };
+    const userId = callerSession.userId;
 
     if (!data.title?.trim()) {
       return { success: false, error: "Task title is required." };
@@ -336,9 +345,10 @@ export async function createTaskAction(data: {
       return { success: false, error: "Due date is mandatory." };
     }
 
-    const caller = await User.findById(userId).select("role").lean();
-    const callerRole = (caller?.role || "student").toLowerCase();
-    const isCallerMentor = ["alumni", "mentor", "alumni_mentor"].includes(callerRole);
+    const isCallerMentor = isMentorRole(callerSession.role);
+    if (isCallerMentor && (!callerSession.isVerified || callerSession.verificationStatus !== "verified")) {
+      return { success: false, error: "Forbidden: Verified mentor account required to assign tasks." };
+    }
 
     let resolvedStudentId: string | undefined;
     let resolvedMentorId: string | undefined;
@@ -434,10 +444,17 @@ export async function updateTaskAction(
 }> {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) {
+    const callerSession = await getVerifiedTaskCaller();
+    if (!callerSession) {
       return { success: false, error: "Authentication required to edit task." };
     }
+    if (
+      isMentorRole(callerSession.role) &&
+      (!callerSession.isVerified || callerSession.verificationStatus !== "verified")
+    ) {
+      return { success: false, error: "Forbidden: Verified mentor account required." };
+    }
+    const userId = callerSession.userId;
 
     if (!actionId || !mongoose.Types.ObjectId.isValid(actionId)) {
       return { success: false, error: "Invalid task ID." };
@@ -511,10 +528,17 @@ export interface DeleteTaskResponse {
 export async function deleteTaskAction(actionId: string): Promise<DeleteTaskResponse> {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) {
+    const callerSession = await getVerifiedTaskCaller();
+    if (!callerSession) {
       return { success: false, error: "Authentication required to delete task." };
     }
+    if (
+      isMentorRole(callerSession.role) &&
+      (!callerSession.isVerified || callerSession.verificationStatus !== "verified")
+    ) {
+      return { success: false, error: "Forbidden: Verified mentor account required." };
+    }
+    const userId = callerSession.userId;
 
     if (!actionId || !mongoose.Types.ObjectId.isValid(actionId)) {
       return { success: false, error: "Invalid task ID." };
@@ -560,8 +584,8 @@ export async function deleteTaskAction(actionId: string): Promise<DeleteTaskResp
  * Retained for backward-compatibility.
  * Tasks are preserved in the database to maintain the Ongoing, Completed, and Missed ledgers.
  */
-export async function cleanupExpiredTasks(_userId: string): Promise<number> {
+function cleanupExpiredTasks(_userId: string): Promise<number> {
   void _userId;
-  // Historical and missed tasks are no longer deleted so users can view their full planner.
-  return 0;
+  return Promise.resolve(0);
 }
+void cleanupExpiredTasks;

@@ -1,7 +1,11 @@
 import React from "react";
-import { cookies } from "next/headers";
-import { verifyAccess } from "@/lib/app-tokens";
-import { getRoleDashboard } from "@/lib/token-verify";
+import { verifySessionUser } from "@/lib/dal";
+import {
+  getRoleDashboard,
+  isMentorRole,
+  isOfficerRole,
+  isStudentRole,
+} from "@/lib/token-verify";
 import { MarketingNavbar } from "@/components/marketing/navbar";
 import { MarketingFooter } from "@/components/marketing/footer";
 
@@ -12,16 +16,17 @@ export default async function MarketingLayout({
 }) {
   let userDashboardUrl: string | null = null;
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (token) {
-      const payload = await verifyAccess(token);
-      if (payload?.sub) {
-        userDashboardUrl = getRoleDashboard(payload.role);
-      }
+    const session = await verifySessionUser();
+    if (
+      session &&
+      (isStudentRole(session.role) ||
+        isMentorRole(session.role) ||
+        isOfficerRole(session.role))
+    ) {
+      userDashboardUrl = getRoleDashboard(session.role);
     }
   } catch {
-    // Guest visitor
+    // Guest visitor or transient DB issue: keep marketing shell accessible
   }
 
   return (

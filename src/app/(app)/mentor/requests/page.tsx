@@ -1,6 +1,7 @@
 import React from "react";
-import { cookies } from "next/headers";
-import { verifyAccess } from "@/lib/app-tokens";
+import { redirect } from "next/navigation";
+import { verifySessionUser } from "@/lib/dal";
+import { isMentorRole } from "@/lib/token-verify";
 import { connectDB } from "@/lib/db";
 import { MentorshipRequest, MentorCapacity, Mentorship } from "@/lib/models";
 import { StudentProfile } from "@/lib/models/User";
@@ -22,6 +23,11 @@ export const metadata = {
 };
 
 export default async function MentorRequestsPage() {
+  const session = await verifySessionUser();
+  if (!session || !isMentorRole(session.role)) {
+    redirect("/api/v1/auth/clear-session?next=%2Fmentor%2Frequests");
+  }
+
   await connectDB();
 
   const pendingRequests: PendingRequestItem[] = [];
@@ -29,12 +35,9 @@ export default async function MentorRequestsPage() {
   let maxMenteesLimit = MAX_MENTEES_PER_MENTOR;
 
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (token) {
-      const payload = await verifyAccess(token);
-      if (payload?.sub) {
-        const mentorId = payload.sub;
+    {
+      {
+        const mentorId = session.userId;
 
         // 1. Fetch active capacity stats
         activeMenteesCount = await Mentorship.countDocuments({

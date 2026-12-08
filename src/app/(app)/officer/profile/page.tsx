@@ -14,7 +14,7 @@ export default async function OfficerProfilePage() {
 
   if (!res.success || !res.officer || !res.institution) {
     if (!res.success && (res.errorCode === "UNAUTHORIZED" || res.errorCode === "FORBIDDEN")) {
-      redirect("/login");
+      redirect("/api/v1/auth/clear-session?next=%2Fofficer%2Fprofile");
     }
     throw new Error((!res.success && res.error) || "Unable to load officer profile right now.");
   }
