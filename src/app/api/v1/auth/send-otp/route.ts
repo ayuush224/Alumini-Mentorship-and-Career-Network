@@ -1,12 +1,12 @@
 import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { Resend } from "resend";
 import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import { AuthEmailOtp, User } from "@/lib/models";
 import { checkOriginIfPresent, checkRateLimit, rateLimit } from "@/lib/auth-security";
 import { storeRedisOtp } from "@/lib/redis";
-import { REDIS_OTP_TTL_SECONDS } from "@/lib/config";
+import { DEFAULT_INSTITUTION_NAME, REDIS_OTP_TTL_SECONDS } from "@/lib/config";
+import { buildAlmaEmailHtml, buildEmailUrl, escapeHtml, sendAlmaEmail } from "@/lib/email";
 
 export const runtime = "nodejs";
 
@@ -89,38 +89,64 @@ export async function POST(request: Request) {
     // Determine email messaging based on purpose
     const expiryMinutes = Math.round(REDIS_OTP_TTL_SECONDS / 60);
     let subject = "Your Alma verification code";
-    let bodyText = `Your Alma verification code is ${otp}. It expires in ${expiryMinutes} minutes.\n\nIf you did not request this code, you can safely ignore this email.`;
+    let heading = "Verify your email address";
+    let introCopy = `Use the one-time verification code below to complete your ${DEFAULT_INSTITUTION_NAME} Alma registration.`;
+    let footnoteCopy = "If you did not request this code, you can safely ignore this email.";
+    let ctaLabel = "Continue Registration";
+    let ctaPath = "/register";
 
     if (purpose === "login") {
       subject = "Your Alma sign-in code";
-      bodyText = `Your single-use sign-in code for Alma is ${otp}. It expires in ${expiryMinutes} minutes.\n\nUse this code to sign in to your Alma account. If you did not request this, please secure your email account.`;
+      heading = "Your single-use sign-in code";
+      introCopy = "Enter the code below to sign in to your Alma mentorship portal account.";
+      footnoteCopy = "If you did not request this sign-in code, please secure your email account.";
+      ctaLabel = "Open Alma Sign-In";
+      ctaPath = "/login";
     } else if (purpose === "reset-password") {
       subject = "Your Alma password reset code";
-      bodyText = `Your password reset code for Alma is ${otp}. It expires in ${expiryMinutes} minutes.\n\nUse this code to reset your password. If you did not request this, you can safely ignore this message.`;
+      heading = "Reset your password";
+      introCopy = "Use the verification code below to reset the password for your Alma account.";
+      footnoteCopy = "If you did not request a password reset, you can safely ignore this message.";
+      ctaLabel = "Continue to Alma";
+      ctaPath = "/login";
     }
 
+    const portalTargetUrl = buildEmailUrl(ctaPath);
+    const bodyText = `${introCopy}\n\nYour code: ${otp}\nIt expires in ${expiryMinutes} minutes.\n\n${ctaLabel}: ${portalTargetUrl}\n\n${footnoteCopy}`;
+    const bodyHtml = buildAlmaEmailHtml({
+      previewText: `Your Alma code is ${otp}. Expires in ${expiryMinutes} minutes.`,
+      institutionName: DEFAULT_INSTITUTION_NAME,
+      ctaLabel,
+      ctaPath,
+      ctaVariant: "dark",
+      bodyHtml: `
+        <h2 style="margin: 0 0 12px 0; font-size: 20px; font-weight: 700; color: #1c1917;">${escapeHtml(heading)}</h2>
+        <p style="font-size: 15px; margin: 0 0 20px 0; color: #334155;">${escapeHtml(introCopy)}</p>
+        <div style="background-color: #fff7ed; border: 1px solid #fed7aa; border-radius: 12px; padding: 18px 20px; text-align: center; margin: 20px 0;">
+          <p style="margin: 0 0 6px 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: #c2410c;">One-Time Verification Code</p>
+          <p style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: 0.22em; color: #1c1917; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;">${escapeHtml(otp)}</p>
+          <p style="margin: 8px 0 0 0; font-size: 12px; color: #64748b;">Expires in ${expiryMinutes} minutes</p>
+        </div>
+        <p style="font-size: 13px; color: #64748b; margin: 0 0 4px 0;">${escapeHtml(footnoteCopy)}</p>
+      `,
+    });
+
     // Send email using Resend
-    const resendApiKey = process.env.RESEND_API_KEY;
-    const fromEmail = process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev";
+    const sendResult = await sendAlmaEmail({
+      to: normalizedEmail,
+      subject,
+      text: bodyText,
+      html: bodyHtml,
+    });
 
-    if (resendApiKey) {
-      const resend = new Resend(resendApiKey);
-      const { error: resendError } = await resend.emails.send({
-        from: fromEmail,
-        to: [normalizedEmail],
-        subject,
-        text: bodyText,
-      });
-
-      if (resendError) {
-        console.error("Resend dispatch error:", resendError);
-        return NextResponse.json(
-          { error: "Failed to dispatch verification email. Please try again." },
-          { status: 500 }
-        );
-      }
-    } else {
+    if (sendResult.skipped) {
       console.warn("RESEND_API_KEY is not defined. Email dispatch skipped.");
+    } else if (sendResult.error) {
+      console.error("Resend dispatch error:", sendResult.error);
+      return NextResponse.json(
+        { error: "Failed to dispatch verification email. Please try again." },
+        { status: 500 }
+      );
     }
 
     if (process.env.NODE_ENV !== "production") {

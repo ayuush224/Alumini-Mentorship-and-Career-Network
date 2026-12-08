@@ -29,6 +29,11 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { nudgeMentorship, decideVerification } from "@/actions/officer";
+import {
+  PairingParticipantChip,
+  ParticipantProfileModal,
+  type OfficerParticipantTarget,
+} from "./participant-profile-modal";
 
 export interface VerificationPreviewItem {
   id: string;
@@ -44,7 +49,9 @@ export interface VerificationPreviewItem {
 
 export interface PairingPreviewItem {
   id: string;
+  studentId: string;
   studentName: string;
+  mentorId: string;
   mentorName: string;
   daysInactive: number;
   health: "healthy" | "at_risk" | "stalled";
@@ -131,6 +138,9 @@ export function OfficerDashboardView({
   const [verificationsList, setVerificationsList] =
     useState<VerificationPreviewItem[]>(recentVerifications);
   const [pairingsList, setPairingsList] = useState<PairingPreviewItem[]>(recentPairings);
+  const [selectedParticipant, setSelectedParticipant] = useState<OfficerParticipantTarget | null>(
+    null
+  );
 
   const handleQuickNudge = async (pairing: PairingPreviewItem) => {
     setNudgingId(pairing.id);
@@ -219,7 +229,7 @@ export function OfficerDashboardView({
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-stone-100 border border-stone-200/80 text-stone-700 text-xs font-semibold shadow-2xs">
               <Building2 className="w-3.5 h-3.5 text-primary-600" />
-              <span>{officer.institutionName || "Apex Institute of Technology"}</span>
+              <span>{officer.institutionName || "Lovely Professional University"}</span>
               <span className="text-stone-300">&bull;</span>
               <span className="text-stone-600 font-medium">Command Center</span>
             </div>
@@ -659,12 +669,34 @@ export function OfficerDashboardView({
                       key={p.id}
                       className="p-4 rounded-2xl border border-rose-100 bg-rose-50/40 flex items-center justify-between gap-3"
                     >
-                      <div className="min-w-0 space-y-0.5">
-                        <p className="text-xs font-bold text-stone-900 truncate">
-                          {p.studentName}{" "}
-                          <span className="text-stone-400 font-normal">&bull;</span>{" "}
-                          <span className="text-stone-700">{p.mentorName}</span>
-                        </p>
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <PairingParticipantChip
+                            roleType="student"
+                            name={p.studentName}
+                            compact
+                            onClick={() =>
+                              setSelectedParticipant({
+                                userId: p.studentId,
+                                name: p.studentName,
+                                roleType: "student",
+                              })
+                            }
+                          />
+                          <span className="text-stone-400 text-[11px]">paired with</span>
+                          <PairingParticipantChip
+                            roleType="mentor"
+                            name={p.mentorName}
+                            compact
+                            onClick={() =>
+                              setSelectedParticipant({
+                                userId: p.mentorId,
+                                name: p.mentorName,
+                                roleType: "mentor",
+                              })
+                            }
+                          />
+                        </div>
                         <p className="text-[11px] text-rose-700 font-semibold flex items-center gap-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
                           <span>{p.daysInactive} days inactive</span>
@@ -852,6 +884,11 @@ export function OfficerDashboardView({
           )}
         </div>
       </section>
+
+      <ParticipantProfileModal
+        target={selectedParticipant}
+        onClose={() => setSelectedParticipant(null)}
+      />
     </div>
   );
 }

@@ -11,13 +11,14 @@ import { purgeCloudinaryAsset, extractCloudinaryPublicId, cloudinary } from "@/l
 import { invalidateMentorDirectoryCache, verifySessionUser } from "@/lib/dal";
 import { syncMentorProfileToMlService } from "@/lib/recommendation/sync";
 import {
-  serializeStudentProjects,
-  serializeStudentExperience,
-  serializeCodingProfiles,
-  serializeSocialLinks,
-  serializeOtherLinks,
-} from "@/lib/utils/profile-serialization";
+  mapMentorProfileViewData,
+  mapStudentProfileViewData,
+  type MentorPublicProfileViewData,
+  type StudentCareerProfileViewData,
+} from "@/lib/utils/profile-view";
 import { getMentorImpactStats } from "@/lib/utils/mentor-stats";
+
+export type { MentorPublicProfileViewData, StudentCareerProfileViewData };
 
 async function getAuthenticatedCaller(): Promise<{
   userId: string;
@@ -423,10 +424,35 @@ export async function updateMentorProfile(data: {
     if (!caller) return { success: false, error: "Authentication required" };
     const userId = caller.userId;
 
-    const userRecord = await User.findById(userId).select("role institutionId").lean();
+    const [userRecord, existingCapacity] = await Promise.all([
+      User.findById(userId).select("role institutionId").lean(),
+      MentorCapacity.findOne({ mentorId: userId }),
+    ]);
     if (!userRecord || !isMentorRole(userRecord.role)) {
       return { success: false, error: "Forbidden: Only mentor accounts can update mentor profiles." };
     }
+
+    const isOfficerLocked = Boolean(
+      existingCapacity?.pauseSource === "officer" &&
+        (existingCapacity.acceptingRequests === false || existingCapacity.status === "paused")
+    );
+
+    if (isOfficerLocked && data.availability !== undefined && data.availability !== "stopped") {
+      return {
+        success: false,
+        error:
+          "Your mentorship intake was stopped by an Alumni Relations Officer. Only an officer can revoke this stop.",
+      };
+    }
+
+    if (data.maxMentees !== undefined) {
+      const rawMax = Number(data.maxMentees);
+      if (!Number.isFinite(rawMax)) {
+        return { success: false, error: "Invalid mentor capacity number." };
+      }
+    }
+
+    const effectiveAvailability = isOfficerLocked ? "stopped" : data.availability;
 
     const updateFields: Record<string, unknown> = {};
     if (data.headline !== undefined) {
@@ -435,8 +461,8 @@ export async function updateMentorProfile(data: {
     if (data.bio !== undefined) {
       updateFields["mentorProfile.bio"] = data.bio.trim();
     }
-    if (data.availability !== undefined) {
-      updateFields["mentorProfile.availability"] = data.availability;
+    if (effectiveAvailability !== undefined) {
+      updateFields["mentorProfile.availability"] = effectiveAvailability;
     }
 
     if (Object.keys(updateFields).length > 0) {
@@ -448,7 +474,7 @@ export async function updateMentorProfile(data: {
             $set: {
               ...(data.headline !== undefined && { headline: data.headline.trim() }),
               ...(data.bio !== undefined && { bio: data.bio.trim() }),
-              ...(data.availability !== undefined && { availability: data.availability }),
+              ...(effectiveAvailability !== undefined && { availability: effectiveAvailability }),
             },
           },
           { upsert: true }
@@ -457,15 +483,7 @@ export async function updateMentorProfile(data: {
     }
 
     // Handle Capacity & Stopped Status updates safely with MAX_MENTEES_PER_MENTOR ceiling
-    if (data.maxMentees !== undefined || data.availability !== undefined) {
-      if (data.maxMentees !== undefined) {
-        const rawMax = Number(data.maxMentees);
-        if (!Number.isFinite(rawMax)) {
-          return { success: false, error: "Invalid mentor capacity number." };
-        }
-      }
-
-      const existingCapacity = await MentorCapacity.findOne({ mentorId: userId });
+    if (data.maxMentees !== undefined || effectiveAvailability !== undefined) {
       const currentMax = Math.min(existingCapacity?.maxMentees ?? MAX_MENTEES_PER_MENTOR, MAX_MENTEES_PER_MENTOR);
       const currentActive = existingCapacity?.activeMentees ?? 0;
       const newMax =
@@ -474,9 +492,11 @@ export async function updateMentorProfile(data: {
           : currentMax;
 
       let isStopped = false;
-      if (data.availability === "stopped" || data.availability === "waitlist") {
+      if (isOfficerLocked) {
         isStopped = true;
-      } else if (data.availability === "open") {
+      } else if (effectiveAvailability === "stopped" || effectiveAvailability === "waitlist") {
+        isStopped = true;
+      } else if (effectiveAvailability === "open") {
         isStopped = false;
       } else {
         isStopped = existingCapacity?.acceptingRequests === false || existingCapacity?.status === "paused";
@@ -484,14 +504,34 @@ export async function updateMentorProfile(data: {
 
       const calculatedStatus = isStopped ? "paused" : currentActive >= newMax ? "at_capacity" : "available";
 
+      const capacitySetPayload: Record<string, unknown> = {
+        maxMentees: newMax,
+        acceptingRequests: !isStopped,
+        status: calculatedStatus,
+      };
+      const capacityUnsetPayload: Record<string, 1> = {};
+
+      if (!isOfficerLocked) {
+        if (effectiveAvailability === "stopped" || effectiveAvailability === "waitlist") {
+          capacitySetPayload.pauseSource = "mentor";
+          capacitySetPayload.pausedAt = new Date();
+          capacityUnsetPayload.pauseReason = 1;
+          capacityUnsetPayload.pausedBy = 1;
+          capacityUnsetPayload.pausedByName = 1;
+        } else if (effectiveAvailability === "open") {
+          capacityUnsetPayload.pauseSource = 1;
+          capacityUnsetPayload.pauseReason = 1;
+          capacityUnsetPayload.pausedAt = 1;
+          capacityUnsetPayload.pausedBy = 1;
+          capacityUnsetPayload.pausedByName = 1;
+        }
+      }
+
       await MentorCapacity.findOneAndUpdate(
         { mentorId: userId },
         {
-          $set: {
-            maxMentees: newMax,
-            acceptingRequests: !isStopped,
-            status: calculatedStatus,
-          },
+          $set: capacitySetPayload,
+          ...(Object.keys(capacityUnsetPayload).length > 0 ? { $unset: capacityUnsetPayload } : {}),
         },
         { upsert: true, new: true }
       );
@@ -770,50 +810,6 @@ export async function deleteMentorFeaturedWork(title: string) {
 }
 
 
-export interface StudentCareerProfileViewData {
-  studentId: string;
-  name: string;
-  avatarUrl?: string;
-  bannerUrl?: string;
-  bio?: string;
-  major?: string;
-  graduationYear?: number;
-  cgpa?: number;
-  totalPoints: number;
-  skills: string[];
-  projects: Array<{
-    title: string;
-    description?: string;
-    liveLink?: string;
-    githubLink?: string;
-    techStack: string[];
-  }>;
-  experience: Array<{
-    role: string;
-    company: string;
-    startDate?: string | Date;
-    endDate?: string | Date;
-    current?: boolean;
-    description?: string;
-  }>;
-  targetIndustries?: string[];
-  skillsToDevelop?: string[];
-  codingProfiles?: Array<{
-    platform: string;
-    username?: string;
-    url?: string;
-    synced?: boolean;
-  }>;
-  socialLinks?: Array<{
-    platform: string;
-    url: string;
-  }>;
-  otherLinks?: Array<{
-    title: string;
-    url: string;
-  }>;
-}
-
 /**
  * Retrieves the career profile of a student for mentor evaluation.
  * Invariant 2 Enforcement: Strips out private personal email, phone numbers, and addresses.
@@ -869,37 +865,12 @@ export async function getStudentCareerProfile(
       return { success: false, error: "Forbidden: Cross-institution access is not allowed." };
     }
 
-    const embedded = (studentUser.studentProfile || {}) as Record<string, unknown>;
-
-    const careerProfile: StudentCareerProfileViewData = {
+    const careerProfile = mapStudentProfileViewData({
       studentId,
-      name: studentUser.name || "Student Mentee",
-      avatarUrl: (standalone?.avatarUrl as string) || (embedded.avatarUrl as string | undefined),
-      bannerUrl: (standalone?.bannerUrl as string) || (embedded.bannerUrl as string | undefined),
-      bio: (standalone?.bio as string) ?? (embedded.bio as string) ?? "",
-      major: (standalone?.major as string) ?? (embedded.major as string) ?? "Computer Science",
-      graduationYear: (standalone?.graduationYear as number) ?? (embedded.graduationYear as number) ?? (new Date().getFullYear() + 2),
-      cgpa: (standalone?.cgpa as number) ?? (embedded.cgpa as number) ?? undefined,
-      totalPoints: (standalone?.totalPoints as number) ?? (embedded.totalPoints as number) ?? 0,
-      skills: ((standalone?.skills as string[]) || (embedded.skills as string[]) || []),
-      projects: serializeStudentProjects(
-        (standalone?.projects as unknown[]) || (embedded.projects as unknown[]) || []
-      ),
-      experience: serializeStudentExperience(
-        (standalone?.experience as unknown[]) || (embedded.experience as unknown[]) || []
-      ),
-      targetIndustries: ((standalone?.targetIndustries as string[]) || (embedded.targetIndustries as string[]) || []),
-      skillsToDevelop: ((standalone?.skillsToDevelop as string[]) || (embedded.skillsToDevelop as string[]) || []),
-      codingProfiles: serializeCodingProfiles(
-        (standalone?.codingProfiles as unknown[]) || (embedded.codingProfiles as unknown[]) || []
-      ),
-      socialLinks: serializeSocialLinks(
-        (standalone?.socialLinks as unknown[]) || (embedded.socialLinks as unknown[]) || []
-      ),
-      otherLinks: serializeOtherLinks(
-        (standalone?.otherLinks as unknown[]) || (embedded.otherLinks as unknown[]) || []
-      ),
-    };
+      name: studentUser.name,
+      standalone,
+      embedded: (studentUser.studentProfile || {}) as Record<string, unknown>,
+    });
 
     return {
       success: true,
@@ -916,50 +887,6 @@ export async function getStudentCareerProfile(
 
 
 // ============================================================================
-export interface MentorPublicProfileViewData {
-  mentorId: string;
-  name: string;
-  avatarUrl?: string;
-  bannerUrl?: string;
-  headline?: string;
-  company: string;
-  jobTitle: string;
-  industry: string;
-  department?: string;
-  graduationYear?: number;
-  bio?: string;
-  availability: "open" | "waitlist";
-  expertiseTags: string[];
-  skills: Array<{ name: string; endorsements: number }>;
-  mentorshipAreas: Array<{ title: string; description?: string; icon?: string }>;
-  experience: Array<{
-    role: string;
-    company: string;
-    type?: string;
-    location?: string;
-    startDate?: string | Date;
-    endDate?: string | Date;
-    bullets?: string[];
-    skills?: string[];
-  }>;
-  featuredWork: Array<{
-    title: string;
-    description?: string;
-    thumbnailUrl?: string;
-    tags?: string[];
-    link?: string;
-  }>;
-  capacity?: {
-    maxMentees: number;
-    activeMentees: number;
-    remainingSpots: number;
-    status: string;
-    acceptingRequests: boolean;
-  };
-  totalMentees?: number;
-  sessionsCompleted?: number;
-}
-
 const DEMO_MENTOR_PROFILES: Record<string, MentorPublicProfileViewData> = {
   "m-priya-nair": {
     mentorId: "m-priya-nair",
@@ -1443,120 +1370,15 @@ export async function getMentorPublicProfile(
         acceptingRequests?: boolean;
       } | null>,
     ]);
-    const embedded = (mentorUser.mentorProfile || {}) as Record<string, unknown>;
-
-    const maxMentees = capacityDoc?.maxMentees ?? (standalone?.totalMentees as number) ?? 3;
-    const activeMentees = capacityDoc?.activeMentees ?? 0;
-    const remainingSpots = Math.max(0, maxMentees - activeMentees);
-    const impactStats = await getMentorImpactStats(mentorId, activeMentees);
-
-    const expertiseTags = (standalone?.expertiseTags as string[]) || (embedded.expertiseTags as string[]) || [
-      "Software Engineering",
-      "Career Strategy",
-    ];
-
-    interface RawSkill {
-      name?: string;
-      endorsements?: number;
-    }
-    const rawSkills = ((standalone?.skills as RawSkill[]) || (embedded.skills as RawSkill[]) || []);
-    const skills = rawSkills.length > 0
-      ? rawSkills.map((s) => ({ name: String(s.name || ""), endorsements: Number(s.endorsements || 1) }))
-      : expertiseTags.map((tag) => ({ name: tag, endorsements: 5 }));
-
-    interface RawMentorshipArea {
-      title?: string;
-      description?: string;
-      icon?: string;
-    }
-    const rawAreas = ((standalone?.mentorshipAreas as RawMentorshipArea[]) || (embedded.mentorshipAreas as RawMentorshipArea[]) || []);
-    const mentorshipAreas = rawAreas.length > 0
-      ? rawAreas.map((a) => ({
-          title: String(a.title || ""),
-          description: a.description ? String(a.description) : undefined,
-          icon: a.icon ? String(a.icon) : undefined,
-        }))
-      : [
-          {
-            title: "Career Navigation & Industry Transitions",
-            description: "Guidance on resumes, interview preparation, and negotiating entry-level and junior roles.",
-          },
-          {
-            title: "Technical Mentorship & Code Quality",
-            description: "Architectural advice, code reviews, and scaling applications to production grade.",
-          },
-        ];
-
-    interface RawExperience {
-      role?: string;
-      company?: string;
-      type?: string;
-      location?: string;
-      startDate?: Date | string;
-      endDate?: Date | string;
-      bullets?: string[];
-      skills?: string[];
-    }
-    const rawExp = ((standalone?.experience as RawExperience[]) || (embedded.experience as RawExperience[]) || []);
-    const experience = rawExp.map((exp) => ({
-      role: String(exp.role || ""),
-      company: String(exp.company || ""),
-      type: exp.type ? String(exp.type) : undefined,
-      location: exp.location ? String(exp.location) : undefined,
-      startDate: exp.startDate instanceof Date ? exp.startDate.toISOString() : (exp.startDate ? String(exp.startDate) : undefined),
-      endDate: exp.endDate instanceof Date ? exp.endDate.toISOString() : (exp.endDate ? String(exp.endDate) : undefined),
-      bullets: Array.isArray(exp.bullets) ? exp.bullets.map(String) : [],
-      skills: Array.isArray(exp.skills) ? exp.skills.map(String) : [],
-    }));
-
-    interface RawFeaturedWork {
-      title?: string;
-      description?: string;
-      thumbnailUrl?: string;
-      tags?: string[];
-      link?: string;
-    }
-    const rawWork = ((standalone?.featuredWork as RawFeaturedWork[]) || (embedded.featuredWork as RawFeaturedWork[]) || []);
-    const featuredWork = rawWork.map((w) => ({
-      title: String(w.title || ""),
-      description: w.description ? String(w.description) : undefined,
-      thumbnailUrl: w.thumbnailUrl ? String(w.thumbnailUrl) : undefined,
-      tags: Array.isArray(w.tags) ? w.tags.map(String) : [],
-      link: w.link ? String(w.link) : undefined,
-    }));
-
-    const jobTitle = (standalone?.jobTitle as string) || (embedded.jobTitle as string) || "Senior Engineer";
-    const company = (standalone?.company as string) || (embedded.company as string) || "Alumni Organization";
-    const industry = (standalone?.industry as string) || (embedded.industry as string) || "Technology";
-
-    const profile: MentorPublicProfileViewData = {
+    const impactStats = await getMentorImpactStats(mentorId, capacityDoc?.activeMentees ?? 0);
+    const profile = mapMentorProfileViewData({
       mentorId,
-      name: mentorUser.name || "Alumni Mentor",
-      avatarUrl: (standalone?.avatarUrl as string) || (embedded.avatarUrl as string | undefined),
-      bannerUrl: (standalone?.bannerUrl as string) || (embedded.bannerUrl as string | undefined),
-      headline: (standalone?.headline as string) || (embedded.headline as string) || `${jobTitle} at ${company}`,
-      company,
-      jobTitle,
-      industry,
-      department: (standalone?.department as string) || "Computer Science",
-      graduationYear: (standalone?.graduationYear as number) || 2020,
-      bio: (standalone?.bio as string) || (embedded.bio as string) || "Dedicated alumni mentor passionate about helping students navigate technical careers, system architecture, and professional growth.",
-      availability: (standalone?.availability as "open" | "waitlist") || (embedded.availability as "open" | "waitlist") || "open",
-      expertiseTags,
-      skills,
-      mentorshipAreas,
-      experience,
-      featuredWork,
-      capacity: {
-        maxMentees,
-        activeMentees,
-        remainingSpots,
-        status: capacityDoc?.status || (remainingSpots > 0 ? "available" : "at_capacity"),
-        acceptingRequests: capacityDoc?.acceptingRequests ?? (remainingSpots > 0),
-      },
-      totalMentees: impactStats.totalMentees,
-      sessionsCompleted: impactStats.sessionsCompleted,
-    };
+      name: mentorUser.name,
+      standalone,
+      embedded: (mentorUser.mentorProfile || {}) as Record<string, unknown>,
+      capacityDoc,
+      impactStats,
+    });
 
     return {
       success: true,
