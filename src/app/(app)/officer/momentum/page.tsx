@@ -1,4 +1,5 @@
 import React from "react";
+import { redirect } from "next/navigation";
 import { getMomentumPairings } from "@/actions/officer";
 import { RelationshipMomentum } from "../_components/relationship-momentum";
 import { Activity } from "lucide-react";
@@ -11,6 +12,9 @@ export const metadata = {
 
 export default async function MomentumPage() {
   const res = await getMomentumPairings();
+  if (!res.success && (res.errorCode === "UNAUTHORIZED" || res.errorCode === "FORBIDDEN")) {
+    redirect("/api/v1/auth/clear-session?next=%2Fofficer%2Fmomentum");
+  }
   const pairings = res.pairings || [];
 
   return (

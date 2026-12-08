@@ -1,7 +1,6 @@
 import React from "react";
 import mongoose from "mongoose";
-import { cookies } from "next/headers";
-import { verifyAccess } from "@/lib/app-tokens";
+import { redirect } from "next/navigation";
 import { connectDB } from "@/lib/db";
 import { Session } from "@/lib/models/Mentorship";
 import { MentorSession } from "@/lib/models/MentorSession";
@@ -9,7 +8,13 @@ import { MentorProfile } from "@/lib/models/User";
 import { Goal, Action } from "@/lib/models/Tasks";
 import { serializeSession } from "@/lib/session-service";
 import { calculateSessionInterval } from "@/lib/utils/scheduling";
-import { getCachedUser, getCachedStudentProfile, getCachedActiveMentorships } from "@/lib/dal";
+import {
+  getCachedUser,
+  getCachedStudentProfile,
+  getCachedActiveMentorships,
+  verifySessionUser,
+} from "@/lib/dal";
+import { isStudentRole } from "@/lib/token-verify";
 import {
   StudentDashboardView,
   UpcomingSessionData,
@@ -24,6 +29,11 @@ export const metadata = {
 };
 
 export default async function StudentDashboardPage() {
+  const session = await verifySessionUser();
+  if (!session || !isStudentRole(session.role)) {
+    redirect("/api/v1/auth/clear-session?next=%2Fstudent%2Fdashboard");
+  }
+
   await connectDB();
 
   let studentName = "Student";
@@ -39,12 +49,9 @@ export default async function StudentDashboardPage() {
   let tasks: DashboardTaskItem[] = [];
 
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (token) {
-      const payload = await verifyAccess(token);
-      if (payload?.sub) {
-        const studentId = payload.sub;
+    const studentId = session.userId;
+    {
+      {
         const now = new Date();
         const nowMs = now.getTime();
         const lookbackWindow = new Date(nowMs - 24 * 60 * 60 * 1000);

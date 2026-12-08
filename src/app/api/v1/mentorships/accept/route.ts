@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import mongoose from "mongoose";
-import { connectDB, startSafeTransaction } from "@/lib/db";
+import { connectDB, startSafeTransaction, isDatabaseUnavailableError } from "@/lib/db";
 import { MentorshipRequest, MentorCapacity, Mentorship } from "@/lib/models";
-import { extractAuthenticatedUser } from "@/lib/app-tokens";
+import { requireAuthenticatedDbUser } from "@/lib/app-tokens";
 import { checkOriginIfPresent, rateLimit } from "@/lib/auth-security";
+import { isMentorRole } from "@/lib/token-verify";
 import { MAX_MENTEES_PER_MENTOR, MAX_MENTORS_PER_STUDENT } from "@/lib/config";
 import { invalidateMentorDirectoryCache } from "@/lib/dal";
 import { acquireMentorLock, releaseMentorLock } from "@/lib/redis";
@@ -32,12 +33,24 @@ export async function POST(request: Request) {
 
     await connectDB();
 
-    const authUser = await extractAuthenticatedUser(request);
-    if (!authUser) {
+    const dbAuth = await requireAuthenticatedDbUser(request);
+    if (!dbAuth) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
+    if (!isMentorRole(dbAuth.role)) {
+      return NextResponse.json(
+        { error: "Forbidden: Only mentors can accept mentorship requests" },
+        { status: 403 }
+      );
+    }
+    if (!dbAuth.isVerified || dbAuth.verificationStatus !== "verified") {
+      return NextResponse.json(
+        { error: "Forbidden: Mentor account must be verified before accepting requests" },
+        { status: 403 }
+      );
+    }
 
-    const mentorId = authUser.sub as string;
+    const mentorId = dbAuth.userId;
 
     const body = await request.json().catch(() => null);
     const parsed = acceptBodySchema.safeParse(body);
@@ -99,7 +112,7 @@ export async function POST(request: Request) {
     }
 
     // Verify authorized user is the designated mentor
-    if (String(mentorshipRequest.mentorId) !== authUser.sub) {
+    if (String(mentorshipRequest.mentorId) !== dbAuth.userId) {
       if (session) {
         await session.abortTransaction();
         session.endSession();
@@ -238,7 +251,7 @@ export async function POST(request: Request) {
       try {
         // 4. Atomically transition request status from 'pending' to 'accepted'
         const updatedRequest = await MentorshipRequest.findOneAndUpdate(
-          { _id: requestId, mentorId: authUser.sub, status: "pending" },
+          { _id: requestId, mentorId: dbAuth.userId, status: "pending" },
           { $set: { status: "accepted" } },
           { new: true, ...(session ? { session } : {}) }
         );
@@ -267,7 +280,7 @@ export async function POST(request: Request) {
             }
           ).catch(() => {});
           await MentorshipRequest.updateOne(
-            { _id: requestId, mentorId: authUser.sub, status: "accepted" },
+            { _id: requestId, mentorId: dbAuth.userId, status: "accepted" },
             { $set: { status: "pending" } }
           ).catch(() => {});
         }
@@ -282,14 +295,14 @@ export async function POST(request: Request) {
     }
 
     // Invalidate distributed mentor directory cache & sync updated capacity slots (non-fatal post-commit)
-    await invalidateMentorDirectoryCache().catch(() => {});
+    await invalidateMentorDirectoryCache(dbAuth.institutionId).catch(() => {});
     void syncMentorProfileToMlService(mentorId).catch(() => {});
 
     return NextResponse.json(
       {
         message: "Mentorship request accepted successfully",
         mentorship: newMentorship,
-        request: mentorshipRequest,
+        request: { ...mentorshipRequest.toObject(), status: "accepted" },
       },
       { status: 200 }
     );
@@ -304,6 +317,12 @@ export async function POST(request: Request) {
       } catch {
         // Session already aborted or terminated
       }
+    }
+    if (isDatabaseUnavailableError(error)) {
+      return NextResponse.json(
+        { error: "Database service temporarily unavailable" },
+        { status: 503 }
+      );
     }
     console.error("Mentorship accept error:", error);
     return NextResponse.json(

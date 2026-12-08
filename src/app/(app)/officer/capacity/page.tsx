@@ -1,4 +1,5 @@
 import React from "react";
+import { redirect } from "next/navigation";
 import { getMentorCapacitiesData } from "@/actions/officer";
 import { CapacityWatchdog } from "../_components/capacity-watchdog";
 import { Users } from "lucide-react";
@@ -11,6 +12,9 @@ export const metadata = {
 
 export default async function CapacityPage() {
   const res = await getMentorCapacitiesData();
+  if (!res.success && (res.errorCode === "UNAUTHORIZED" || res.errorCode === "FORBIDDEN")) {
+    redirect("/api/v1/auth/clear-session?next=%2Fofficer%2Fcapacity");
+  }
   const mentors = res.mentors || [];
 
   return (

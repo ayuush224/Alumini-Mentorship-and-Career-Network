@@ -11,13 +11,53 @@ export interface VerifiedTokenPayload extends JWTPayload {
 const DEFAULT_SECRET = "default_development_secret_change_me";
 const SAFE_HOST_PATTERN = /^(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)(:\d+)?$/;
 
+function getConfiguredTrustedHosts(): Set<string> {
+  const hosts = new Set<string>();
+  const rawOrigins = process.env.AUTH_TRUSTED_ORIGINS || "";
+  for (const raw of rawOrigins.split(",")) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    try {
+      hosts.add(new URL(trimmed).host.toLowerCase());
+    } catch {
+      hosts.add(trimmed.toLowerCase());
+    }
+  }
+  if (process.env.BETTER_AUTH_URL) {
+    try {
+      hosts.add(new URL(process.env.BETTER_AUTH_URL).host.toLowerCase());
+    } catch {
+      // Ignore malformed BETTER_AUTH_URL
+    }
+  }
+  return hosts;
+}
+
+function isTrustedForwardedHost(candidateHost: string, parsedUrlHost?: string): boolean {
+  if (!SAFE_HOST_PATTERN.test(candidateHost)) return false;
+  const normalized = candidateHost.toLowerCase();
+  if (parsedUrlHost && normalized === parsedUrlHost.toLowerCase()) return true;
+  const configured = getConfiguredTrustedHosts();
+  if (configured.has(normalized)) return true;
+  if (process.env.NODE_ENV !== "production" && !process.env.AUTH_TRUSTED_ORIGINS) {
+    return (
+      normalized.startsWith("localhost") ||
+      normalized.startsWith("127.0.0.1") ||
+      normalized.startsWith("[::1]")
+    );
+  }
+  return false;
+}
+
 export function getEffectiveRequestOrigins(request: Request): string[] {
   const origins = new Set<string>();
   let requestProtocol = "http:";
+  let parsedUrlHost: string | undefined;
 
   try {
     const parsedUrl = new URL(request.url);
     requestProtocol = parsedUrl.protocol;
+    parsedUrlHost = parsedUrl.host;
     origins.add(parsedUrl.origin);
   } catch {
     // Ignore malformed request.url
@@ -36,7 +76,7 @@ export function getEffectiveRequestOrigins(request: Request): string[] {
   }
 
   const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  if (forwardedHost && SAFE_HOST_PATTERN.test(forwardedHost)) {
+  if (forwardedHost && isTrustedForwardedHost(forwardedHost, parsedUrlHost)) {
     origins.add(`${effectiveProto}//${forwardedHost}`);
   }
 
@@ -47,10 +87,12 @@ export function getEffectiveRequestOrigin(request: Request): string {
   const forwardedProtoRaw = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
   let requestProtocol = "http:";
   let fallbackOrigin = "http://localhost:3000";
+  let parsedUrlHost: string | undefined;
 
   try {
     const parsedUrl = new URL(request.url);
     requestProtocol = parsedUrl.protocol;
+    parsedUrlHost = parsedUrl.host;
     fallbackOrigin = parsedUrl.origin;
   } catch {
     // Keep fallbackOrigin
@@ -62,7 +104,7 @@ export function getEffectiveRequestOrigin(request: Request): string {
       : requestProtocol;
 
   const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  if (forwardedHost && SAFE_HOST_PATTERN.test(forwardedHost)) {
+  if (forwardedHost && isTrustedForwardedHost(forwardedHost, parsedUrlHost)) {
     return `${effectiveProto}//${forwardedHost}`;
   }
 
@@ -199,6 +241,32 @@ export async function verifyAccessToken(token: string | undefined | null): Promi
   }
 }
 
+const AUTH_COOKIE_NAMES = [
+  "access_token",
+  "refresh_token",
+  "better-auth.session_token",
+  "better-auth.session_data",
+  "better-auth.two_factor",
+  "__Secure-better-auth.session_token",
+  "__Secure-better-auth.session_data",
+  "__Secure-better-auth.two_factor",
+  "csrf_token",
+] as const;
+
+export function hasAnyAuthCookie(request: NextRequest | Request): boolean {
+  if ("cookies" in request && typeof request.cookies?.get === "function") {
+    return AUTH_COOKIE_NAMES.some((name) => Boolean(request.cookies.get(name)?.value));
+  }
+  const cookieHeader = request.headers.get("cookie") || "";
+  if (!cookieHeader) return false;
+  return AUTH_COOKIE_NAMES.some((name) =>
+    cookieHeader.split(";").some((part) => {
+      const [rawName, ...rest] = part.trim().split("=");
+      return rawName === name && rest.join("=").length > 0;
+    })
+  );
+}
+
 /**
  * Purges all authentication session and CSRF cookies from an outgoing HTTP response.
  * Sets maxAge=0 and expires in the past with path=/ to ensure the browser discards them.
@@ -218,6 +286,7 @@ export function clearResponseAuthCookies(response: NextResponse, request?: Reque
   response.cookies.set("refresh_token", "", clearHttpOnlyOptions);
   response.cookies.set("better-auth.session_token", "", clearHttpOnlyOptions);
   response.cookies.set("better-auth.session_data", "", clearHttpOnlyOptions);
+  response.cookies.set("better-auth.two_factor", "", clearHttpOnlyOptions);
   response.cookies.set("csrf_token", "", {
     path: "/",
     maxAge: 0,
@@ -227,7 +296,7 @@ export function clearResponseAuthCookies(response: NextResponse, request?: Reque
     secure,
   });
 
-  // Only emit __Secure- prefixed deletions when the connection/host supports Secure cookies
+  // Always emit __Secure- prefixed deletions in production or when connection/host supports Secure cookies
   let isLocalhost = false;
   if (request) {
     try {
@@ -237,13 +306,14 @@ export function clearResponseAuthCookies(response: NextResponse, request?: Reque
     }
   }
 
-  if (secure || isSecureRequest(request) || isLocalhost) {
+  if (process.env.NODE_ENV === "production" || secure || isSecureRequest(request) || isLocalhost) {
     const clearSecureOptions = {
       ...clearHttpOnlyOptions,
       secure: true,
     };
     response.cookies.set("__Secure-better-auth.session_token", "", clearSecureOptions);
     response.cookies.set("__Secure-better-auth.session_data", "", clearSecureOptions);
+    response.cookies.set("__Secure-better-auth.two_factor", "", clearSecureOptions);
   }
 }
 
@@ -290,7 +360,7 @@ export function isOfficerRole(role?: string): boolean {
 }
 
 export function isStudentRole(role?: string): boolean {
-  if (!role) return true; // Default role is student
+  if (!role) return false;
   const normalized = role.toLowerCase();
   return normalized === "student";
 }

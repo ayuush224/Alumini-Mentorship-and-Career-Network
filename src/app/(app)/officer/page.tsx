@@ -15,7 +15,7 @@ export default async function OfficerPage() {
 
   if (!dashRes.success) {
     if (dashRes.errorCode === "UNAUTHORIZED" || dashRes.errorCode === "FORBIDDEN") {
-      redirect("/login");
+      redirect("/api/v1/auth/clear-session?next=%2Fofficer");
     }
     throw new Error(dashRes.error || "Unable to load officer dashboard right now.");
   }

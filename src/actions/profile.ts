@@ -1,16 +1,14 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { User, StudentProfile, MentorProfile } from "@/lib/models/User";
 import { MentorCapacity, Mentorship, MentorshipRequest } from "@/lib/models/Mentorship";
 import { MAX_MENTEES_PER_MENTOR } from "@/lib/config";
-import { isMentorRole, isOfficerRole } from "@/lib/token-verify";
-import { verifyAccess } from "@/lib/app-tokens";
+import { isMentorRole, isOfficerRole, isStudentRole } from "@/lib/token-verify";
 import { purgeCloudinaryAsset, extractCloudinaryPublicId, cloudinary } from "@/lib/cloudinary";
-import { invalidateMentorDirectoryCache } from "@/lib/dal";
+import { invalidateMentorDirectoryCache, verifySessionUser } from "@/lib/dal";
 import { syncMentorProfileToMlService } from "@/lib/recommendation/sync";
 import {
   serializeStudentProjects,
@@ -23,28 +21,37 @@ import { getMentorImpactStats } from "@/lib/utils/mentor-stats";
 
 async function getAuthenticatedCaller(): Promise<{
   userId: string;
-  role?: string;
-  institutionId?: string;
+  role: string;
+  institutionId: string;
+  isVerified: boolean;
+  verificationStatus: string;
 } | null> {
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (!token) return null;
-    const payload = await verifyAccess(token);
-    if (!payload?.sub) return null;
-    return {
-      userId: String(payload.sub),
-      role: payload.role,
-      institutionId: payload.institutionId,
-    };
-  } catch {
-    return null;
-  }
+  const session = await verifySessionUser();
+  if (!session) return null;
+  return {
+    userId: session.userId,
+    role: session.role,
+    institutionId: session.institutionId,
+    isVerified: session.isVerified,
+    verificationStatus: session.verificationStatus,
+  };
 }
 
 async function getAuthenticatedUserId(): Promise<string | null> {
   const caller = await getAuthenticatedCaller();
   return caller?.userId ?? null;
+}
+
+async function getAuthenticatedStudentId(): Promise<string | null> {
+  const caller = await getAuthenticatedCaller();
+  if (!caller || !isStudentRole(caller.role)) return null;
+  return caller.userId;
+}
+
+async function getAuthenticatedMentorId(): Promise<string | null> {
+  const caller = await getAuthenticatedCaller();
+  if (!caller || !isMentorRole(caller.role)) return null;
+  return caller.userId;
 }
 
 // ============================================================================
@@ -162,8 +169,8 @@ export async function updateBannerUrl(url: string, newPublicId?: string) {
 export async function updateStudentBio(bio: string) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedStudentId();
+    if (!userId) return { success: false, error: "Student authentication required" };
     const cleanBio = typeof bio === "string" ? bio.trim() : "";
 
     await Promise.all([
@@ -186,8 +193,8 @@ export async function updateStudentEducation(data: {
 }) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedStudentId();
+    if (!userId) return { success: false, error: "Student authentication required" };
 
     const updateFields: Record<string, unknown> = {};
     const standaloneFields: Record<string, unknown> = {};
@@ -225,8 +232,8 @@ export async function updateStudentEducation(data: {
 export async function addStudentSkill(skill: string) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedStudentId();
+    if (!userId) return { success: false, error: "Student authentication required" };
 
     const cleanSkill = typeof skill === "string" ? skill.trim() : "";
     if (!cleanSkill) return { success: false, error: "Skill name is required" };
@@ -251,8 +258,8 @@ export async function addStudentSkill(skill: string) {
 export async function removeStudentSkill(skill: string) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedStudentId();
+    if (!userId) return { success: false, error: "Student authentication required" };
 
     await Promise.all([
       User.findByIdAndUpdate(userId, { $pull: { "studentProfile.skills": skill } }),
@@ -276,8 +283,8 @@ export async function addStudentProject(project: {
 }) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedStudentId();
+    if (!userId) return { success: false, error: "Student authentication required" };
 
     if (!project.title?.trim()) return { success: false, error: "Project title is required" };
 
@@ -309,8 +316,8 @@ export async function addStudentProject(project: {
 export async function deleteStudentProject(title: string) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedStudentId();
+    if (!userId) return { success: false, error: "Student authentication required" };
 
     await Promise.all([
       User.findByIdAndUpdate(userId, {
@@ -340,8 +347,8 @@ export async function addStudentExperience(exp: {
 }) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedStudentId();
+    if (!userId) return { success: false, error: "Student authentication required" };
 
     if (!exp.role?.trim() || !exp.company?.trim()) {
       return { success: false, error: "Role and company are required" };
@@ -379,8 +386,8 @@ export async function addStudentExperience(exp: {
 export async function deleteStudentExperience(company: string, role: string) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedStudentId();
+    if (!userId) return { success: false, error: "Student authentication required" };
 
     await Promise.all([
       User.findByIdAndUpdate(userId, {
@@ -511,8 +518,8 @@ export async function updateMentorCapacity(maxMentees: number) {
 export async function addMentorSkill(name: string) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedMentorId();
+    if (!userId) return { success: false, error: "Mentor authentication required" };
 
     const cleanName = typeof name === "string" ? name.trim() : "";
     if (!cleanName) return { success: false, error: "Skill name is required" };
@@ -540,8 +547,8 @@ export async function addMentorSkill(name: string) {
 export async function removeMentorSkill(name: string) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedMentorId();
+    if (!userId) return { success: false, error: "Mentor authentication required" };
 
     await Promise.all([
       User.findByIdAndUpdate(userId, {
@@ -569,8 +576,8 @@ export async function addMentorshipArea(area: {
 }) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedMentorId();
+    if (!userId) return { success: false, error: "Mentor authentication required" };
 
     if (!area.title?.trim()) return { success: false, error: "Title is required" };
 
@@ -601,8 +608,8 @@ export async function addMentorshipArea(area: {
 export async function deleteMentorshipArea(title: string) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedMentorId();
+    if (!userId) return { success: false, error: "Mentor authentication required" };
 
     await Promise.all([
       User.findByIdAndUpdate(userId, {
@@ -635,8 +642,8 @@ export async function addMentorExperience(exp: {
 }) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedMentorId();
+    if (!userId) return { success: false, error: "Mentor authentication required" };
 
     if (!exp.role?.trim() || !exp.company?.trim()) {
       return { success: false, error: "Role and company are required" };
@@ -677,8 +684,8 @@ export async function addMentorExperience(exp: {
 export async function deleteMentorExperience(company: string, role: string) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedMentorId();
+    if (!userId) return { success: false, error: "Mentor authentication required" };
 
     await Promise.all([
       User.findByIdAndUpdate(userId, {
@@ -708,8 +715,8 @@ export async function addMentorFeaturedWork(work: {
 }) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedMentorId();
+    if (!userId) return { success: false, error: "Mentor authentication required" };
 
     if (!work.title?.trim()) return { success: false, error: "Title is required" };
 
@@ -741,8 +748,8 @@ export async function addMentorFeaturedWork(work: {
 export async function deleteMentorFeaturedWork(title: string) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedMentorId();
+    if (!userId) return { success: false, error: "Mentor authentication required" };
 
     await Promise.all([
       User.findByIdAndUpdate(userId, {
@@ -830,7 +837,13 @@ export async function getStudentCareerProfile(
     }
 
     const callerId = caller.userId;
-    if (callerId !== studentId && !isOfficerRole(caller.role)) {
+    if (callerId === studentId) {
+      if (!isStudentRole(caller.role)) {
+        return { success: false, error: "Forbidden: Invalid role for student career profile." };
+      }
+    } else if (isOfficerRole(caller.role)) {
+      // Tenant isolation checked below after loading studentUser
+    } else if (isMentorRole(caller.role) && caller.isVerified && caller.verificationStatus === "verified") {
       const [hasPairing, hasPendingReq] = await Promise.all([
         Mentorship.findOne({ mentorId: callerId, studentId, status: { $in: ["active", "completed"] } }).lean(),
         MentorshipRequest.findOne({ mentorId: callerId, studentId, status: { $in: ["pending", "accepted"] } }).lean(),
@@ -838,14 +851,22 @@ export async function getStudentCareerProfile(
       if (!hasPairing && !hasPendingReq) {
         return { success: false, error: "Forbidden: You are not authorized to view this student profile." };
       }
+    } else {
+      return { success: false, error: "Forbidden: You are not authorized to view this student profile." };
     }
 
     const [studentUser, standalone] = await Promise.all([
-      User.findById(studentId).select("name studentProfile").lean(),
+      User.findById(studentId).select("name role institutionId studentProfile").lean(),
       StudentProfile.findOne({ userId: studentId }).lean() as Promise<Record<string, unknown> | null>,
     ]);
-    if (!studentUser) {
+    if (!studentUser || !isStudentRole(studentUser.role)) {
       return { success: false, error: "Student profile not found." };
+    }
+    if (
+      callerId !== studentId &&
+      (studentUser.institutionId || "INST-001") !== caller.institutionId
+    ) {
+      return { success: false, error: "Forbidden: Cross-institution access is not allowed." };
     }
 
     const embedded = (studentUser.studentProfile || {}) as Record<string, unknown>;
@@ -1353,7 +1374,16 @@ export async function getMentorPublicProfile(
   error?: string;
 }> {
   try {
-    // 1. Check demo mentor catalog first
+    await connectDB();
+    const caller = await getAuthenticatedCaller();
+    if (!caller) {
+      return { success: false, error: "Authentication required." };
+    }
+    if (!isStudentRole(caller.role)) {
+      return { success: false, error: "Forbidden: Only students can access mentor discovery profiles." };
+    }
+
+    // 1. Check demo mentor catalog when viewing demo seed cards
     if (DEMO_MENTOR_PROFILES[mentorId]) {
       return {
         success: true,
@@ -1371,11 +1401,9 @@ export async function getMentorPublicProfile(
       return { success: false, error: "Invalid mentor identifier." };
     }
 
-    await connectDB();
-
-    // 2. Query MongoDB user record (Strict projection to prevent contact detail leakage)
+    // 2. Query MongoDB user record (Strict projection + role/verified/tenant isolation)
     const mentorUser = await User.findById(mentorId)
-      .select("name role mentorProfile isVerified verificationStatus")
+      .select("name role institutionId mentorProfile isVerified verificationStatus")
       .lean();
 
     if (!mentorUser) {
@@ -1389,28 +1417,17 @@ export async function getMentorPublicProfile(
       return { success: false, error: "Mentor profile not found." };
     }
 
-    // Check if requester is privileged viewer (self or staff)
-    let isPrivilegedViewer = false;
-    try {
-      const cookieStore = await cookies();
-      const token = cookieStore.get("access_token")?.value;
-      if (token) {
-        const payload = await verifyAccess(token);
-        if (
-          payload?.sub === mentorId ||
-          payload?.role === "administrator" ||
-          payload?.role === "alumni_relations_officer"
-        ) {
-          isPrivilegedViewer = true;
-        }
-      }
-    } catch {
-      // Ignore
+    if (!isMentorRole(mentorUser.role)) {
+      return { success: false, error: "Mentor profile not found." };
+    }
+
+    if ((mentorUser.institutionId || "INST-001") !== caller.institutionId) {
+      return { success: false, error: "Forbidden: Cross-institution mentor access is not allowed." };
     }
 
     const isVerified =
       mentorUser.isVerified === true && mentorUser.verificationStatus === "verified";
-    if (!isVerified && !isPrivilegedViewer) {
+    if (!isVerified) {
       return {
         success: false,
         error: "This alumni mentor is pending verification and is not publicly visible yet.",
@@ -1562,8 +1579,8 @@ export async function updateStudentCodingProfiles(
 ) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedStudentId();
+    if (!userId) return { success: false, error: "Student authentication required" };
 
     await Promise.all([
       User.findByIdAndUpdate(userId, {
@@ -1587,8 +1604,8 @@ export async function updateStudentCodingProfiles(
 export async function addStudentSocialLink(platform: string, url: string) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedStudentId();
+    if (!userId) return { success: false, error: "Student authentication required" };
 
     const link = { platform: String(platform || "").trim(), url: String(url || "").trim() };
     await Promise.all([
@@ -1613,8 +1630,8 @@ export async function addStudentSocialLink(platform: string, url: string) {
 export async function removeStudentSocialLink(url: string) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedStudentId();
+    if (!userId) return { success: false, error: "Student authentication required" };
 
     await Promise.all([
       User.findByIdAndUpdate(userId, {
@@ -1637,8 +1654,8 @@ export async function removeStudentSocialLink(url: string) {
 export async function addStudentOtherLink(title: string, url: string) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedStudentId();
+    if (!userId) return { success: false, error: "Student authentication required" };
 
     const link = { title: String(title || "").trim(), url: String(url || "").trim() };
     await Promise.all([
@@ -1663,8 +1680,8 @@ export async function addStudentOtherLink(title: string, url: string) {
 export async function removeStudentOtherLink(url: string) {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUserId();
-    if (!userId) return { success: false, error: "Authentication required" };
+    const userId = await getAuthenticatedStudentId();
+    if (!userId) return { success: false, error: "Student authentication required" };
 
     await Promise.all([
       User.findByIdAndUpdate(userId, {

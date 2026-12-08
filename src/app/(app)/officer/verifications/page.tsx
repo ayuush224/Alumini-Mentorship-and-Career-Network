@@ -1,4 +1,5 @@
 import React from "react";
+import { redirect } from "next/navigation";
 import { getVerificationRequests } from "@/actions/officer";
 import { VerificationQueue } from "../_components/verification-queue";
 import { ShieldCheck } from "lucide-react";
@@ -11,6 +12,9 @@ export const metadata = {
 
 export default async function VerificationsPage() {
   const res = await getVerificationRequests("all");
+  if (!res.success && (res.errorCode === "UNAUTHORIZED" || res.errorCode === "FORBIDDEN")) {
+    redirect("/api/v1/auth/clear-session?next=%2Fofficer%2Fverifications");
+  }
   const requests = res.requests || [];
 
   return (

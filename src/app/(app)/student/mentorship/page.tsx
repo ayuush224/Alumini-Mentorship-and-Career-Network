@@ -1,6 +1,5 @@
 import React from "react";
 import Link from "next/link";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import mongoose from "mongoose";
 import {
@@ -12,7 +11,8 @@ import {
   ShieldCheck,
   Send,
 } from "lucide-react";
-import { verifyAccess } from "@/lib/app-tokens";
+import { verifySessionUser } from "@/lib/dal";
+import { isStudentRole } from "@/lib/token-verify";
 import { connectDB } from "@/lib/db";
 import { MentorProfile } from "@/lib/models/User";
 import { Mentorship, MentorshipRequest, Session } from "@/lib/models/Mentorship";
@@ -34,9 +34,14 @@ export const metadata = {
 };
 
 export default async function StudentMentorshipPage() {
+  const session = await verifySessionUser();
+  if (!session || !isStudentRole(session.role)) {
+    redirect("/api/v1/auth/clear-session?next=%2Fstudent%2Fmentorship");
+  }
+
   await connectDB();
 
-  let studentId: string | null = null;
+  const studentId = session.userId;
   let activeMentorships: ActiveMentorshipData[] = [];
 
   interface PendingRequestItem {
@@ -51,13 +56,9 @@ export default async function StudentMentorshipPage() {
   let pendingRequests: PendingRequestItem[] = [];
 
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (token) {
-      const payload = await verifyAccess(token);
-      if (payload?.sub) {
-        studentId = payload.sub;
-        const currentStudentId = payload.sub;
+    {
+      {
+        const currentStudentId = studentId;
 
         const studentObjectId = mongoose.Types.ObjectId.isValid(currentStudentId)
           ? new mongoose.Types.ObjectId(currentStudentId)
@@ -513,7 +514,7 @@ export default async function StudentMentorshipPage() {
   }
 
   if (!studentId) {
-    redirect("/login");
+    redirect("/api/v1/auth/clear-session?next=%2Fstudent%2Fmentorship");
   }
 
   // Active mentorship view with Dropdown Context Switcher, Shared Notes, & Task Timeline

@@ -1,13 +1,11 @@
 "use server";
 
-import { cookies } from "next/headers";
 import mongoose from "mongoose";
-import { verifyAccess } from "@/lib/app-tokens";
 import { connectDB } from "@/lib/db";
+import { verifySessionUser } from "@/lib/dal";
 import { Message, SharedNote, IMessage } from "@/lib/models/Communication";
 import { Mentorship } from "@/lib/models/Mentorship";
-import { User } from "@/lib/models/User";
-import { isMentorRole } from "@/lib/token-verify";
+import { isMentorRole, isStudentRole } from "@/lib/token-verify";
 import { broadcastMessage } from "@/lib/pusher-server";
 import { uploadChatAttachmentToCloudinary } from "@/lib/cloudinary";
 import {
@@ -58,15 +56,12 @@ export interface SendMessageOptions {
 }
 
 async function getAuthenticatedUser(): Promise<string | null> {
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (!token) return null;
-    const payload = await verifyAccess(token);
-    return (payload?.sub as string) || null;
-  } catch {
+  const session = await verifySessionUser();
+  if (!session) return null;
+  if (!isStudentRole(session.role) && !isMentorRole(session.role)) {
     return null;
   }
+  return session.userId;
 }
 
 /**
@@ -466,14 +461,12 @@ export async function uploadSessionAttachmentAction(
 }> {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUser();
-    if (!userId) {
+    const session = await verifySessionUser();
+    if (!session) {
       return { success: false, error: "Authentication required to upload files." };
     }
-
-    const caller = await User.findById(userId).select("role").lean();
-    if (!caller || !isMentorRole(caller.role)) {
-      return { success: false, error: "Forbidden: Only mentors can upload session attachments." };
+    if (!isMentorRole(session.role) || !session.isVerified || session.verificationStatus !== "verified") {
+      return { success: false, error: "Forbidden: Only verified mentors can upload session attachments." };
     }
 
     const file = formData.get("file") as File | null;
@@ -621,15 +614,14 @@ export async function createSharedNoteAction(
 }> {
   try {
     await connectDB();
-    const userId = await getAuthenticatedUser();
-    if (!userId) {
+    const session = await verifySessionUser();
+    if (!session) {
       return { success: false, error: "Authentication required." };
     }
-
-    const caller = await User.findById(userId).select("role").lean();
-    if (!caller || !isMentorRole(caller.role)) {
-      return { success: false, error: "Forbidden: Only mentors can author shared guidance notes." };
+    if (!isMentorRole(session.role) || !session.isVerified || session.verificationStatus !== "verified") {
+      return { success: false, error: "Forbidden: Only verified mentors can author shared guidance notes." };
     }
+    const userId = session.userId;
 
     if (options?.menteeId && mongoose.Types.ObjectId.isValid(options.menteeId)) {
       const activeMentorship = await Mentorship.findOne({

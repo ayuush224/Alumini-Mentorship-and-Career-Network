@@ -1,13 +1,12 @@
 import React from "react";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { verifyAccess } from "@/lib/app-tokens";
+import { verifySessionUser } from "@/lib/dal";
+import { isMentorRole } from "@/lib/token-verify";
 import { connectDB } from "@/lib/db";
 import { User, MentorProfile } from "@/lib/models/User";
 import { MentorCapacity } from "@/lib/models";
 import { MAX_MENTEES_PER_MENTOR } from "@/lib/config";
-import { getMentorRatingSummary } from "@/actions/feedback";
-import { getMentorImpactStats } from "@/lib/utils/mentor-stats";
+import { getMentorImpactStats, getMentorRatingSummary } from "@/lib/utils/mentor-stats";
 import { MentorProfileEditor, MentorProfileData } from "./_components/mentor-profile-editor";
 
 
@@ -17,17 +16,19 @@ export const metadata = {
 };
 
 export default async function MentorProfilePage() {
+  const session = await verifySessionUser();
+  if (!session || !isMentorRole(session.role)) {
+    redirect("/api/v1/auth/clear-session?next=%2Fmentor%2Fprofile");
+  }
+
   await connectDB();
 
   let profileData: MentorProfileData | null = null;
 
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (token) {
-      const payload = await verifyAccess(token);
-      if (payload?.sub) {
-        const user = await User.findById(payload.sub).lean();
+    {
+      {
+        const user = await User.findById(session.userId).lean();
         if (user) {
           const [standalone, capacity, ratingSummary] = await Promise.all([
             MentorProfile.findOne({ userId: user._id }).lean() as Promise<Record<string, unknown> | null>,
@@ -82,7 +83,7 @@ export default async function MentorProfilePage() {
   }
 
   if (!profileData) {
-    redirect("/login");
+    redirect("/api/v1/auth/clear-session?next=%2Fmentor%2Fprofile");
   }
 
   return (

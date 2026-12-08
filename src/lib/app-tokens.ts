@@ -38,7 +38,7 @@ export async function signAccessToken(user: {
   institutionId?: string;
 }) {
   return new SignJWT({
-    role: user.role || "student",
+    role: user.role ?? "",
     email: user.email,
     ...(user.institutionId ? { institutionId: user.institutionId } : {}),
   })
@@ -171,14 +171,24 @@ export function authCookies(access: string, refresh: string, request?: Request) 
 }
 
 export function clearAuthCookies(request?: Request) {
-  const secure = shouldUseSecureCookies(request) ? "; Secure" : "";
-  return [
-    `access_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secure}`,
-    `refresh_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secure}`,
-    `csrf_token=; Path=/; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secure}`,
-    `better-auth.session_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secure}`,
-    `better-auth.session_data=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secure}`,
+  const secure = shouldUseSecureCookies(request);
+  const secureSuffix = secure ? "; Secure" : "";
+  const list = [
+    `access_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureSuffix}`,
+    `refresh_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureSuffix}`,
+    `csrf_token=; Path=/; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureSuffix}`,
+    `better-auth.session_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureSuffix}`,
+    `better-auth.session_data=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureSuffix}`,
+    `better-auth.two_factor=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureSuffix}`,
   ];
+  if (process.env.NODE_ENV === "production" || secure) {
+    list.push(
+      `__Secure-better-auth.session_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure`,
+      `__Secure-better-auth.session_data=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure`,
+      `__Secure-better-auth.two_factor=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure`
+    );
+  }
+  return list;
 }
 
 export async function getUserById(id: string) {
@@ -219,4 +229,50 @@ export async function extractAuthenticatedUser(
   const payload = await verifyAccess(token);
   if (!payload || typeof payload.sub !== "string") return null;
   return payload;
+}
+
+export interface AuthenticatedDbUser {
+  userId: string;
+  role: string;
+  institutionId: string;
+  isVerified: boolean;
+  verificationStatus: string;
+  user: Record<string, unknown>;
+}
+
+/**
+ * Verifies the incoming request's access_token AND validates the live MongoDB User
+ * record (!isDeleted, authoritative role & institutionId).
+ * Throws database connectivity errors so routes preserve 503 fault tolerance.
+ */
+export async function requireAuthenticatedDbUser(
+  request: Request
+): Promise<AuthenticatedDbUser | null> {
+  const payload = await extractAuthenticatedUser(request);
+  if (!payload || typeof payload.sub !== "string") {
+    return null;
+  }
+
+  const dbUser = await getUserById(payload.sub);
+  if (!dbUser) {
+    return null;
+  }
+
+  const plainUser =
+    typeof (dbUser as { toObject?: () => Record<string, unknown> }).toObject === "function"
+      ? (dbUser as { toObject: () => Record<string, unknown> }).toObject()
+      : (dbUser as unknown as Record<string, unknown>);
+
+  if (plainUser.isDeleted === true) {
+    return null;
+  }
+
+  return {
+    userId: String(plainUser._id),
+    role: String(plainUser.role || ""),
+    institutionId: String(plainUser.institutionId || "INST-001"),
+    isVerified: Boolean(plainUser.isVerified),
+    verificationStatus: String(plainUser.verificationStatus || "pending"),
+    user: plainUser,
+  };
 }

@@ -83,7 +83,7 @@ async function getOfficerContext() {
 
   await connectDB();
   const user = await User.findById(payload.sub).lean();
-  if (!user) {
+  if (!user || user.isDeleted === true) {
     throw new Error("User record not found.");
   }
 
@@ -579,8 +579,13 @@ export async function getVerificationRequests(
     if (error && typeof error === "object" && "digest" in error) {
       throw error;
     }
-    console.error("Failed to fetch verification requests:", error);
-    return { success: false, error: error instanceof Error ? error.message : "Error fetching verifications" };
+    const plainError = toPlainDatabaseError(error);
+    console.error("Failed to fetch verification requests:", plainError);
+    return {
+      success: false,
+      errorCode: classifyOfficerError(plainError),
+      error: plainError.message || "Error fetching verifications",
+    };
   }
 }
 
@@ -902,8 +907,13 @@ export async function getMomentumPairings() {
     if (error && typeof error === "object" && "digest" in error) {
       throw error;
     }
-    console.error("Failed to fetch momentum pairings:", error);
-    return { success: false, error: error instanceof Error ? error.message : "Error loading momentum data." };
+    const plainError = toPlainDatabaseError(error);
+    console.error("Failed to fetch momentum pairings:", plainError);
+    return {
+      success: false,
+      errorCode: classifyOfficerError(plainError),
+      error: plainError.message || "Error loading momentum data.",
+    };
   }
 }
 
@@ -1117,8 +1127,13 @@ export async function getMentorCapacitiesData() {
     if (error && typeof error === "object" && "digest" in error) {
       throw error;
     }
-    console.error("Failed to fetch mentor capacities:", error);
-    return { success: false, error: error instanceof Error ? error.message : "Error loading capacity data." };
+    const plainError = toPlainDatabaseError(error);
+    console.error("Failed to fetch mentor capacities:", plainError);
+    return {
+      success: false,
+      errorCode: classifyOfficerError(plainError),
+      error: plainError.message || "Error loading capacity data.",
+    };
   }
 }
 
@@ -1290,8 +1305,13 @@ export async function getAuditReportsData() {
     if (error && typeof error === "object" && "digest" in error) {
       throw error;
     }
-    console.error("Failed to load audit reports:", error);
-    return { success: false, error: error instanceof Error ? error.message : "Error loading reports." };
+    const plainError = toPlainDatabaseError(error);
+    console.error("Failed to load audit reports:", plainError);
+    return {
+      success: false,
+      errorCode: classifyOfficerError(plainError),
+      error: plainError.message || "Error loading reports.",
+    };
   }
 }
 
@@ -1339,8 +1359,9 @@ export async function createOfficerAccount(input: {
   try {
     const { role, institutionId: currentInstId } = await getOfficerContext();
 
-    // Only administrators or existing officers can provision
-    if (role !== "administrator") {
+    // Only platform administrators can provision new officer accounts
+    const normalizedRole = role.toLowerCase();
+    if (normalizedRole !== "administrator" && normalizedRole !== "admin") {
       return { success: false, error: "Only platform administrators can create new officer accounts." };
     }
 

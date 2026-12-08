@@ -1,9 +1,8 @@
 import React from "react";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { verifyAccess } from "@/lib/app-tokens";
 import { toPlainDatabaseError } from "@/lib/db";
-import { getCachedUser, getCachedStudentProfile } from "@/lib/dal";
+import { getCachedStudentProfile, verifySessionUser } from "@/lib/dal";
+import { isStudentRole } from "@/lib/token-verify";
 import { StudentHeader } from "./_components/student-header";
 
 export default async function StudentLayout({
@@ -11,49 +10,17 @@ export default async function StudentLayout({
 }: {
   children: React.ReactNode;
 }) {
-  let userName = "Student";
-
-  const cookieStore = await cookies();
-  const token = cookieStore.get("access_token")?.value;
-
-  if (!token) {
-    redirect("/login");
+  const session = await verifySessionUser();
+  if (!session || !isStudentRole(session.role)) {
+    redirect("/api/v1/auth/clear-session?next=%2Fstudent%2Fdashboard");
   }
 
-  const payload = await verifyAccess(token);
-  if (!payload?.sub) {
-    redirect("/login");
-  }
-
-  // Role-based boundary: Mentors and Officers should be in their own workspaces
-  if (
-    payload.role === "alumni" ||
-    payload.role === "mentor" ||
-    payload.role === "alumni_mentor"
-  ) {
-    redirect("/mentor/dashboard");
-  }
-
-  if (
-    payload.role === "alumni_relations_officer" ||
-    payload.role === "placement_officer"
-  ) {
-    redirect("/officer");
-  }
-
+  const userName = session.name || "Student";
   let avatarUrl: string | undefined;
   try {
-    const [user, profile] = await Promise.all([
-      getCachedUser(payload.sub),
-      getCachedStudentProfile(payload.sub),
-    ]);
-
-    if (!user) {
-      redirect("/login");
-    }
-
-    userName = user.name || (user.email ? user.email.split("@")[0] : "Student");
-    avatarUrl = profile?.avatarUrl || user.studentProfile?.avatarUrl;
+    const profile = await getCachedStudentProfile(session.userId);
+    const embeddedProfile = session.user.studentProfile as { avatarUrl?: string } | undefined;
+    avatarUrl = profile?.avatarUrl || embeddedProfile?.avatarUrl;
   } catch (err) {
     throw toPlainDatabaseError(err);
   }

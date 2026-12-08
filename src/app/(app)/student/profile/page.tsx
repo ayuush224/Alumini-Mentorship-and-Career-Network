@@ -1,9 +1,8 @@
 import React from "react";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { verifyAccess } from "@/lib/app-tokens";
 import { connectDB } from "@/lib/db";
-import { getCachedUser, getCachedStudentProfile } from "@/lib/dal";
+import { getCachedUser, getCachedStudentProfile, verifySessionUser } from "@/lib/dal";
+import { isStudentRole } from "@/lib/token-verify";
 import { Session, Mentorship } from "@/lib/models/Mentorship";
 import {
   serializeStudentProjects,
@@ -25,17 +24,20 @@ export const metadata = {
 };
 
 export default async function StudentProfilePage() {
+  const session = await verifySessionUser();
+  if (!session || !isStudentRole(session.role)) {
+    redirect("/api/v1/auth/clear-session?next=%2Fstudent%2Fprofile");
+  }
+
   await connectDB();
 
   let profileData: StudentProfileData | null = null;
   let upcomingSessions: StudentProfileUpcomingSession[] = [];
 
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
-    if (token) {
-      const payload = await verifyAccess(token);
-      if (payload?.sub) {
+    {
+      const payload = { sub: session.userId };
+      {
         const [user, standaloneProfile] = await Promise.all([
           getCachedUser(payload.sub),
           getCachedStudentProfile(payload.sub),
@@ -49,8 +51,8 @@ export default async function StudentProfilePage() {
             (embedded.codingProfiles as unknown[] | undefined);
 
           profileData = {
-            name: user.name || user.email.split("@")[0] || "Student",
-            email: user.email,
+            name: user.name || (user.email ? user.email.split("@")[0] : "") || "Student",
+            email: user.email || "",
             avatarUrl: (standalone?.avatarUrl as string) || (embedded.avatarUrl as string | undefined),
             bannerUrl: (standalone?.bannerUrl as string) || (embedded.bannerUrl as string | undefined),
             bio: (standalone?.bio as string) ?? (embedded.bio as string) ?? "",
@@ -128,7 +130,7 @@ export default async function StudentProfilePage() {
   }
 
   if (!profileData) {
-    redirect("/login");
+    redirect("/api/v1/auth/clear-session?next=%2Fstudent%2Fprofile");
   }
 
   return (

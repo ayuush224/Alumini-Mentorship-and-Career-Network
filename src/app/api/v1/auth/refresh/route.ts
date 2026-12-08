@@ -30,7 +30,9 @@ export async function POST(request?: Request) {
     }
 
     if (!refreshToken) {
-      return NextResponse.json({ error: "Refresh token is missing" }, { status: 401 });
+      const response = NextResponse.json({ error: "Refresh token is missing" }, { status: 401 });
+      clearResponseAuthCookies(response, request);
+      return response;
     }
 
     const rotated = await rotateRefreshToken(refreshToken);

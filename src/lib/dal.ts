@@ -1,6 +1,10 @@
 import { cache } from "react";
-import { connectDB } from "@/lib/db";
-import { User, StudentProfile, MentorProfile, AlumniProfile } from "@/lib/models/User";
+import { cookies } from "next/headers";
+import mongoose from "mongoose";
+import { connectDB, toPlainDatabaseError } from "@/lib/db";
+import { verifyAccessToken } from "@/lib/token-verify";
+import { db } from "@/lib/auth";
+import { User, StudentProfile, MentorProfile, AlumniProfile, type IUser } from "@/lib/models/User";
 import { MentorshipRequest, Mentorship, MentorCapacity } from "@/lib/models/Mentorship";
 import { getCached, setCached, invalidateCache } from "@/lib/redis";
 import { REDIS_MENTORS_CACHE_TTL_SECONDS } from "@/lib/config";
@@ -14,7 +18,74 @@ import { REDIS_MENTORS_CACHE_TTL_SECONDS } from "@/lib/config";
 export const getCachedUser = cache(async (userId: string) => {
   if (!userId) return null;
   await connectDB();
-  return User.findById(userId).lean();
+  if (mongoose.Types.ObjectId.isValid(userId)) {
+    return User.findById(userId).lean();
+  }
+  const baUser = await db.collection("user").findOne({ _id: userId, isDeleted: { $ne: true } } as never);
+  return baUser as (Omit<IUser, "_id" | "email"> & { _id: unknown; email?: string }) | null;
+});
+
+export interface VerifiedSessionUser {
+  userId: string;
+  role: string;
+  institutionId: string;
+  isVerified: boolean;
+  verificationStatus: string;
+  name: string;
+  email?: string;
+  user: Record<string, unknown>;
+}
+
+/**
+ * Request-scoped DB-backed session verifier for Server Components & Server Actions.
+ * Verifies access_token JWT AND confirms the live user exists and is not soft-deleted.
+ * Re-throws transient database connectivity errors via toPlainDatabaseError().
+ */
+export const verifySessionUser = cache(async (): Promise<VerifiedSessionUser | null> => {
+  let token: string | undefined;
+  try {
+    const cookieStore = await cookies();
+    token = cookieStore.get("access_token")?.value;
+  } catch {
+    return null;
+  }
+
+  if (!token) return null;
+
+  const payload = await verifyAccessToken(token);
+  if (!payload || typeof payload.sub !== "string") {
+    return null;
+  }
+
+  let user: Record<string, unknown> | null = null;
+  try {
+    user = (await getCachedUser(payload.sub)) as Record<string, unknown> | null;
+  } catch (err) {
+    throw toPlainDatabaseError(err);
+  }
+
+  if (!user || user.isDeleted === true) {
+    return null;
+  }
+
+  const email = typeof user.email === "string" ? user.email : undefined;
+  const name =
+    typeof user.name === "string" && user.name.trim()
+      ? user.name
+      : email
+      ? email.split("@")[0]
+      : "User";
+
+  return {
+    userId: String(user._id),
+    role: String(user.role || ""),
+    institutionId: String(user.institutionId || "INST-001"),
+    isVerified: Boolean(user.isVerified),
+    verificationStatus: String(user.verificationStatus || "pending"),
+    name,
+    email,
+    user,
+  };
 });
 
 export const getCachedStudentProfile = cache(async (userId: string) => {

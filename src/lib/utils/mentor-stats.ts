@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { Mentorship, Session, MentorCapacity } from "@/lib/models/Mentorship";
 import { MentorSession } from "@/lib/models/MentorSession";
+import { Feedback } from "@/lib/models/Feedback";
 
 export interface MentorImpactStats {
   totalMentees: number;
@@ -95,4 +96,78 @@ export async function getMentorImpactStats(
   }
 
   return { totalMentees, sessionsCompleted };
+}
+
+/**
+ * Computes real-time average rating and review count for a mentor.
+ * Kept in server-only utilities rather than a "use server" action so it
+ * cannot be invoked directly as an unauthenticated RPC endpoint.
+ */
+export async function getMentorRatingSummary(
+  mentorId: string
+): Promise<{ averageRating: number | null; reviewCount: number }> {
+  try {
+    if (!mentorId || !mongoose.Types.ObjectId.isValid(mentorId)) {
+      return { averageRating: null, reviewCount: 0 };
+    }
+
+    await connectDB();
+    const mentorObjectId = new mongoose.Types.ObjectId(mentorId);
+
+    const [mentorMentorships, feedbackAgg] = await Promise.all([
+      Mentorship.find({ mentorId: mentorObjectId }).select("_id").lean(),
+      Feedback.aggregate<{ _id: null; avgRating: number; count: number }>([
+        {
+          $match: {
+            mentorId: mentorObjectId,
+            submittedByRole: "student",
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            avgRating: { $avg: "$rating" },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
+    ]);
+
+    if (feedbackAgg.length > 0 && feedbackAgg[0].count > 0) {
+      return {
+        averageRating: Math.round(feedbackAgg[0].avgRating * 10) / 10,
+        reviewCount: feedbackAgg[0].count,
+      };
+    }
+
+    if (mentorMentorships.length > 0) {
+      const legacyAgg = await Feedback.aggregate<{ _id: null; avgRating: number; count: number }>([
+        {
+          $match: {
+            mentorshipId: { $in: mentorMentorships.map((m) => m._id) },
+            submittedByRole: "student",
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            avgRating: { $avg: "$rating" },
+            count: { $sum: 1 },
+          },
+        },
+      ]);
+
+      if (legacyAgg.length > 0 && legacyAgg[0].count > 0) {
+        return {
+          averageRating: Math.round(legacyAgg[0].avgRating * 10) / 10,
+          reviewCount: legacyAgg[0].count,
+        };
+      }
+    }
+
+    return { averageRating: null, reviewCount: 0 };
+  } catch (err) {
+    console.warn("getMentorRatingSummary fallback error:", err);
+    return { averageRating: null, reviewCount: 0 };
+  }
 }

@@ -1,12 +1,14 @@
 import React from "react";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { verifyAccess } from "@/lib/app-tokens";
-import { isMentorRole, isOfficerRole } from "@/lib/token-verify";
+import { isMentorRole } from "@/lib/token-verify";
 import { connectDB, toPlainDatabaseError } from "@/lib/db";
 import { User } from "@/lib/models/User";
 import { VerificationRequest } from "@/lib/models/Verification";
-import { getCachedUser, getCachedMentorProfile, getCachedPendingRequestsCount } from "@/lib/dal";
+import {
+  getCachedMentorProfile,
+  getCachedPendingRequestsCount,
+  verifySessionUser,
+} from "@/lib/dal";
 import { MentorHeader } from "./_components/mentor-header";
 import { MentorVerificationPending } from "./_components/mentor-verification-pending";
 
@@ -17,9 +19,14 @@ export default async function MentorLayout({
 }: {
   children: React.ReactNode;
 }) {
-  let mentorName = "Mentor";
-  let mentorEmail = "";
-  let mentorId = "";
+  const session = await verifySessionUser();
+  if (!session || !isMentorRole(session.role)) {
+    redirect("/api/v1/auth/clear-session?next=%2Fmentor%2Fdashboard");
+  }
+
+  const mentorId = session.userId;
+  const mentorName = session.name || "Mentor";
+  const mentorEmail = session.email || "";
   let pendingRequestsCount = 0;
   let isVerified = false;
   let verificationStatus = "pending";
@@ -39,36 +46,16 @@ export default async function MentorLayout({
     }>;
   } | null = null;
 
-  const cookieStore = await cookies();
-  const token = cookieStore.get("access_token")?.value;
-  if (!token) {
-    redirect("/login");
-  }
-
-  const payload = await verifyAccess(token);
-  if (!payload?.sub) {
-    redirect("/login");
-  }
-
-  const roleLower = payload.role?.toLowerCase();
-  const isAdmin = roleLower === "administrator" || roleLower === "admin";
-
-  // Role-based boundary: only mentors/alumni (or admin)
-  if (!isMentorRole(payload.role) && !isAdmin) {
-    if (isOfficerRole(payload.role)) {
-      redirect("/officer");
-    } else {
-      redirect("/student/dashboard");
-    }
-  }
-
-  mentorId = payload.sub;
   let avatarUrl: string | undefined;
 
   try {
     await connectDB();
-    const [user, profile, reqCount, verificationReq] = await Promise.all([
-      getCachedUser(mentorId),
+    const user = session.user as {
+      isVerified?: boolean;
+      verificationStatus?: string;
+      mentorProfile?: { avatarUrl?: string };
+    };
+    const [profile, reqCount, verificationReq] = await Promise.all([
       getCachedMentorProfile(mentorId),
       getCachedPendingRequestsCount(mentorId),
       VerificationRequest.findOne({
@@ -79,12 +66,6 @@ export default async function MentorLayout({
         .lean(),
     ]);
 
-    if (!user) {
-      redirect("/login");
-    }
-
-    mentorName = user.name || (user.email ? user.email.split("@")[0] : "Mentor");
-    mentorEmail = user.email;
     avatarUrl = profile?.avatarUrl || user.mentorProfile?.avatarUrl;
     pendingRequestsCount = reqCount;
 

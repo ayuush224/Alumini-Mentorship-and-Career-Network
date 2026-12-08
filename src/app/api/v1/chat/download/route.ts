@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import mongoose from "mongoose";
-import { verifyAccess } from "@/lib/app-tokens";
-import { connectDB } from "@/lib/db";
+import { verifyAccess, getUserById } from "@/lib/app-tokens";
+import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import { Message, SharedNote } from "@/lib/models/Communication";
 import { Mentorship } from "@/lib/models/Mentorship";
 import { cloudinary, extractCloudinaryPublicId } from "@/lib/cloudinary";
@@ -81,8 +81,13 @@ function getMimeType(filename: string): string {
 export async function GET(request: NextRequest) {
   try {
     // 1. Verify user authentication
-    const cookieStore = await cookies();
-    const token = cookieStore.get("access_token")?.value;
+    let token: string | undefined;
+    try {
+      const cookieStore = await cookies();
+      token = cookieStore.get("access_token")?.value;
+    } catch {
+      token = request.cookies.get("access_token")?.value;
+    }
     if (!token) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -109,9 +114,13 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // 2B. Verify caller is an authorized participant of a mentorship/note owning this attachment
+    // 2B. Verify caller exists in DB and is an authorized participant of a mentorship/note owning this attachment
     await connectDB();
-    const userId = String(payload.sub);
+    const dbUser = await getUserById(String(payload.sub));
+    if (!dbUser || (dbUser as { isDeleted?: boolean }).isDeleted === true) {
+      return NextResponse.json({ error: "Invalid session" }, { status: 401 });
+    }
+    const userId = String(dbUser._id);
     if (!mongoose.Types.ObjectId.isValid(userId)) {
       return NextResponse.json({ error: "Invalid user session" }, { status: 401 });
     }
@@ -120,11 +129,13 @@ export async function GET(request: NextRequest) {
       $or: [{ studentId: userObjId }, { mentorId: userObjId }],
       isDeleted: { $ne: true },
     })
-      .select("_id mentorId")
+      .select("_id mentorId status")
       .lean();
 
     const mentorshipIds = userMentorships.map((m) => m._id);
-    const mentorIds = userMentorships.map((m) => m.mentorId);
+    const activeMentorIds = userMentorships
+      .filter((m) => m.status === "active")
+      .map((m) => m.mentorId);
 
     const [matchingMessage, matchingNote] = await Promise.all([
       mentorshipIds.length > 0
@@ -135,7 +146,7 @@ export async function GET(request: NextRequest) {
         $or: [
           { mentorId: userObjId },
           { menteeId: userObjId },
-          ...(mentorIds.length > 0 ? [{ mentorId: { $in: mentorIds }, isAllMentees: true }] : []),
+          ...(activeMentorIds.length > 0 ? [{ mentorId: { $in: activeMentorIds }, isAllMentees: true }] : []),
         ],
       })
         .select("_id")
@@ -231,6 +242,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (err: unknown) {
+    if (isDatabaseUnavailableError(err)) {
+      return NextResponse.json({ error: "Database service temporarily unavailable" }, { status: 503 });
+    }
     const message = err instanceof Error ? err.message : "Internal error";
     console.error("[Chat Download] Error streaming attachment:", message);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

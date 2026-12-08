@@ -1,4 +1,5 @@
 import React from "react";
+import { redirect } from "next/navigation";
 import { getAuditReportsData } from "@/actions/officer";
 import { AuditReports } from "../_components/audit-reports";
 import { FileText } from "lucide-react";
@@ -11,6 +12,9 @@ export const metadata = {
 
 export default async function ReportsPage() {
   const res = await getAuditReportsData();
+  if (!res.success && (res.errorCode === "UNAUTHORIZED" || res.errorCode === "FORBIDDEN")) {
+    redirect("/api/v1/auth/clear-session?next=%2Fofficer%2Freports");
+  }
   const stats = res.stats || {
     activePairings: 0,
     completedPairings: 0,

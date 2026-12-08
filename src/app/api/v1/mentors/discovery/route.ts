@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { connectDB } from "@/lib/db";
+import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import { User, StudentProfile, MentorProfile, MentorCapacity } from "@/lib/models";
-import { extractAuthenticatedUser } from "@/lib/app-tokens";
+import { requireAuthenticatedDbUser } from "@/lib/app-tokens";
 import { isStudentRole } from "@/lib/token-verify";
 import { matchMentors, type MentorProfileMatchInput } from "@/lib/utils/matching";
 import { MAX_MENTEES_PER_MENTOR } from "@/lib/config";
@@ -10,21 +10,24 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    await connectDB();
-
-    const authUser = await extractAuthenticatedUser(request);
-    if (!authUser) {
+    const dbAuth = await requireAuthenticatedDbUser(request);
+    if (!dbAuth) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
-    if (!isStudentRole(authUser.role)) {
+    if (!isStudentRole(dbAuth.role)) {
       return NextResponse.json({ error: "Forbidden: Student role required for mentor discovery" }, { status: 403 });
     }
+    await connectDB();
 
-    const studentUserId = authUser.sub as string;
-    const requesterUser = await User.findById(studentUserId).select("institutionId studentProfile").lean();
-    const institutionId = (authUser.institutionId as string) || requesterUser?.institutionId || "INST-001";
+    const studentUserId = dbAuth.userId;
+    const institutionId = dbAuth.institutionId;
     const url = new URL(request.url);
     const searchQuery = (url.searchParams.get("q") || url.searchParams.get("query") || "").trim();
+
+    const requesterUser = dbAuth.user as {
+      institutionId?: string;
+      studentProfile?: Record<string, unknown>;
+    };
 
     const [studentUser, studentProfile, verifiedMentors] = await Promise.all([
       Promise.resolve(requesterUser),
@@ -171,6 +174,12 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ mentors: responseMentors });
   } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      return NextResponse.json(
+        { error: "Database service temporarily unavailable" },
+        { status: 503 }
+      );
+    }
     console.error("Discovery error:", error);
     return NextResponse.json(
       { error: "Internal server error during mentor discovery" },
