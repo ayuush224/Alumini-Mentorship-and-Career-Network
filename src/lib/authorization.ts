@@ -21,6 +21,10 @@ export async function authorize(request: Request, input: {
   delete plainUser.password;
   delete plainUser.twoFactorSecret;
 
+  if (plainUser.terminationStatus === "pending_termination") {
+    return { allowed: false, status: 403 as const };
+  }
+
   const role = String(plainUser.role || rawUser.role || "student");
   const normalizedRole = role.toLowerCase();
   if (input.roles && !input.roles.map((r) => r.toLowerCase()).includes(normalizedRole)) {

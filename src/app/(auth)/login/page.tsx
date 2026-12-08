@@ -160,6 +160,11 @@ export default function LoginPage() {
         return;
       }
 
+      if (data.user?.terminationPending) {
+        router.push("/account-notice");
+        return;
+      }
+
       if (data.user?.role === "alumni" || data.user?.role === "mentor" || data.user?.role === "alumni_mentor") {
         router.push("/mentor/dashboard");
       } else if (
@@ -252,6 +257,11 @@ export default function LoginPage() {
       if (!response.ok) {
         setErrorMessage(data.error || "Invalid verification code.");
         setIsLoading(false);
+        return;
+      }
+
+      if (data.user?.terminationPending) {
+        router.push("/account-notice");
         return;
       }
 

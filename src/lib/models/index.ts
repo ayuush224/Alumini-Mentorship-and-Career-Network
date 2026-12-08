@@ -30,3 +30,4 @@ export * from "./Broadcast";
 
 // M4, M8, M10 & Cross-Cutting Governance, Analytics, Audit & Outbox
 export * from "./Analytics";
+export * from "./Grievance";

@@ -267,3 +267,39 @@ export async function purgeExpiredTerminatedAccounts(
 
   return purgedCount;
 }
+
+/**
+ * Checks whether a user attempting login has a pending or expired 7-day
+ * termination notice. Automatically purges expired accounts on sight.
+ */
+export async function evaluateUserTerminationOnLogin(user: {
+  _id: mongoose.Types.ObjectId | string;
+  email?: string;
+  role?: string;
+  institutionId?: string;
+  terminationStatus?: string | null;
+  terminationScheduledFor?: Date | string | null;
+  terminationReason?: string | null;
+}): Promise<{
+  expiredAndPurged: boolean;
+  terminationPending: boolean;
+}> {
+  if (user.terminationStatus !== "pending_termination") {
+    return { expiredAndPurged: false, terminationPending: false };
+  }
+
+  const scheduledDate = user.terminationScheduledFor
+    ? new Date(user.terminationScheduledFor)
+    : null;
+
+  if (
+    scheduledDate &&
+    !Number.isNaN(scheduledDate.getTime()) &&
+    scheduledDate.getTime() <= Date.now()
+  ) {
+    await purgeExpiredUserAccount(user);
+    return { expiredAndPurged: true, terminationPending: false };
+  }
+
+  return { expiredAndPurged: false, terminationPending: true };
+}

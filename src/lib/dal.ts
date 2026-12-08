@@ -41,12 +41,7 @@ export interface VerifiedSessionUser {
   user: Record<string, unknown>;
 }
 
-/**
- * Request-scoped DB-backed session verifier for Server Components & Server Actions.
- * Verifies access_token JWT AND confirms the live user exists and is not soft-deleted.
- * Re-throws transient database connectivity errors via toPlainDatabaseError().
- */
-export const verifySessionUser = cache(async (): Promise<VerifiedSessionUser | null> => {
+const getVerifiedSessionCore = cache(async (): Promise<VerifiedSessionUser | null> => {
   let token: string | undefined;
   try {
     const cookieStore = await cookies();
@@ -132,6 +127,25 @@ export const verifySessionUser = cache(async (): Promise<VerifiedSessionUser | n
     user,
   };
 });
+
+/**
+ * Request-scoped DB-backed session verifier for Server Components & Server Actions.
+ * By default restricts accounts in their 7-day pending termination notice period
+ * unless allowPendingTermination is explicitly true (for notice & auth layouts).
+ */
+export async function verifySessionUser(options?: {
+  allowPendingTermination?: boolean;
+}): Promise<VerifiedSessionUser | null> {
+  const session = await getVerifiedSessionCore();
+  if (!session) return null;
+  if (
+    session.terminationStatus === "pending_termination" &&
+    !options?.allowPendingTermination
+  ) {
+    return null;
+  }
+  return session;
+}
 
 export const getCachedStudentProfile = cache(async (userId: string) => {
   if (!userId) return null;

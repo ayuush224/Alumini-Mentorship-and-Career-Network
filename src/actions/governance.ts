@@ -7,6 +7,7 @@ import { User, StudentProfile, MentorProfile } from "@/lib/models/User";
 import { Mentorship, MentorCapacity } from "@/lib/models/Mentorship";
 import { Institution } from "@/lib/models/Institution";
 import { AuditLog } from "@/lib/models/Analytics";
+import { Grievance } from "@/lib/models/Grievance";
 import { isMentorRole, isOfficerRole, isStudentRole } from "@/lib/token-verify";
 import {
   classifyOfficerError,
@@ -22,7 +23,10 @@ import {
   escapeHtml,
   sendAlmaEmail,
 } from "@/lib/email";
-import { invalidateMentorDirectoryCache } from "@/lib/dal";
+import {
+  invalidateMentorDirectoryCache,
+  verifySessionUser,
+} from "@/lib/dal";
 import { invalidateCache } from "@/lib/redis";
 import {
   ACCOUNT_TERMINATION_NOTICE_DAYS,
@@ -548,6 +552,137 @@ export async function revokeAccountTermination(input: {
         error instanceof Error
           ? error.message
           : "Error revoking account termination.",
+    };
+  }
+}
+
+/**
+ * Allows a blocked mentor or mentee within their 7-day notice period to submit
+ * a one-time formal appeal / grievance against scheduled account termination.
+ */
+export async function submitOneTimeTerminationAppeal(
+  appealText: string
+): Promise<{
+  success: boolean;
+  message?: string;
+  error?: string;
+  submittedAt?: string;
+}> {
+  try {
+    const session = await verifySessionUser({ allowPendingTermination: true });
+    if (!session) {
+      return { success: false, error: "Authentication required." };
+    }
+
+    if (session.terminationStatus !== "pending_termination") {
+      return {
+        success: false,
+        error: "Your account does not have an active termination notice.",
+      };
+    }
+
+    const trimmedAppeal =
+      typeof appealText === "string" ? appealText.trim() : "";
+    if (trimmedAppeal.length < 10) {
+      return {
+        success: false,
+        error: "Please write at least 10 characters explaining your appeal.",
+      };
+    }
+    if (trimmedAppeal.length > 1500) {
+      return {
+        success: false,
+        error: "Appeal cannot exceed 1500 characters.",
+      };
+    }
+
+    const now = new Date();
+    const updatedUser = await User.findOneAndUpdate(
+      {
+        _id: new mongoose.Types.ObjectId(session.userId),
+        terminationStatus: "pending_termination",
+        terminationAppealSubmitted: { $ne: true },
+      },
+      {
+        $set: {
+          terminationAppealSubmitted: true,
+          terminationAppealText: trimmedAppeal,
+          terminationAppealAt: now,
+        },
+      },
+      { new: true }
+    );
+
+    if (!updatedUser) {
+      return {
+        success: false,
+        error:
+          "Your one-time appeal has already been submitted during this notice period.",
+      };
+    }
+
+    const reporterRole = isMentorRole(session.role) ? "mentor" : "student";
+    const existingOpenTerminationGrievance = await Grievance.findOne({
+      reporterId: new mongoose.Types.ObjectId(session.userId),
+      category: "account_termination",
+      status: { $ne: "resolved" },
+    }).lean();
+
+    if (!existingOpenTerminationGrievance) {
+      await Grievance.create({
+        institutionId: session.institutionId || "INST-001",
+        reporterId: new mongoose.Types.ObjectId(session.userId),
+        reporterName: session.name,
+        reporterRole,
+        category: "account_termination",
+        subject: "Account Termination Appeal (7-Day Notice)",
+        status: "open",
+        userMessagesCount: 1,
+        messages: [
+          {
+            senderId: new mongoose.Types.ObjectId(session.userId),
+            senderRole: reporterRole,
+            senderName: session.name,
+            body: trimmedAppeal,
+            createdAt: now,
+          },
+        ],
+      });
+    }
+
+    await AuditLog.create({
+      institutionId: session.institutionId || "INST-001",
+      actorId: new mongoose.Types.ObjectId(session.userId),
+      actorRole: session.role,
+      action: "TERMINATION_APPEAL_SUBMITTED",
+      resource: "User",
+      resourceId: session.userId,
+      details: {
+        targetUserId: session.userId,
+        targetName: session.name,
+        targetRole: reporterRole,
+        appeal: trimmedAppeal,
+      },
+      timestamp: now,
+    });
+
+    revalidatePath("/account-notice");
+    revalidatePath("/officer/governance");
+
+    return {
+      success: true,
+      submittedAt: now.toISOString(),
+      message:
+        "Your one-time grievance appeal has been submitted to the Alumni Relations Office.",
+    };
+  } catch (error) {
+    console.error("Failed to submit termination appeal:", error);
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Unable to submit appeal. Please try again.",
     };
   }
 }
