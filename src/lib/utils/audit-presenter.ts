@@ -280,6 +280,35 @@ export function presentOfficerAuditLog(
       };
     }
 
+    case "OFFICER_BROADCAST_CREATED": {
+      const title = readNonEmptyString(details.title) || "Announcement";
+      const audienceRaw = readNonEmptyString(details.targetAudience);
+      const audienceLabel =
+        audienceRaw === "alumni"
+          ? "Alumni Only"
+          : audienceRaw === "mentees"
+          ? "Mentees Only"
+          : "Alumni & Mentees";
+      return {
+        badgeLabel: "Officer Broadcast",
+        tone: "blue",
+        headline: `Published in-app announcement "${title}"`,
+        resourceLabel: "Institutional Broadcast",
+        metaTags: [`Audience: ${audienceLabel}`],
+      };
+    }
+
+    case "OFFICER_BROADCAST_DELETED": {
+      const title = readNonEmptyString(details.title) || "Announcement";
+      return {
+        badgeLabel: "Broadcast Removed",
+        tone: "stone",
+        headline: `Removed institutional announcement "${title}"`,
+        resourceLabel: "Institutional Broadcast",
+        metaTags: [],
+      };
+    }
+
     default: {
       const label = toTitleCase(log.action);
       const metaTags = Object.entries(details)

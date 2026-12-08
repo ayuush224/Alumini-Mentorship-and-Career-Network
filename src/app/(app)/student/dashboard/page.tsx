@@ -15,6 +15,8 @@ import {
   verifySessionUser,
 } from "@/lib/dal";
 import { isStudentRole } from "@/lib/token-verify";
+import { getOfficerBroadcastsForRecipient } from "@/actions/governance";
+import { OfficerAnnouncementsStrip } from "@/components/shared/officer-announcements-strip";
 import {
   StudentDashboardView,
   UpcomingSessionData,
@@ -316,8 +318,14 @@ export default async function StudentDashboardPage() {
     console.error("Error loading student dashboard:", err);
   }
 
+  const officerBroadcastsRes = await getOfficerBroadcastsForRecipient();
+
   return (
     <div className="min-h-screen bg-stone-50 pb-16">
+      <OfficerAnnouncementsStrip
+        initialBroadcasts={officerBroadcastsRes.broadcasts}
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6"
+      />
       <StudentDashboardView
         studentName={studentName}
         totalPoints={totalPoints}

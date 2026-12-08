@@ -2,18 +2,24 @@
 
 import React, { useState } from "react";
 import { Megaphone, MessageSquareWarning, Users } from "lucide-react";
-import type { DirectoryAccountItem } from "@/actions/governance";
+import type {
+  DirectoryAccountItem,
+  OfficerBroadcastItem,
+} from "@/actions/governance";
 import { DirectoryManagement } from "./directory-management";
+import { OfficerBroadcastsManager } from "./officer-broadcasts-manager";
 
 interface GovernanceHubViewProps {
   initialMentees: DirectoryAccountItem[];
   initialMentors: DirectoryAccountItem[];
+  initialBroadcasts: OfficerBroadcastItem[];
   purgedCount: number;
 }
 
 export function GovernanceHubView({
   initialMentees,
   initialMentors,
+  initialBroadcasts,
   purgedCount,
 }: GovernanceHubViewProps) {
   const [activeSubTab, setActiveSubTab] = useState<
@@ -79,15 +85,7 @@ export function GovernanceHubView({
       )}
 
       {activeSubTab === "broadcasts" && (
-        <div className="p-10 bg-white rounded-3xl border border-stone-200/90 text-center space-y-2 shadow-2xs">
-          <Megaphone className="w-8 h-8 text-stone-400 mx-auto" />
-          <h3 className="text-sm font-bold text-stone-900">
-            Institutional Broadcasts (Scheduled for Phase 3)
-          </h3>
-          <p className="text-xs text-stone-500 max-w-md mx-auto">
-            Next up: send targeted in-app announcements to Alumni only, Mentees only, or both groups simultaneously.
-          </p>
-        </div>
+        <OfficerBroadcastsManager initialBroadcasts={initialBroadcasts} />
       )}
 
       {activeSubTab === "grievances" && (

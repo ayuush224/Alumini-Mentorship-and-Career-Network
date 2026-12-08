@@ -27,6 +27,7 @@ export * from "./Feedback";
 // M9: Scoped Bilateral Messaging & Guidance Notes
 export * from "./Communication";
 export * from "./Broadcast";
+export * from "./OfficerBroadcast";
 
 // M4, M8, M10 & Cross-Cutting Governance, Analytics, Audit & Outbox
 export * from "./Analytics";

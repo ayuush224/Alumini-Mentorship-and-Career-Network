@@ -8,6 +8,11 @@ import { Mentorship, MentorCapacity } from "@/lib/models/Mentorship";
 import { Institution } from "@/lib/models/Institution";
 import { AuditLog } from "@/lib/models/Analytics";
 import { Grievance } from "@/lib/models/Grievance";
+import {
+  OfficerBroadcast,
+  type OfficerBroadcastAudience,
+  type OfficerBroadcastPriority,
+} from "@/lib/models/OfficerBroadcast";
 import { isMentorRole, isOfficerRole, isStudentRole } from "@/lib/token-verify";
 import {
   classifyOfficerError,
@@ -684,5 +689,258 @@ export async function submitOneTimeTerminationAppeal(
           ? error.message
           : "Unable to submit appeal. Please try again.",
     };
+  }
+}
+
+// ============================================================================
+// OFFICER IN-APP BROADCASTS (Alumni Only / Mentees Only / Both)
+// ============================================================================
+
+export interface OfficerBroadcastItem {
+  id: string;
+  title: string;
+  content: string;
+  targetAudience: OfficerBroadcastAudience;
+  priority: OfficerBroadcastPriority;
+  authorName: string;
+  createdAt: string;
+}
+
+function serializeOfficerBroadcast(doc: {
+  _id: unknown;
+  title: string;
+  content: string;
+  targetAudience: OfficerBroadcastAudience;
+  priority?: OfficerBroadcastPriority;
+  authorName: string;
+  createdAt?: Date;
+}): OfficerBroadcastItem {
+  return {
+    id: String(doc._id),
+    title: doc.title,
+    content: doc.content,
+    targetAudience: doc.targetAudience,
+    priority: doc.priority || "normal",
+    authorName: doc.authorName || "Alumni Relations Office",
+    createdAt: doc.createdAt
+      ? new Date(doc.createdAt).toISOString()
+      : new Date().toISOString(),
+  };
+}
+
+/**
+ * Lists institutional officer broadcasts for the Governance Hub manager.
+ */
+export async function getOfficerBroadcastsForOfficer(): Promise<{
+  success: boolean;
+  broadcasts?: OfficerBroadcastItem[];
+  error?: string;
+}> {
+  try {
+    const { institutionId } = await getOfficerContext();
+    const tenantIds = getTenantInstitutionIds(institutionId);
+    const docs = await OfficerBroadcast.find({
+      institutionId: { $in: tenantIds },
+      isDeleted: { $ne: true },
+    })
+      .sort({ createdAt: -1 })
+      .limit(40)
+      .lean();
+
+    return {
+      success: true,
+      broadcasts: docs.map(serializeOfficerBroadcast),
+    };
+  } catch (error) {
+    console.error("Failed to fetch officer broadcasts:", error);
+    return {
+      success: false,
+      error:
+        error instanceof Error ? error.message : "Error loading broadcasts.",
+    };
+  }
+}
+
+/**
+ * Publishes an in-app institutional broadcast targeted to Alumni only,
+ * Mentees only, or Both. Dispatched purely in-app (no bulk email).
+ */
+export async function createOfficerBroadcast(input: {
+  targetAudience: OfficerBroadcastAudience;
+  title: string;
+  content: string;
+  priority?: OfficerBroadcastPriority;
+}): Promise<{
+  success: boolean;
+  broadcast?: OfficerBroadcastItem;
+  error?: string;
+}> {
+  try {
+    const { officerId, officerName, role, institutionId } =
+      await getOfficerContext();
+
+    if (!["alumni", "mentees", "both"].includes(input.targetAudience)) {
+      return { success: false, error: "Invalid target audience selected." };
+    }
+
+    const title = typeof input.title === "string" ? input.title.trim() : "";
+    const content =
+      typeof input.content === "string" ? input.content.trim() : "";
+    const priority: OfficerBroadcastPriority =
+      input.priority === "important" ? "important" : "normal";
+
+    if (title.length < 3 || title.length > 160) {
+      return {
+        success: false,
+        error: "Broadcast title must be between 3 and 160 characters.",
+      };
+    }
+    if (content.length < 5 || content.length > 4000) {
+      return {
+        success: false,
+        error: "Broadcast message must be between 5 and 4000 characters.",
+      };
+    }
+
+    const doc = await OfficerBroadcast.create({
+      institutionId,
+      authorId: new mongoose.Types.ObjectId(officerId),
+      authorName: officerName,
+      targetAudience: input.targetAudience,
+      title,
+      content,
+      priority,
+    });
+
+    await AuditLog.create({
+      institutionId,
+      actorId: new mongoose.Types.ObjectId(officerId),
+      actorRole: role,
+      action: "OFFICER_BROADCAST_CREATED",
+      resource: "OfficerBroadcast",
+      resourceId: String(doc._id),
+      details: {
+        title,
+        targetAudience: input.targetAudience,
+        priority,
+      },
+      timestamp: new Date(),
+    });
+
+    revalidatePath("/officer/governance");
+    revalidatePath("/student/dashboard");
+    revalidatePath("/student/mentorship");
+    revalidatePath("/mentor/dashboard");
+    revalidatePath("/mentor/chat");
+
+    return {
+      success: true,
+      broadcast: serializeOfficerBroadcast(doc),
+    };
+  } catch (error) {
+    console.error("Failed to create officer broadcast:", error);
+    return {
+      success: false,
+      error:
+        error instanceof Error ? error.message : "Error publishing broadcast.",
+    };
+  }
+}
+
+/**
+ * Soft-deletes an officer institutional broadcast.
+ */
+export async function deleteOfficerBroadcast(
+  broadcastId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { officerId, role, institutionId } = await getOfficerContext();
+    if (!broadcastId || !mongoose.Types.ObjectId.isValid(broadcastId)) {
+      return { success: false, error: "Invalid broadcast identifier." };
+    }
+
+    const tenantIds = getTenantInstitutionIds(institutionId);
+    const updated = await OfficerBroadcast.findOneAndUpdate(
+      {
+        _id: new mongoose.Types.ObjectId(broadcastId),
+        institutionId: { $in: tenantIds },
+        isDeleted: { $ne: true },
+      },
+      { $set: { isDeleted: true } },
+      { new: true }
+    );
+
+    if (!updated) {
+      return { success: false, error: "Broadcast not found." };
+    }
+
+    await AuditLog.create({
+      institutionId,
+      actorId: new mongoose.Types.ObjectId(officerId),
+      actorRole: role,
+      action: "OFFICER_BROADCAST_DELETED",
+      resource: "OfficerBroadcast",
+      resourceId: broadcastId,
+      details: { title: updated.title },
+      timestamp: new Date(),
+    });
+
+    revalidatePath("/officer/governance");
+    revalidatePath("/student/dashboard");
+    revalidatePath("/student/mentorship");
+    revalidatePath("/mentor/dashboard");
+    revalidatePath("/mentor/chat");
+
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to delete officer broadcast:", error);
+    return {
+      success: false,
+      error:
+        error instanceof Error ? error.message : "Error removing broadcast.",
+    };
+  }
+}
+
+/**
+ * Returns institutional officer broadcasts targeted to the current mentor or mentee.
+ */
+export async function getOfficerBroadcastsForRecipient(): Promise<{
+  success: boolean;
+  broadcasts: OfficerBroadcastItem[];
+}> {
+  try {
+    const session = await verifySessionUser();
+    if (!session) {
+      return { success: false, broadcasts: [] };
+    }
+
+    const isMentor = isMentorRole(session.role);
+    const isStudent = isStudentRole(session.role);
+    if (!isMentor && !isStudent) {
+      return { success: true, broadcasts: [] };
+    }
+
+    const allowedAudiences: OfficerBroadcastAudience[] = isMentor
+      ? ["alumni", "both"]
+      : ["mentees", "both"];
+    const tenantIds = getTenantInstitutionIds(session.institutionId || "INST-001");
+
+    const docs = await OfficerBroadcast.find({
+      institutionId: { $in: tenantIds },
+      targetAudience: { $in: allowedAudiences },
+      isDeleted: { $ne: true },
+    })
+      .sort({ createdAt: -1 })
+      .limit(10)
+      .lean();
+
+    return {
+      success: true,
+      broadcasts: docs.map(serializeOfficerBroadcast),
+    };
+  } catch (error) {
+    console.error("Failed to load institutional broadcasts:", error);
+    return { success: false, broadcasts: [] };
   }
 }

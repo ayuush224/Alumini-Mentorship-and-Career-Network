@@ -1,7 +1,10 @@
 import React from "react";
 import { redirect } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
-import { getGovernanceDirectoryData } from "@/actions/governance";
+import {
+  getGovernanceDirectoryData,
+  getOfficerBroadcastsForOfficer,
+} from "@/actions/governance";
 import { GovernanceHubView } from "./_components/governance-hub-view";
 
 export const metadata = {
@@ -11,7 +14,10 @@ export const metadata = {
 };
 
 export default async function OfficerGovernancePage() {
-  const res = await getGovernanceDirectoryData();
+  const [res, broadcastsRes] = await Promise.all([
+    getGovernanceDirectoryData(),
+    getOfficerBroadcastsForOfficer(),
+  ]);
   if (
     !res.success &&
     (res.errorCode === "UNAUTHORIZED" || res.errorCode === "FORBIDDEN")
@@ -43,6 +49,7 @@ export default async function OfficerGovernancePage() {
         <GovernanceHubView
           initialMentees={res.mentees}
           initialMentors={res.mentors}
+          initialBroadcasts={broadcastsRes.broadcasts || []}
           purgedCount={res.purgedCount}
         />
       )}
