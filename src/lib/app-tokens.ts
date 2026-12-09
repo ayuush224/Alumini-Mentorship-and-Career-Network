@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
-import { SignJWT } from "jose";
+import { SignJWT, jwtVerify } from "jose";
 import { ObjectId } from "mongodb";
 import { connectDB } from "@/lib/db";
 import { User, AuthRefreshToken } from "@/lib/models";
@@ -9,10 +9,81 @@ import {
   verifyAccessToken,
   clearResponseAuthCookies,
   shouldUseSecureCookies,
+  ADMIN_2FA_COOKIE_NAME,
   type VerifiedTokenPayload,
 } from "./token-verify";
 
-export { verifyAccessToken, clearResponseAuthCookies, shouldUseSecureCookies, type VerifiedTokenPayload };
+export {
+  verifyAccessToken,
+  clearResponseAuthCookies,
+  shouldUseSecureCookies,
+  ADMIN_2FA_COOKIE_NAME,
+  type VerifiedTokenPayload,
+};
+
+export interface Admin2faChallengePayload {
+  sub: string;
+  email: string;
+  role: string;
+  method: "totp" | "email_otp";
+}
+
+/**
+ * Signs a short-lived (5-minute) challenge token used between Admin primary
+ * authentication and mandatory second-factor verification.
+ */
+export async function signAdmin2faChallengeToken(payload: {
+  id: string;
+  email: string;
+  role: string;
+  method: "totp" | "email_otp";
+}): Promise<string> {
+  return new SignJWT({
+    email: payload.email,
+    role: payload.role,
+    method: payload.method,
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(payload.id)
+    .setIssuer(process.env.BETTER_AUTH_URL || "alma-network")
+    .setAudience("admin-2fa-challenge")
+    .setIssuedAt()
+    .setExpirationTime("5m")
+    .sign(key());
+}
+
+/**
+ * Verifies the short-lived Admin 2FA challenge cookie token.
+ */
+export async function verifyAdmin2faChallengeToken(
+  token: string | undefined | null
+): Promise<Admin2faChallengePayload | null> {
+  if (!token || typeof token !== "string" || token.trim() === "") {
+    return null;
+  }
+  try {
+    const { payload } = await jwtVerify(token, key(), {
+      issuer: process.env.BETTER_AUTH_URL || "alma-network",
+      audience: "admin-2fa-challenge",
+    });
+    if (
+      typeof payload.sub !== "string" ||
+      typeof payload.email !== "string" ||
+      typeof payload.role !== "string" ||
+      (payload.method !== "totp" && payload.method !== "email_otp")
+    ) {
+      return null;
+    }
+    return {
+      sub: payload.sub,
+      email: payload.email,
+      role: payload.role,
+      method: payload.method,
+    };
+  } catch {
+    return null;
+  }
+}
 
 const key = () => {
   const secret = process.env.BETTER_AUTH_SECRET;
@@ -96,9 +167,9 @@ export async function rotateRefreshToken(token: string) {
     return null;
   }
 
-  // Verify user still exists and is not soft-deleted BEFORE issuing a replacement refresh token
+  // Verify user still exists and is active BEFORE issuing a replacement refresh token
   const user = await User.findById(record.userId);
-  if (!user || user.isDeleted) {
+  if (!user || user.isDeleted || user.isSuspended) {
     await AuthRefreshToken.updateMany(
       { family: record.family },
       { $set: { revokedAt: now } }
@@ -176,6 +247,7 @@ export function clearAuthCookies(request?: Request) {
   const list = [
     `access_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureSuffix}`,
     `refresh_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureSuffix}`,
+    `${ADMIN_2FA_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureSuffix}`,
     `csrf_token=; Path=/; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureSuffix}`,
     `better-auth.session_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureSuffix}`,
     `better-auth.session_data=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureSuffix}`,
@@ -265,6 +337,7 @@ export async function requireAuthenticatedDbUser(
 
   if (
     plainUser.isDeleted === true ||
+    plainUser.isSuspended === true ||
     plainUser.terminationStatus === "pending_termination"
   ) {
     return null;

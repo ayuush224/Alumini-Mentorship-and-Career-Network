@@ -4,7 +4,8 @@ import bcrypt from "bcryptjs";
 import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import { User } from "@/lib/models";
 import { signAccessToken, generateRefreshToken } from "@/lib/app-tokens";
-import { shouldUseSecureCookies } from "@/lib/token-verify";
+import { isAdminRole, shouldUseSecureCookies } from "@/lib/token-verify";
+import { issueAdmin2faChallengeResponse } from "@/lib/admin-auth";
 import { checkOriginIfPresent, checkRateLimit, rateLimit, resetRateLimit } from "@/lib/auth-security";
 import { evaluateUserTerminationOnLogin } from "@/lib/utils/account-termination";
 
@@ -52,9 +53,21 @@ export async function POST(request: Request) {
 
     await connectDB();
 
-    const user = await User.findOne({ email: normalizedEmail }).select("+password");
+    const user = await User.findOne({ email: normalizedEmail }).select(
+      "+password +twoFactorSecret"
+    );
     if (!user || !user.password) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
+    }
+
+    if (user.isSuspended) {
+      return NextResponse.json(
+        {
+          error:
+            "This account has been suspended by System Administration. Please contact your administrator.",
+        },
+        { status: 403 }
+      );
     }
 
     const passwordMatch = await bcrypt.compare(password, user.password);
@@ -62,14 +75,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
 
-    if (["administrator", "admin"].includes(user.role) && user.twoFactorEnabled) {
-      return NextResponse.json(
-        { error: "Administrator TOTP verification required.", requiresTotp: true },
-        { status: 403 }
-      );
-    }
-
-    // Reset rate limit on successful authentication
+    // Reset rate limit after valid primary credentials
     await resetRateLimit(normalizedEmail);
 
     const terminationCheck = await evaluateUserTerminationOnLogin(user);
@@ -83,7 +89,13 @@ export async function POST(request: Request) {
       );
     }
 
+    if (isAdminRole(user.role)) {
+      return await issueAdmin2faChallengeResponse(user, request);
+    }
+
     const userId = String(user._id);
+    await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+
     const accessToken = await signAccessToken({
       id: userId,
       email: user.email,
@@ -97,6 +109,7 @@ export async function POST(request: Request) {
         id: userId,
         email: user.email,
         role: user.role,
+        mustChangePassword: Boolean(user.mustChangePassword),
         terminationPending: terminationCheck.terminationPending,
       },
     });

@@ -32,6 +32,7 @@ export interface VerifiedSessionUser {
   institutionId: string;
   isVerified: boolean;
   verificationStatus: string;
+  mustChangePassword: boolean;
   terminationStatus: "none" | "pending_termination";
   terminationReason?: string | null;
   terminationScheduledFor?: string | null;
@@ -64,7 +65,7 @@ const getVerifiedSessionCore = cache(async (): Promise<VerifiedSessionUser | nul
     throw toPlainDatabaseError(err);
   }
 
-  if (!user || user.isDeleted === true) {
+  if (!user || user.isDeleted === true || user.isSuspended === true) {
     return null;
   }
 
@@ -114,6 +115,7 @@ const getVerifiedSessionCore = cache(async (): Promise<VerifiedSessionUser | nul
     institutionId: String(user.institutionId || "INST-001"),
     isVerified: Boolean(user.isVerified),
     verificationStatus: String(user.verificationStatus || "pending"),
+    mustChangePassword: Boolean(user.mustChangePassword),
     terminationStatus: rawTerminationStatus,
     terminationReason:
       typeof user.terminationReason === "string" ? user.terminationReason : null,

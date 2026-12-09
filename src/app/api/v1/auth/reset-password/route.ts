@@ -60,6 +60,13 @@ export async function POST(request: Request) {
       );
     }
 
+    if (user.isSuspended) {
+      return NextResponse.json(
+        { error: "This account is suspended. Please contact System Administration." },
+        { status: 403 }
+      );
+    }
+
     // 1. Verify against Upstash Redis
     const redisCheck = await verifyRedisOtp(normalizedEmail, otp, "reset-password");
 
@@ -119,6 +126,7 @@ export async function POST(request: Request) {
     // Hash new password securely and revoke all active refresh token families
     const hashedPassword = await bcrypt.hash(newPassword, 12);
     user.password = hashedPassword;
+    user.mustChangePassword = false;
     await user.save();
 
     await AuthRefreshToken.updateMany(

@@ -13,7 +13,7 @@ import {
   type OfficerBroadcastAudience,
   type OfficerBroadcastPriority,
 } from "@/lib/models/OfficerBroadcast";
-import { isMentorRole, isOfficerRole, isStudentRole } from "@/lib/token-verify";
+import { isAdminRole, isMentorRole, isOfficerRole, isStudentRole } from "@/lib/token-verify";
 import {
   classifyOfficerError,
   getOfficerContext,
@@ -271,7 +271,7 @@ export async function initiateAccountTermination(input: {
       return { success: false, error: "Target user account not found." };
     }
 
-    if (isOfficerRole(targetUser.role)) {
+    if (isOfficerRole(targetUser.role) || isAdminRole(targetUser.role)) {
       return {
         success: false,
         error: "Officer and administrator accounts cannot be terminated from this directory.",

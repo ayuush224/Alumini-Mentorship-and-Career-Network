@@ -605,6 +605,12 @@ export interface IUser extends Document {
   verificationStatus?: "pending" | "verified" | "rejected";
   isVerified?: boolean;
   isDeleted?: boolean;
+  mustChangePassword?: boolean;
+  isSuspended?: boolean;
+  suspendedAt?: Date | null;
+  suspendedReason?: string | null;
+  lastLoginAt?: Date | null;
+  createdByAdminId?: mongoose.Types.ObjectId | null;
   terminationStatus?: "none" | "pending_termination";
   terminationReason?: string | null;
   terminationRequestedAt?: Date | null;
@@ -690,6 +696,34 @@ export const UserSchema = new Schema<IUser>(
       default: false,
       index: true,
     },
+    mustChangePassword: {
+      type: Boolean,
+      default: false,
+    },
+    isSuspended: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    suspendedAt: {
+      type: Date,
+      default: null,
+    },
+    suspendedReason: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: 500,
+    },
+    lastLoginAt: {
+      type: Date,
+      default: null,
+    },
+    createdByAdminId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
     terminationStatus: {
       type: String,
       enum: ["none", "pending_termination"],
@@ -757,9 +791,18 @@ UserSchema.pre("countDocuments", excludeDeletedUsers);
 
 if (
   mongoose.models.User &&
-  !mongoose.models.User.schema.path("terminationStatus")
+  (!mongoose.models.User.schema.path("terminationStatus") ||
+    !mongoose.models.User.schema.path("mustChangePassword") ||
+    !mongoose.models.User.schema.path("isSuspended"))
 ) {
   delete (mongoose.models as Record<string, unknown>).User;
+  if (typeof mongoose.deleteModel === "function") {
+    try {
+      mongoose.deleteModel("User");
+    } catch {
+      // Ignore if not registered on active connection
+    }
+  }
 }
 
 export const User: Model<IUser> =

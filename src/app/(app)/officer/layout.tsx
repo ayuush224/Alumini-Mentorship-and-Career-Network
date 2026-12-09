@@ -8,6 +8,7 @@ import { VerificationRequest } from "@/lib/models/Verification";
 import { Mentorship, Session } from "@/lib/models/Mentorship";
 import { Grievance } from "@/lib/models/Grievance";
 import { OfficerHeader } from "./_components/officer-header";
+import { OfficerForcePasswordGate } from "./_components/officer-force-password-gate";
 
 
 export default async function OfficerLayout({
@@ -18,6 +19,15 @@ export default async function OfficerLayout({
   const session = await verifySessionUser();
   if (!session || !isOfficerRole(session.role)) {
     redirect("/api/v1/auth/clear-session?next=%2Fofficer");
+  }
+
+  if (session.mustChangePassword) {
+    return (
+      <OfficerForcePasswordGate
+        officerName={session.name}
+        officerEmail={session.email}
+      />
+    );
   }
 
   const officerName = session.name || "Officer";

@@ -241,9 +241,12 @@ export async function verifyAccessToken(token: string | undefined | null): Promi
   }
 }
 
+export const ADMIN_2FA_COOKIE_NAME = "admin_2fa_challenge";
+
 const AUTH_COOKIE_NAMES = [
   "access_token",
   "refresh_token",
+  ADMIN_2FA_COOKIE_NAME,
   "better-auth.session_token",
   "better-auth.session_data",
   "better-auth.two_factor",
@@ -284,6 +287,7 @@ export function clearResponseAuthCookies(response: NextResponse, request?: Reque
 
   response.cookies.set("access_token", "", clearHttpOnlyOptions);
   response.cookies.set("refresh_token", "", clearHttpOnlyOptions);
+  response.cookies.set(ADMIN_2FA_COOKIE_NAME, "", clearHttpOnlyOptions);
   response.cookies.set("better-auth.session_token", "", clearHttpOnlyOptions);
   response.cookies.set("better-auth.session_data", "", clearHttpOnlyOptions);
   response.cookies.set("better-auth.two_factor", "", clearHttpOnlyOptions);
@@ -348,13 +352,17 @@ export function isMentorRole(role?: string): boolean {
   );
 }
 
+export function isAdminRole(role?: string): boolean {
+  if (!role) return false;
+  const normalized = role.toLowerCase();
+  return normalized === "administrator" || normalized === "admin";
+}
+
 export function isOfficerRole(role?: string): boolean {
   if (!role) return false;
   const normalized = role.toLowerCase();
   return (
     normalized === "alumni_relations_officer" ||
-    normalized === "administrator" ||
-    normalized === "admin" ||
     normalized === "placement_officer"
   );
 }
@@ -369,6 +377,9 @@ export function isStudentRole(role?: string): boolean {
  * Returns the canonical dashboard route for a given user role.
  */
 export function getRoleDashboard(role?: string): string {
+  if (isAdminRole(role)) {
+    return "/admin";
+  }
   if (isMentorRole(role)) {
     return "/mentor/dashboard";
   }

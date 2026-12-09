@@ -5,6 +5,7 @@ import {
   clearResponseAuthCookies,
   redirectToLoginWithCleanCookies,
   hasAnyAuthCookie,
+  isAdminRole,
   isMentorRole,
   isOfficerRole,
   isStudentRole,
@@ -117,7 +118,10 @@ export async function proxy(request: NextRequest) {
     const payload = await verifyAccessToken(accessToken);
     const hasRecognizedRole =
       Boolean(payload?.role) &&
-      (isStudentRole(payload?.role) || isMentorRole(payload?.role) || isOfficerRole(payload?.role));
+      (isStudentRole(payload?.role) ||
+        isMentorRole(payload?.role) ||
+        isOfficerRole(payload?.role) ||
+        isAdminRole(payload?.role));
     if (!payload || !payload.sub || !hasRecognizedRole) {
       // Corrupt/expired/unknown-role JWT: delete ALL cookies immediately so user renders /login cleanly
       const response = NextResponse.next();
@@ -157,7 +161,12 @@ export async function proxy(request: NextRequest) {
 
   // Generic /dashboard: dispatch strictly to authenticated role workspace (or clear & login on unknown role)
   if (pathname === "/dashboard" || pathname === "/dashboard/") {
-    if (!isStudentRole(role) && !isMentorRole(role) && !isOfficerRole(role)) {
+    if (
+      !isStudentRole(role) &&
+      !isMentorRole(role) &&
+      !isOfficerRole(role) &&
+      !isAdminRole(role)
+    ) {
       return redirectToLoginWithCleanCookies(request, pathname);
     }
     const targetDashboard = getRoleDashboard(role);
@@ -186,9 +195,17 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Officer routes (/officer/*): strictly officer/admin roles only
+  // Officer routes (/officer/*): strictly officer roles only (no admin crossover)
   if (pathname === "/officer" || pathname.startsWith("/officer/")) {
     if (!isOfficerRole(role)) {
+      return redirectToLoginWithCleanCookies(request, pathname);
+    }
+    return NextResponse.next();
+  }
+
+  // System Admin routes (/admin/*): strictly administrator role only
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    if (!isAdminRole(role)) {
       return redirectToLoginWithCleanCookies(request, pathname);
     }
     return NextResponse.next();

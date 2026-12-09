@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { verifySessionUser } from "@/lib/dal";
 import {
   getRoleDashboard,
+  isAdminRole,
   isMentorRole,
   isOfficerRole,
   isStudentRole,
@@ -31,7 +32,8 @@ export default async function AuthLayout({
       if (
         isStudentRole(session.role) ||
         isMentorRole(session.role) ||
-        isOfficerRole(session.role)
+        isOfficerRole(session.role) ||
+        isAdminRole(session.role)
       ) {
         redirect(getRoleDashboard(session.role));
       }
