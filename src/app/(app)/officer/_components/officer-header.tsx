@@ -215,65 +215,63 @@ export function OfficerHeader({
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-2xs transition-colors">
-      <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 h-16 sm:h-[68px] flex items-center justify-between gap-3">
-        {/* Left & Center: Brand Logo & Expanded Navigation Tabs */}
-        <div className="flex items-center gap-3 sm:gap-4 lg:gap-5 flex-1 min-w-0">
-          <Link
-            href="/officer"
-            className="inline-flex items-center group shrink-0 focus:outline-none"
-            title="Alma · Alumni Mentorship Network"
-          >
-            <Image
-              src="/modern-alumni-logo.png"
-              alt="Alma · Alumni Mentorship Network"
-              width={140}
-              height={46}
-              priority
-              className="h-8 sm:h-9 w-auto object-contain transition-transform duration-150 group-hover:scale-[1.02]"
-            />
-          </Link>
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 h-16 sm:h-[68px] flex items-center justify-between gap-4">
+        {/* Left: Brand Logo */}
+        <Link
+          href="/officer"
+          className="inline-flex items-center group shrink-0 focus:outline-none"
+          title="Alma · Alumni Mentorship Network"
+        >
+          <Image
+            src="/modern-alumni-logo.png"
+            alt="Alma · Alumni Mentorship Network"
+            width={140}
+            height={46}
+            priority
+            className="h-8 sm:h-9 w-auto object-contain transition-transform duration-150 group-hover:scale-[1.02]"
+          />
+        </Link>
 
-          {/* Horizontal Navigation Tabs expanded cleanly toward the right */}
-          <div className="relative flex-1 min-w-0">
-            <nav className="flex items-center gap-1 xl:gap-1.5 overflow-x-auto lg:overflow-visible scrollbar-none py-1 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent_100%)] lg:[mask-image:none]">
-              {primaryTabsBefore.map(renderTabLink)}
+        {/* Center: Navigation Tabs centered cleanly between left Logo and right Account */}
+        <div className="relative flex-1 min-w-0 flex justify-start lg:justify-center">
+          <nav className="flex items-center gap-1 xl:gap-1.5 overflow-x-auto lg:overflow-visible scrollbar-none py-1 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent_100%)] lg:[mask-image:none]">
+            {primaryTabsBefore.map(renderTabLink)}
 
-              {/* Grouped Oversight Dropdown Tab (Momentum, Capacity Watchdog, Audit Reports) */}
-              <button
-                ref={oversightButtonRef}
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded={isOversightOpen}
-                onClick={toggleOversightMenu}
-                className={`px-2.5 xl:px-3 py-1.5 rounded-full text-[13px] xl:text-sm font-semibold transition-colors duration-150 ease-out flex items-center gap-1.5 whitespace-nowrap shrink-0 relative active:scale-[0.98] cursor-pointer focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:outline-none focus-visible:ring-offset-1 ${
+            {/* Grouped Oversight Dropdown Tab (Momentum, Capacity Watchdog, Audit Reports) */}
+            <button
+              ref={oversightButtonRef}
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={isOversightOpen}
+              onClick={toggleOversightMenu}
+              className={`px-2.5 xl:px-3 py-1.5 rounded-full text-[13px] xl:text-sm font-semibold transition-colors duration-150 ease-out flex items-center gap-1.5 whitespace-nowrap shrink-0 relative active:scale-[0.98] cursor-pointer focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:outline-none focus-visible:ring-offset-1 ${
+                isOversightActive || isOversightOpen
+                  ? "bg-primary-50 text-primary-600 shadow-2xs"
+                  : "text-slate-600 hover:text-deep hover:bg-slate-100/70"
+              }`}
+            >
+              <BarChart3
+                className={`w-4 h-4 ${
                   isOversightActive || isOversightOpen
-                    ? "bg-primary-50 text-primary-600 shadow-2xs"
-                    : "text-slate-600 hover:text-deep hover:bg-slate-100/70"
+                    ? "text-primary-600"
+                    : "text-slate-500"
                 }`}
-              >
-                <BarChart3
-                  className={`w-4 h-4 ${
-                    isOversightActive || isOversightOpen
-                      ? "text-primary-600"
-                      : "text-slate-500"
-                  }`}
-                />
-                <span>Oversight</span>
-                {stalledMentorshipsCount > 0 && (
-                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">
-                    {stalledMentorshipsCount}
-                  </span>
-                )}
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform duration-150 ${
-                    isOversightOpen ? "rotate-180 text-primary-600" : "text-slate-400"
-                  }`}
-                />
-              </button>
+              />
+              <span>Oversight</span>
+              {stalledMentorshipsCount > 0 && (
+                <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">
+                  {stalledMentorshipsCount}
+                </span>
+              )}
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                  isOversightOpen ? "rotate-180 text-primary-600" : "text-slate-400"
+                }`}
+              />
+            </button>
 
-              {primaryTabsAfter.map(renderTabLink)}
-            </nav>
-          </div>
+            {primaryTabsAfter.map(renderTabLink)}
+          </nav>
         </div>
 
         {/* Right: Compact Officer Portal Badge & Profile Menu */}
