@@ -3,10 +3,11 @@ import { getUserById, verifyAccess } from "@/lib/app-tokens";
 import { clearResponseAuthCookies, shouldUseSecureCookies } from "@/lib/token-verify";
 import { csrfToken } from "@/lib/auth-security";
 import { isDatabaseUnavailableError } from "@/lib/db";
+import { withRouteLatency } from "@/lib/latency";
 
 export const runtime = "nodejs";
 
-export async function GET(request: Request) {
+export const GET = withRouteLatency("/api/v1/me", "GET", async (request: Request) => {
   try {
     const token = request.headers.get("cookie")?.match(/(?:^|;\s*)access_token=([^;]+)/)?.[1];
     const payload = token ? await verifyAccess(token) : null;
@@ -43,4 +44,4 @@ export async function GET(request: Request) {
     }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
-}
+});

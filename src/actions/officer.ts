@@ -32,6 +32,11 @@ import {
   getTenantUserFilter,
   type OfficerActionErrorCode,
 } from "@/lib/officer-context";
+import {
+  generateStrongTemporaryPassword,
+  validatePasswordStrength,
+} from "@/lib/admin-context";
+import { writeSystemLog } from "@/lib/models/SystemLog";
 import { getMentorImpactStats } from "@/lib/utils/mentor-stats";
 import {
   mapMentorProfileViewData,
@@ -1537,7 +1542,80 @@ export async function updateOfficerPassword(newPassword: string) {
   }
 }
 
-// Admin-assisted officer provisioning
+export async function completeForcedOfficerPasswordChange(input: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { officerId, institutionId, role } = await getOfficerContext({
+      allowPendingPasswordChange: true,
+    });
+
+    if (!input.currentPassword) {
+      return { success: false, error: "Please enter your temporary password." };
+    }
+
+    const strengthError = validatePasswordStrength(input.newPassword);
+    if (strengthError) {
+      return { success: false, error: strengthError };
+    }
+
+    if (input.currentPassword === input.newPassword) {
+      return {
+        success: false,
+        error: "Your new password must be different from the temporary password.",
+      };
+    }
+
+    const officer = await User.findById(officerId).select("+password");
+    if (!officer || !officer.password) {
+      return { success: false, error: "Officer account unavailable." };
+    }
+
+    const matchesTemp = await bcrypt.compare(input.currentPassword, officer.password);
+    if (!matchesTemp) {
+      return { success: false, error: "Temporary password is incorrect." };
+    }
+
+    officer.password = await bcrypt.hash(input.newPassword, 12);
+    officer.mustChangePassword = false;
+    await officer.save();
+
+    await Promise.all([
+      AuditLog.create({
+        institutionId,
+        actorId: new mongoose.Types.ObjectId(officerId),
+        actorRole: role,
+        action: "OFFICER_FIRST_LOGIN_PASSWORD_SET",
+        resource: "User",
+        resourceId: officerId,
+        details: { completedAt: new Date().toISOString() },
+        timestamp: new Date(),
+      }),
+      writeSystemLog({
+        level: "info",
+        category: "officer",
+        action: "OFFICER_FIRST_LOGIN_PASSWORD_SET",
+        message: `Officer ${officer.email} completed mandatory first-login password rotation.`,
+        actorId: officerId,
+        actorRole: role,
+        actorEmail: officer.email,
+        institutionId,
+      }),
+    ]);
+
+    revalidatePath("/officer");
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to complete forced password update:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to update password.",
+    };
+  }
+}
+
+// Legacy admin-assisted officer provisioning helper (kept aligned with strong password & mustChangePassword)
 export async function createOfficerAccount(input: {
   email: string;
   name: string;
@@ -1547,14 +1625,14 @@ export async function createOfficerAccount(input: {
   try {
     const { role, institutionId: currentInstId } = await getOfficerContext();
 
-    // Only platform administrators can provision new officer accounts
+    // Legacy fallback guard: officer provisioning now lives strictly in System Admin (/admin/officers)
     const normalizedRole = role.toLowerCase();
     if (normalizedRole !== "administrator" && normalizedRole !== "admin") {
       return { success: false, error: "Only platform administrators can create new officer accounts." };
     }
 
     const email = input.email.trim().toLowerCase();
-    const rawPassword = input.password || "Officer@123";
+    const rawPassword = input.password || generateStrongTemporaryPassword(14);
     const targetInst = input.institutionId || currentInstId;
 
     const existing = await User.findOne({ email });
@@ -1562,13 +1640,14 @@ export async function createOfficerAccount(input: {
       return { success: false, error: "An account with this email address already exists." };
     }
 
-    const hashedPassword = await bcrypt.hash(rawPassword, 10);
+    const hashedPassword = await bcrypt.hash(rawPassword, 12);
     const newOfficer = await User.create({
       email,
       name: input.name.trim(),
       password: hashedPassword,
       role: "alumni_relations_officer",
       institutionId: targetInst,
+      mustChangePassword: true,
       twoFactorEnabled: false,
     });
 

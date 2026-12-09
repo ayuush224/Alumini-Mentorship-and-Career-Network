@@ -32,3 +32,5 @@ export * from "./OfficerBroadcast";
 // M4, M8, M10 & Cross-Cutting Governance, Analytics, Audit & Outbox
 export * from "./Analytics";
 export * from "./Grievance";
+export * from "./SystemLog";
+export * from "./AdminOps";

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import { User, AuthEmailOtp } from "@/lib/models";
 import { signAccessToken, generateRefreshToken } from "@/lib/app-tokens";
-import { shouldUseSecureCookies } from "@/lib/token-verify";
+import { isAdminRole, shouldUseSecureCookies } from "@/lib/token-verify";
 import { checkOriginIfPresent, checkRateLimit, rateLimit, resetRateLimit } from "@/lib/auth-security";
 import { verifyRedisOtp } from "@/lib/redis";
 import { evaluateUserTerminationOnLogin } from "@/lib/utils/account-termination";
@@ -58,6 +58,26 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Invalid verification code or account." },
         { status: 401 }
+      );
+    }
+
+    if (user.isSuspended) {
+      return NextResponse.json(
+        {
+          error:
+            "This account has been suspended by System Administration. Please contact your administrator.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (isAdminRole(user.role)) {
+      return NextResponse.json(
+        {
+          error:
+            "Passwordless OTP sign-in is disabled for System Administrators. Please sign in with your password and complete two-factor verification.",
+        },
+        { status: 403 }
       );
     }
 
@@ -117,13 +137,6 @@ export async function POST(request: Request) {
       await AuthEmailOtp.deleteMany({ email: normalizedEmail, purpose: "login" });
     }
 
-    if (["administrator", "admin"].includes(user.role) && user.twoFactorEnabled) {
-      return NextResponse.json(
-        { error: "Administrator TOTP verification required.", requiresTotp: true },
-        { status: 403 }
-      );
-    }
-
     // OTP is valid - clear rate limit
     await resetRateLimit(`login-otp:${normalizedEmail}`);
 
@@ -139,6 +152,8 @@ export async function POST(request: Request) {
     }
 
     const userId = String(user._id);
+    await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+
     const accessToken = await signAccessToken({
       id: userId,
       email: user.email,
@@ -154,6 +169,7 @@ export async function POST(request: Request) {
         id: userId,
         email: user.email,
         role: user.role,
+        mustChangePassword: Boolean(user.mustChangePassword),
         terminationPending: terminationCheck.terminationPending,
       },
     });

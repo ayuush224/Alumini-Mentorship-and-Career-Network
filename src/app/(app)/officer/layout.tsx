@@ -7,7 +7,9 @@ import { User } from "@/lib/models/User";
 import { VerificationRequest } from "@/lib/models/Verification";
 import { Mentorship, Session } from "@/lib/models/Mentorship";
 import { Grievance } from "@/lib/models/Grievance";
+import { SupportTicket } from "@/lib/models/AdminOps";
 import { OfficerHeader } from "./_components/officer-header";
+import { OfficerForcePasswordGate } from "./_components/officer-force-password-gate";
 
 
 export default async function OfficerLayout({
@@ -20,10 +22,20 @@ export default async function OfficerLayout({
     redirect("/api/v1/auth/clear-session?next=%2Fofficer");
   }
 
+  if (session.mustChangePassword) {
+    return (
+      <OfficerForcePasswordGate
+        officerName={session.name}
+        officerEmail={session.email}
+      />
+    );
+  }
+
   const officerName = session.name || "Officer";
   let pendingVerificationsCount = 0;
   let stalledMentorshipsCount = 0;
   let unresolvedGrievancesCount = 0;
+  let unreadSupportCount = 0;
 
   let avatarUrl: string | undefined;
   try {
@@ -49,23 +61,29 @@ export default async function OfficerLayout({
       .lean();
     const scopedUserIds = scopedUsers.map((u) => u._id);
 
-    const [pendingCount, activeMentorships, openGrievancesCount] = await Promise.all([
-      VerificationRequest.countDocuments({
-        institutionId: { $in: tenantIds },
-        status: "pending",
-      }),
-      Mentorship.find({ mentorId: { $in: scopedUserIds }, status: "active" })
-        .select("_id createdAt mentorId studentId")
-        .lean(),
-      Grievance.countDocuments({
-        institutionId: { $in: tenantIds },
-        status: { $ne: "resolved" },
-      }),
-    ]);
+    const [pendingCount, activeMentorships, openGrievancesCount, supportUnreadCount] =
+      await Promise.all([
+        VerificationRequest.countDocuments({
+          institutionId: { $in: tenantIds },
+          status: "pending",
+        }),
+        Mentorship.find({ mentorId: { $in: scopedUserIds }, status: "active" })
+          .select("_id createdAt mentorId studentId")
+          .lean(),
+        Grievance.countDocuments({
+          institutionId: { $in: tenantIds },
+          status: { $ne: "resolved" },
+        }),
+        SupportTicket.countDocuments({
+          officerId: session.userId,
+          unreadByOfficer: { $gt: 0 },
+        }),
+      ]);
 
     avatarUrl = user.avatarUrl;
     pendingVerificationsCount = pendingCount;
     unresolvedGrievancesCount = openGrievancesCount;
+    unreadSupportCount = supportUnreadCount;
 
     // Calculate stalled count (>= 14 days inactive) with parallel index-covered queries
     const now = Date.now();
@@ -104,6 +122,7 @@ export default async function OfficerLayout({
         pendingVerificationsCount={pendingVerificationsCount}
         stalledMentorshipsCount={stalledMentorshipsCount}
         unresolvedGrievancesCount={unresolvedGrievancesCount}
+        unreadSupportCount={unreadSupportCount}
       />
       <main className="flex-1 py-8 px-4 sm:px-6">{children}</main>
     </div>

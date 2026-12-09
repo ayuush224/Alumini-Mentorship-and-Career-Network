@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { verifySessionUser } from "@/lib/dal";
 import {
   getRoleDashboard,
+  isAdminRole,
   isMentorRole,
   isOfficerRole,
   isStudentRole,
@@ -39,7 +40,8 @@ export default async function HomePage(props: {
       session &&
       (isStudentRole(session.role) ||
         isMentorRole(session.role) ||
-        isOfficerRole(session.role))
+        isOfficerRole(session.role) ||
+        isAdminRole(session.role))
     ) {
       userDashboardUrl = getRoleDashboard(session.role);
     }

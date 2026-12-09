@@ -45,7 +45,9 @@ export function getTenantUserFilter(institutionId: string) {
  * Authenticates the current caller as an institutional officer or administrator
  * and resolves their tenant institution scope.
  */
-export async function getOfficerContext() {
+export async function getOfficerContext(options?: {
+  allowPendingPasswordChange?: boolean;
+}) {
   const cookieStore = await cookies();
   const token = cookieStore.get("access_token")?.value;
   if (!token) {
@@ -63,8 +65,16 @@ export async function getOfficerContext() {
     throw new Error("User record not found.");
   }
 
+  if (user.isSuspended === true) {
+    throw new Error("Forbidden: This officer account has been suspended by System Administration.");
+  }
+
   if (!isOfficerRole(user.role)) {
     throw new Error("Forbidden: Access restricted to Alumni Relations Officers.");
+  }
+
+  if (user.mustChangePassword === true && !options?.allowPendingPasswordChange) {
+    throw new Error("Forbidden: Password rotation is required on first sign-in.");
   }
 
   return {
@@ -72,5 +82,6 @@ export async function getOfficerContext() {
     officerName: user.name || "Alumni Relations Officer",
     role: user.role,
     institutionId: user.institutionId || "INST-001",
+    mustChangePassword: Boolean(user.mustChangePassword),
   };
 }

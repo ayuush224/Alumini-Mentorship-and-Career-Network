@@ -19,6 +19,7 @@ import {
   ShieldAlert,
   BarChart3,
   Check,
+  LifeBuoy,
 } from "lucide-react";
 
 interface OfficerHeaderProps {
@@ -30,6 +31,7 @@ interface OfficerHeaderProps {
   pendingVerificationsCount?: number;
   stalledMentorshipsCount?: number;
   unresolvedGrievancesCount?: number;
+  unreadSupportCount?: number;
 }
 
 export function OfficerHeader({
@@ -37,6 +39,7 @@ export function OfficerHeader({
   pendingVerificationsCount = 0,
   stalledMentorshipsCount = 0,
   unresolvedGrievancesCount = 0,
+  unreadSupportCount = 0,
 }: OfficerHeaderProps) {
   const pathname = usePathname();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -283,6 +286,24 @@ export function OfficerHeader({
           </div>
 
           <div className="flex items-center gap-1.5">
+            <Link
+              href="/officer/support"
+              title="Contact System Administration"
+              aria-label="Contact System Administration"
+              className={`relative p-2 rounded-full transition-colors ${
+                pathname === "/officer/support" || pathname.startsWith("/officer/support/")
+                  ? "bg-primary-50 text-primary-600"
+                  : "text-slate-500 hover:text-deep hover:bg-slate-100/70"
+              }`}
+            >
+              <LifeBuoy className="w-4 h-4" />
+              {unreadSupportCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-primary-600 text-white text-[10px] font-bold flex items-center justify-center">
+                  {unreadSupportCount}
+                </span>
+              )}
+            </Link>
+
             <Link
               href="/officer/profile"
               className="flex items-center gap-2 p-1 lg:px-2 lg:py-1 rounded-full hover:bg-slate-100/70 transition-colors"
