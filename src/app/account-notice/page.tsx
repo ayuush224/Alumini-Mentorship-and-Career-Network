@@ -3,8 +3,10 @@ import { redirect } from "next/navigation";
 import { verifySessionUser } from "@/lib/dal";
 import { DEFAULT_INSTITUTION_NAME } from "@/lib/config";
 import { Institution } from "@/lib/models/Institution";
+import { Grievance } from "@/lib/models/Grievance";
 import { getRoleDashboard, isMentorRole } from "@/lib/token-verify";
 import { AccountTerminationNoticeView } from "./_components/account-termination-notice-view";
+import mongoose from "mongoose";
 
 export const dynamic = "force-dynamic";
 
@@ -24,9 +26,26 @@ export default async function AccountNoticePage() {
     redirect(getRoleDashboard(session.role));
   }
 
-  const instDoc = await Institution.findOne({ code: session.institutionId })
-    .select("name")
-    .lean();
+  const [instDoc, appealGrievance] = await Promise.all([
+    Institution.findOne({ code: session.institutionId }).select("name").lean(),
+    mongoose.Types.ObjectId.isValid(session.userId)
+      ? Grievance.findOne({
+          reporterId: new mongoose.Types.ObjectId(session.userId),
+          category: "account_termination",
+        })
+          .sort({ createdAt: -1 })
+          .select("messages status resolutionNote")
+          .lean()
+      : Promise.resolve(null),
+  ]);
+
+  const officerReplies = (appealGrievance?.messages || [])
+    .filter((m) => m.senderRole === "officer")
+    .map((m) => ({
+      senderName: m.senderName,
+      body: m.body,
+      createdAt: m.createdAt ? new Date(m.createdAt).toISOString() : new Date().toISOString(),
+    }));
 
   const rawUser = session.user as {
     terminationReason?: string | null;
@@ -59,6 +78,7 @@ export default async function AccountNoticePage() {
       )}
       initialAppealText={rawUser.terminationAppealText || null}
       initialAppealAt={toIso(rawUser.terminationAppealAt)}
+      officerReplies={officerReplies}
     />
   );
 }

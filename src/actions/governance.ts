@@ -404,6 +404,7 @@ export async function initiateAccountTermination(input: {
 
     revalidatePath("/officer/governance");
     revalidatePath("/officer");
+    revalidatePath("/officer", "layout");
 
     return {
       success: true,
@@ -469,6 +470,7 @@ export async function revokeAccountTermination(input: {
     const targetName = targetUser.name || roleLabel;
     const institutionName = instDoc?.name || DEFAULT_INSTITUTION_NAME;
 
+    const now = new Date();
     targetUser.terminationStatus = "none";
     targetUser.terminationReason = null;
     targetUser.terminationRequestedAt = null;
@@ -478,6 +480,23 @@ export async function revokeAccountTermination(input: {
     targetUser.terminationAppealText = null;
     targetUser.terminationAppealAt = null;
     await targetUser.save();
+
+    await Grievance.updateMany(
+      {
+        reporterId: targetUser._id,
+        category: "account_termination",
+        status: { $ne: "resolved" },
+      },
+      {
+        $set: {
+          status: "resolved",
+          resolvedBy: new mongoose.Types.ObjectId(officerId),
+          resolvedByName: officerName,
+          resolvedAt: now,
+          resolutionNote: "Account termination notice revoked by officer.",
+        },
+      }
+    );
 
     let emailSent = false;
     try {
@@ -544,6 +563,7 @@ export async function revokeAccountTermination(input: {
 
     revalidatePath("/officer/governance");
     revalidatePath("/officer");
+    revalidatePath("/officer", "layout");
 
     return {
       success: true,
@@ -673,6 +693,7 @@ export async function submitOneTimeTerminationAppeal(
 
     revalidatePath("/account-notice");
     revalidatePath("/officer/governance");
+    revalidatePath("/officer", "layout");
 
     return {
       success: true,
@@ -942,5 +963,595 @@ export async function getOfficerBroadcastsForRecipient(): Promise<{
   } catch (error) {
     console.error("Failed to load institutional broadcasts:", error);
     return { success: false, broadcasts: [] };
+  }
+}
+
+// ============================================================================
+// FORMAL GRIEVANCES (1 Active Ticket at a Time, 1 Initial + 2 Replies Limit)
+// ============================================================================
+
+const MAX_USER_MESSAGES_PER_GRIEVANCE = 3;
+
+export type GrievanceCategory =
+  | "account_termination"
+  | "mentorship_conduct"
+  | "technical"
+  | "other";
+
+export type GrievanceStatus = "open" | "under_review" | "resolved";
+
+export interface GrievanceMessageItem {
+  senderId: string;
+  senderRole: "student" | "mentor" | "officer";
+  senderName: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface GrievanceTicketItem {
+  id: string;
+  reporterId: string;
+  reporterName: string;
+  reporterRole: "student" | "mentor";
+  category: GrievanceCategory;
+  subject: string;
+  status: GrievanceStatus;
+  userMessagesCount: number;
+  remainingFollowUps: number;
+  messages: GrievanceMessageItem[];
+  resolvedByName?: string | null;
+  resolvedAt?: string | null;
+  resolutionNote?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function serializeGrievance(doc: {
+  _id: unknown;
+  reporterId: unknown;
+  reporterName: string;
+  reporterRole: "student" | "mentor";
+  category: GrievanceCategory;
+  subject: string;
+  status: GrievanceStatus;
+  userMessagesCount: number;
+  messages: Array<{
+    senderId: unknown;
+    senderRole: "student" | "mentor" | "officer";
+    senderName: string;
+    body: string;
+    createdAt: Date;
+  }>;
+  resolvedByName?: string | null;
+  resolvedAt?: Date | null;
+  resolutionNote?: string | null;
+  createdAt?: Date;
+  updatedAt?: Date;
+}): GrievanceTicketItem {
+  const used = Math.max(1, doc.userMessagesCount || 1);
+  return {
+    id: String(doc._id),
+    reporterId: String(doc.reporterId),
+    reporterName: doc.reporterName,
+    reporterRole: doc.reporterRole,
+    category: doc.category,
+    subject: doc.subject,
+    status: doc.status,
+    userMessagesCount: used,
+    remainingFollowUps: Math.max(0, MAX_USER_MESSAGES_PER_GRIEVANCE - used),
+    messages: (doc.messages || []).map((m) => ({
+      senderId: String(m.senderId),
+      senderRole: m.senderRole,
+      senderName: m.senderName,
+      body: m.body,
+      createdAt: m.createdAt
+        ? new Date(m.createdAt).toISOString()
+        : new Date().toISOString(),
+    })),
+    resolvedByName: doc.resolvedByName || null,
+    resolvedAt: doc.resolvedAt ? new Date(doc.resolvedAt).toISOString() : null,
+    resolutionNote: doc.resolutionNote || null,
+    createdAt: doc.createdAt
+      ? new Date(doc.createdAt).toISOString()
+      : new Date().toISOString(),
+    updatedAt: doc.updatedAt
+      ? new Date(doc.updatedAt).toISOString()
+      : new Date().toISOString(),
+  };
+}
+
+/**
+ * Loads formal grievances for the authenticated student or alumni mentor.
+ */
+export async function getMyGrievances(): Promise<{
+  success: boolean;
+  activeGrievance: GrievanceTicketItem | null;
+  history: GrievanceTicketItem[];
+  canOpenNewGrievance: boolean;
+  error?: string;
+}> {
+  try {
+    const session = await verifySessionUser();
+    if (!session) {
+      return {
+        success: false,
+        activeGrievance: null,
+        history: [],
+        canOpenNewGrievance: false,
+        error: "Authentication required.",
+      };
+    }
+
+    if (!isStudentRole(session.role) && !isMentorRole(session.role)) {
+      return {
+        success: false,
+        activeGrievance: null,
+        history: [],
+        canOpenNewGrievance: false,
+        error: "Formal grievance channel is reserved for mentees and mentors.",
+      };
+    }
+
+    const docs = await Grievance.find({
+      reporterId: new mongoose.Types.ObjectId(session.userId),
+    })
+      .sort({ updatedAt: -1 })
+      .limit(20)
+      .lean();
+
+    const serialized = docs.map(serializeGrievance);
+    const activeGrievance =
+      serialized.find((g) => g.status !== "resolved") || null;
+    const history = serialized.filter((g) => g.status === "resolved");
+
+    return {
+      success: true,
+      activeGrievance,
+      history,
+      canOpenNewGrievance: !activeGrievance,
+    };
+  } catch (error) {
+    console.error("Failed to fetch grievances:", error);
+    return {
+      success: false,
+      activeGrievance: null,
+      history: [],
+      canOpenNewGrievance: false,
+      error: "Unable to load your formal grievances.",
+    };
+  }
+}
+
+/**
+ * Opens a new formal grievance with the Alumni Relations Office.
+ * Blocked strictly if an unresolved ticket already exists.
+ */
+export async function createFormalGrievance(input: {
+  category: Exclude<GrievanceCategory, "account_termination">;
+  subject: string;
+  body: string;
+}): Promise<{
+  success: boolean;
+  grievance?: GrievanceTicketItem;
+  error?: string;
+}> {
+  try {
+    const session = await verifySessionUser();
+    if (!session) {
+      return { success: false, error: "Authentication required." };
+    }
+
+    const isMentor = isMentorRole(session.role);
+    const isStudent = isStudentRole(session.role);
+    if (!isMentor && !isStudent) {
+      return {
+        success: false,
+        error: "Only mentees and mentors may submit formal grievances.",
+      };
+    }
+
+    if (!["mentorship_conduct", "technical", "other"].includes(input.category)) {
+      return { success: false, error: "Invalid grievance category selected." };
+    }
+
+    const subject =
+      typeof input.subject === "string" ? input.subject.trim() : "";
+    const body = typeof input.body === "string" ? input.body.trim() : "";
+
+    if (subject.length < 5 || subject.length > 180) {
+      return {
+        success: false,
+        error: "Subject must be between 5 and 180 characters.",
+      };
+    }
+    if (body.length < 10 || body.length > 2000) {
+      return {
+        success: false,
+        error: "Description must be between 10 and 2000 characters.",
+      };
+    }
+
+    const reporterObjectId = new mongoose.Types.ObjectId(session.userId);
+    const existingOpen = await Grievance.findOne({
+      reporterId: reporterObjectId,
+      status: { $ne: "resolved" },
+    }).lean();
+
+    if (existingOpen) {
+      return {
+        success: false,
+        error:
+          "You already have an unresolved grievance. Wait until an officer resolves it before opening a new one.",
+      };
+    }
+
+    const reporterRole = isMentor ? "mentor" : "student";
+    const now = new Date();
+    const doc = await Grievance.create({
+      institutionId: session.institutionId || "INST-001",
+      reporterId: reporterObjectId,
+      reporterName: session.name,
+      reporterRole,
+      category: input.category,
+      subject,
+      status: "open",
+      userMessagesCount: 1,
+      messages: [
+        {
+          senderId: reporterObjectId,
+          senderRole: reporterRole,
+          senderName: session.name,
+          body,
+          createdAt: now,
+        },
+      ],
+    });
+
+    await AuditLog.create({
+      institutionId: session.institutionId || "INST-001",
+      actorId: reporterObjectId,
+      actorRole: session.role,
+      action: "FORMAL_GRIEVANCE_SUBMITTED",
+      resource: "Grievance",
+      resourceId: String(doc._id),
+      details: {
+        reporterName: session.name,
+        reporterRole,
+        category: input.category,
+        subject,
+      },
+      timestamp: now,
+    });
+
+    revalidatePath("/officer/governance");
+    revalidatePath("/officer", "layout");
+    revalidatePath("/account-notice");
+    revalidatePath("/mentor/chat");
+    revalidatePath("/student/mentorship");
+
+    return {
+      success: true,
+      grievance: serializeGrievance(doc),
+    };
+  } catch (error) {
+    console.error("Failed to create formal grievance:", error);
+    return {
+      success: false,
+      error: "Unable to submit grievance right now.",
+    };
+  }
+}
+
+/**
+ * Adds a limited follow-up reply (up to 2 follow-ups after initial submission)
+ * from the reporting student or mentor onto their unresolved grievance.
+ */
+export async function replyToMyGrievance(input: {
+  grievanceId: string;
+  body: string;
+}): Promise<{
+  success: boolean;
+  grievance?: GrievanceTicketItem;
+  error?: string;
+}> {
+  try {
+    const session = await verifySessionUser();
+    if (!session) {
+      return { success: false, error: "Authentication required." };
+    }
+
+    if (!input.grievanceId || !mongoose.Types.ObjectId.isValid(input.grievanceId)) {
+      return { success: false, error: "Invalid grievance identifier." };
+    }
+
+    const body = typeof input.body === "string" ? input.body.trim() : "";
+    if (body.length < 3 || body.length > 2000) {
+      return {
+        success: false,
+        error: "Follow-up reply must be between 3 and 2000 characters.",
+      };
+    }
+
+    const reporterRole = isMentorRole(session.role) ? "mentor" : "student";
+    const now = new Date();
+
+    const updated = await Grievance.findOneAndUpdate(
+      {
+        _id: new mongoose.Types.ObjectId(input.grievanceId),
+        reporterId: new mongoose.Types.ObjectId(session.userId),
+        status: { $ne: "resolved" },
+        userMessagesCount: { $lt: MAX_USER_MESSAGES_PER_GRIEVANCE },
+      },
+      {
+        $inc: { userMessagesCount: 1 },
+        $push: {
+          messages: {
+            senderId: new mongoose.Types.ObjectId(session.userId),
+            senderRole: reporterRole,
+            senderName: session.name,
+            body,
+            createdAt: now,
+          },
+        },
+      },
+      { new: true }
+    ).lean();
+
+    if (!updated) {
+      const existing = await Grievance.findOne({
+        _id: new mongoose.Types.ObjectId(input.grievanceId),
+        reporterId: new mongoose.Types.ObjectId(session.userId),
+      }).lean();
+      if (!existing) {
+        return { success: false, error: "Grievance not found." };
+      }
+      if (existing.status === "resolved") {
+        return {
+          success: false,
+          error: "This grievance has already been marked as resolved.",
+        };
+      }
+      return {
+        success: false,
+        error:
+          "You have reached the maximum limit of 2 follow-up replies on this active grievance.",
+      };
+    }
+
+    revalidatePath("/officer/governance");
+    revalidatePath("/officer", "layout");
+    revalidatePath("/account-notice");
+    revalidatePath("/mentor/chat");
+    revalidatePath("/student/mentorship");
+
+    return {
+      success: true,
+      grievance: serializeGrievance(updated),
+    };
+  } catch (error) {
+    console.error("Failed to reply to grievance:", error);
+    return { success: false, error: "Unable to send follow-up reply." };
+  }
+}
+
+/**
+ * Loads all institutional formal grievances for Officer Governance Hub review.
+ */
+export async function getOfficerGrievances(): Promise<{
+  success: boolean;
+  grievances?: GrievanceTicketItem[];
+  error?: string;
+}> {
+  try {
+    const { institutionId } = await getOfficerContext();
+    const tenantIds = getTenantInstitutionIds(institutionId);
+    const docs = await Grievance.find({
+      institutionId: { $in: tenantIds },
+    })
+      .sort({ updatedAt: -1 })
+      .limit(80)
+      .lean();
+
+    const serialized = docs.map(serializeGrievance);
+    serialized.sort((a, b) => {
+      const aResolved = a.status === "resolved" ? 1 : 0;
+      const bResolved = b.status === "resolved" ? 1 : 0;
+      if (aResolved !== bResolved) return aResolved - bResolved;
+      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+    });
+
+    return {
+      success: true,
+      grievances: serialized,
+    };
+  } catch (error) {
+    console.error("Failed to fetch officer grievances:", error);
+    return {
+      success: false,
+      error:
+        error instanceof Error ? error.message : "Error loading grievances.",
+    };
+  }
+}
+
+/**
+ * Appends an official officer response onto an unresolved grievance thread.
+ */
+export async function replyToGrievanceAsOfficer(input: {
+  grievanceId: string;
+  body: string;
+}): Promise<{
+  success: boolean;
+  grievance?: GrievanceTicketItem;
+  error?: string;
+}> {
+  try {
+    const { officerId, officerName, role, institutionId } =
+      await getOfficerContext();
+    if (!input.grievanceId || !mongoose.Types.ObjectId.isValid(input.grievanceId)) {
+      return { success: false, error: "Invalid grievance identifier." };
+    }
+
+    const body = typeof input.body === "string" ? input.body.trim() : "";
+    if (body.length < 3 || body.length > 2000) {
+      return {
+        success: false,
+        error: "Officer response must be between 3 and 2000 characters.",
+      };
+    }
+
+    const tenantIds = getTenantInstitutionIds(institutionId);
+    const now = new Date();
+    const updated = await Grievance.findOneAndUpdate(
+      {
+        _id: new mongoose.Types.ObjectId(input.grievanceId),
+        institutionId: { $in: tenantIds },
+        status: { $ne: "resolved" },
+      },
+      {
+        $set: { status: "under_review" },
+        $push: {
+          messages: {
+            senderId: new mongoose.Types.ObjectId(officerId),
+            senderRole: "officer",
+            senderName: officerName,
+            body,
+            createdAt: now,
+          },
+        },
+      },
+      { new: true }
+    ).lean();
+
+    if (!updated) {
+      return {
+        success: false,
+        error: "Grievance not found or already marked resolved.",
+      };
+    }
+
+    await AuditLog.create({
+      institutionId,
+      actorId: new mongoose.Types.ObjectId(officerId),
+      actorRole: role,
+      action: "OFFICER_GRIEVANCE_REPLIED",
+      resource: "Grievance",
+      resourceId: String(updated._id),
+      details: {
+        reporterName: updated.reporterName,
+        subject: updated.subject,
+      },
+      timestamp: now,
+    });
+
+    revalidatePath("/officer/governance");
+    revalidatePath("/officer", "layout");
+    revalidatePath("/account-notice");
+    revalidatePath("/mentor/chat");
+    revalidatePath("/student/mentorship");
+
+    return {
+      success: true,
+      grievance: serializeGrievance(updated),
+    };
+  } catch (error) {
+    console.error("Failed to reply to grievance as officer:", error);
+    return {
+      success: false,
+      error:
+        error instanceof Error ? error.message : "Error sending officer reply.",
+    };
+  }
+}
+
+/**
+ * Marks an institutional grievance as resolved, unlocking the user's quota
+ * to submit a future formal grievance if needed.
+ */
+export async function resolveGrievanceAsOfficer(input: {
+  grievanceId: string;
+  resolutionNote?: string;
+}): Promise<{
+  success: boolean;
+  grievance?: GrievanceTicketItem;
+  error?: string;
+}> {
+  try {
+    const { officerId, officerName, role, institutionId } =
+      await getOfficerContext();
+    if (!input.grievanceId || !mongoose.Types.ObjectId.isValid(input.grievanceId)) {
+      return { success: false, error: "Invalid grievance identifier." };
+    }
+
+    const note =
+      typeof input.resolutionNote === "string"
+        ? input.resolutionNote.trim()
+        : "";
+    if (note.length > 1000) {
+      return {
+        success: false,
+        error: "Resolution note cannot exceed 1000 characters.",
+      };
+    }
+
+    const tenantIds = getTenantInstitutionIds(institutionId);
+    const now = new Date();
+    const updated = await Grievance.findOneAndUpdate(
+      {
+        _id: new mongoose.Types.ObjectId(input.grievanceId),
+        institutionId: { $in: tenantIds },
+        status: { $ne: "resolved" },
+      },
+      {
+        $set: {
+          status: "resolved",
+          resolvedBy: new mongoose.Types.ObjectId(officerId),
+          resolvedByName: officerName,
+          resolvedAt: now,
+          ...(note ? { resolutionNote: note } : {}),
+        },
+      },
+      { new: true }
+    ).lean();
+
+    if (!updated) {
+      return {
+        success: false,
+        error: "Grievance not found or already resolved.",
+      };
+    }
+
+    await AuditLog.create({
+      institutionId,
+      actorId: new mongoose.Types.ObjectId(officerId),
+      actorRole: role,
+      action: "OFFICER_GRIEVANCE_RESOLVED",
+      resource: "Grievance",
+      resourceId: String(updated._id),
+      details: {
+        reporterName: updated.reporterName,
+        subject: updated.subject,
+        ...(note ? { resolutionNote: note } : {}),
+      },
+      timestamp: now,
+    });
+
+    revalidatePath("/officer/governance");
+    revalidatePath("/officer", "layout");
+    revalidatePath("/account-notice");
+    revalidatePath("/mentor/chat");
+    revalidatePath("/student/mentorship");
+
+    return {
+      success: true,
+      grievance: serializeGrievance(updated),
+    };
+  } catch (error) {
+    console.error("Failed to resolve grievance:", error);
+    return {
+      success: false,
+      error:
+        error instanceof Error ? error.message : "Error resolving grievance.",
+    };
   }
 }

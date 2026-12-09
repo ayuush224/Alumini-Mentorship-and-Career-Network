@@ -309,6 +309,46 @@ export function presentOfficerAuditLog(
       };
     }
 
+    case "FORMAL_GRIEVANCE_SUBMITTED": {
+      const reporterName = readNonEmptyString(details.reporterName) || "Member";
+      const subject = readNonEmptyString(details.subject) || "Formal Grievance";
+      return {
+        badgeLabel: "Grievance Filed",
+        tone: "amber",
+        headline: `${reporterName} opened formal grievance "${subject}"`,
+        resourceLabel: "Formal Grievance",
+        metaTags: [],
+      };
+    }
+
+    case "OFFICER_GRIEVANCE_REPLIED": {
+      const reporterName = readNonEmptyString(details.reporterName) || "Member";
+      const subject = readNonEmptyString(details.subject) || "Grievance";
+      return {
+        badgeLabel: "Grievance Reply",
+        tone: "blue",
+        headline: `Replied to ${reporterName} on "${subject}"`,
+        resourceLabel: "Formal Grievance",
+        metaTags: ["Status: Under Review"],
+      };
+    }
+
+    case "OFFICER_GRIEVANCE_RESOLVED": {
+      const reporterName = readNonEmptyString(details.reporterName) || "Member";
+      const subject = readNonEmptyString(details.subject) || "Grievance";
+      const resolutionNote = readNonEmptyString(details.resolutionNote);
+      return {
+        badgeLabel: "Grievance Resolved",
+        tone: "emerald",
+        headline: `Marked ${reporterName}'s grievance "${subject}" as resolved`,
+        resourceLabel: "Formal Grievance",
+        ...(resolutionNote
+          ? { quoteLabel: "Resolution Note", quoteText: resolutionNote }
+          : {}),
+        metaTags: [],
+      };
+    }
+
     default: {
       const label = toTitleCase(log.action);
       const metaTags = Object.entries(details)

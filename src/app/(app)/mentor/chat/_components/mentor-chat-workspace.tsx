@@ -25,8 +25,10 @@ import {
   MoreVertical,
   Ban,
   Check,
+  MessageSquareWarning,
 } from "lucide-react";
 import { MentorBroadcastFeed } from "./mentor-broadcast-feed";
+import { FormalGrievancePanel } from "@/components/shared/formal-grievance-panel";
 import {
   sendMessageAction,
   fetchMessagesAction,
@@ -105,6 +107,7 @@ export function MentorChatWorkspace({
   }, [initialSelectedMentorshipId, initialSelectedStudentId, initialMentees]);
   const [searchQuery, setSearchQuery] = useState("");
   const [isBroadcastMode, setIsBroadcastMode] = useState(false);
+  const [isGrievanceMode, setIsGrievanceMode] = useState(false);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [inputValue, setInputValue] = useState("");
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
@@ -600,7 +603,10 @@ export function MentorChatWorkspace({
           {/* Pinned Broadcast Channel Item */}
           <button
             type="button"
-            onClick={() => setIsBroadcastMode(true)}
+            onClick={() => {
+              setIsBroadcastMode(true);
+              setIsGrievanceMode(false);
+            }}
             className={`w-full p-3.5 text-left flex items-start gap-3 transition-colors border-b border-stone-200/90 ${
               isBroadcastMode
                 ? "bg-amber-500/10 border-l-4 border-amber-600"
@@ -630,10 +636,47 @@ export function MentorChatWorkspace({
             </div>
           </button>
 
+          {/* Pinned Formal Officer Grievance Channel */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsGrievanceMode(true);
+              setIsBroadcastMode(false);
+            }}
+            className={`w-full p-3.5 text-left flex items-start gap-3 transition-colors border-b border-stone-200/90 cursor-pointer ${
+              isGrievanceMode
+                ? "bg-rose-500/10 border-l-4 border-rose-600"
+                : "hover:bg-stone-50 border-l-4 border-transparent bg-stone-50/30"
+            }`}
+          >
+            <div className="w-9 h-9 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 flex items-center justify-center shrink-0 shadow-2xs">
+              <MessageSquareWarning className="w-4 h-4 text-rose-600" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between mb-0.5">
+                <p className="text-xs font-bold text-stone-900 truncate flex items-center gap-1.5">
+                  <span>Alumni Office</span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-800 font-semibold border border-rose-200/70">
+                    Grievance
+                  </span>
+                </p>
+              </div>
+              <p className="text-[11px] text-stone-500 truncate">
+                Formal escalated support channel
+              </p>
+              <p className="text-[10px] text-rose-700/80 truncate mt-0.5 font-medium">
+                1 active ticket at a time &rarr;
+              </p>
+            </div>
+          </button>
+
           <div className="flex-1 overflow-y-auto divide-y divide-stone-100">
             {filteredMentees.length > 0 ? (
               filteredMentees.map((mentee) => {
-                const isSelected = !isBroadcastMode && selectedMentee?.mentorshipId === mentee.mentorshipId;
+                const isSelected =
+                  !isBroadcastMode &&
+                  !isGrievanceMode &&
+                  selectedMentee?.mentorshipId === mentee.mentorshipId;
                 const initials = mentee.name
                   .split(" ")
                   .map((n) => n[0])
@@ -648,6 +691,7 @@ export function MentorChatWorkspace({
                     onClick={() => {
                       setSelectedMentee(mentee);
                       setIsBroadcastMode(false);
+                      setIsGrievanceMode(false);
                     }}
                     className={`w-full p-3.5 text-left flex items-start gap-3 transition-colors ${
                       isSelected
@@ -694,9 +738,11 @@ export function MentorChatWorkspace({
           </div>
         </aside>
 
-        {/* Right Pane: Active Chat Room or Broadcast Feed */}
+        {/* Right Pane: Active Chat Room, Broadcast Feed, or Formal Grievance */}
         <section className="flex-1 flex flex-col bg-stone-50/70 overflow-hidden">
-          {isBroadcastMode ? (
+          {isGrievanceMode ? (
+            <FormalGrievancePanel />
+          ) : isBroadcastMode ? (
             <MentorBroadcastFeed
               mentorId={currentUserId}
               activeMenteesCount={initialMentees.length}

@@ -4,15 +4,18 @@ import React, { useState } from "react";
 import { Megaphone, MessageSquareWarning, Users } from "lucide-react";
 import type {
   DirectoryAccountItem,
+  GrievanceTicketItem,
   OfficerBroadcastItem,
 } from "@/actions/governance";
 import { DirectoryManagement } from "./directory-management";
 import { OfficerBroadcastsManager } from "./officer-broadcasts-manager";
+import { GrievancesInbox } from "./grievances-inbox";
 
 interface GovernanceHubViewProps {
   initialMentees: DirectoryAccountItem[];
   initialMentors: DirectoryAccountItem[];
   initialBroadcasts: OfficerBroadcastItem[];
+  initialGrievances: GrievanceTicketItem[];
   purgedCount: number;
 }
 
@@ -20,11 +23,15 @@ export function GovernanceHubView({
   initialMentees,
   initialMentors,
   initialBroadcasts,
+  initialGrievances,
   purgedCount,
 }: GovernanceHubViewProps) {
   const [activeSubTab, setActiveSubTab] = useState<
     "directory" | "broadcasts" | "grievances"
   >("directory");
+  const [unresolvedGrievancesCount, setUnresolvedGrievancesCount] = useState(
+    () => initialGrievances.filter((g) => g.status !== "resolved").length
+  );
 
   return (
     <div className="space-y-6">
@@ -74,6 +81,11 @@ export function GovernanceHubView({
         >
           <MessageSquareWarning className="w-3.5 h-3.5" />
           <span>Grievances</span>
+          {unresolvedGrievancesCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900">
+              {unresolvedGrievancesCount}
+            </span>
+          )}
         </button>
       </div>
 
@@ -89,15 +101,10 @@ export function GovernanceHubView({
       )}
 
       {activeSubTab === "grievances" && (
-        <div className="p-10 bg-white rounded-3xl border border-stone-200/90 text-center space-y-2 shadow-2xs">
-          <MessageSquareWarning className="w-8 h-8 text-stone-400 mx-auto" />
-          <h3 className="text-sm font-bold text-stone-900">
-            Formal Grievances Inbox (Scheduled for Phase 4)
-          </h3>
-          <p className="text-xs text-stone-500 max-w-md mx-auto">
-            Review formal support tickets and appeals submitted by mentees and mentors, reply directly, and mark resolved.
-          </p>
-        </div>
+        <GrievancesInbox
+          initialGrievances={initialGrievances}
+          onUnresolvedCountChange={setUnresolvedGrievancesCount}
+        />
       )}
     </div>
   );

@@ -25,8 +25,10 @@ import {
   Star,
   Loader2,
   AlertCircle,
+  MessageSquareWarning,
 } from "lucide-react";
 import { StudentBroadcastFeed } from "./student-broadcast-feed";
+import { FormalGrievanceModal } from "@/components/shared/formal-grievance-panel";
 import {
   getFileTypeInfo,
   getAttachmentDownloadUrl,
@@ -119,6 +121,7 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
   const [viewingNote, setViewingNote] = useState<MentorshipSharedNoteItem | null>(null);
   const [copiedNoteId, setCopiedNoteId] = useState<string | null>(null);
   const [isTerminateModalOpen, setIsTerminateModalOpen] = useState(false);
+  const [isGrievanceModalOpen, setIsGrievanceModalOpen] = useState(false);
   const [isMentorMenuOpen, setIsMentorMenuOpen] = useState(false);
   const mentorMenuRef = useRef<HTMLDivElement>(null);
 
@@ -257,7 +260,7 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
             You do not currently have an active alumni mentorship workspace. Explore our verified alumni directory to discover a mentor aligned with your career goals.
           </p>
         </div>
-        <div className="pt-2">
+        <div className="pt-2 flex items-center justify-center gap-3 flex-wrap">
           <Link
             href="/student/mentors"
             prefetch={true}
@@ -266,7 +269,19 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
             <span>Discover Alumni Mentors</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
+          <button
+            type="button"
+            onClick={() => setIsGrievanceModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-rose-50 text-rose-800 border border-rose-200 rounded-xl text-sm font-semibold shadow-2xs transition-colors cursor-pointer"
+          >
+            <MessageSquareWarning className="w-4 h-4 text-rose-600" />
+            <span>Formal Grievance / Support</span>
+          </button>
         </div>
+        <FormalGrievanceModal
+          isOpen={isGrievanceModalOpen}
+          onClose={() => setIsGrievanceModalOpen(false)}
+        />
       </div>
     );
   }
@@ -424,8 +439,18 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
             </div>
           </div>
 
-          {/* Primary CTA: Launch Full-Screen Chat Room & Leave Mentorship */}
+          {/* Primary CTA: Launch Full-Screen Chat Room, Formal Grievance & Leave Mentorship */}
           <div className="flex items-center gap-2.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setIsGrievanceModalOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100/80 text-rose-800 text-xs sm:text-sm font-semibold shadow-2xs transition-all cursor-pointer"
+              title="Open formal officer grievance channel"
+            >
+              <MessageSquareWarning className="w-4 h-4 text-rose-600" />
+              <span>Formal Grievance</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setIsTerminateModalOpen(true)}
@@ -1588,6 +1613,11 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
           onSuccess={handleTerminationSuccess}
         />
       )}
+
+      <FormalGrievanceModal
+        isOpen={isGrievanceModalOpen}
+        onClose={() => setIsGrievanceModalOpen(false)}
+      />
     </div>
   );
 }

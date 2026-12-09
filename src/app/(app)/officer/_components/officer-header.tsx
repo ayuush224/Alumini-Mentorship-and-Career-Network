@@ -27,12 +27,14 @@ interface OfficerHeaderProps {
   };
   pendingVerificationsCount?: number;
   stalledMentorshipsCount?: number;
+  unresolvedGrievancesCount?: number;
 }
 
 export function OfficerHeader({
   user,
   pendingVerificationsCount = 0,
   stalledMentorshipsCount = 0,
+  unresolvedGrievancesCount = 0,
 }: OfficerHeaderProps) {
   const pathname = usePathname();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -67,7 +69,13 @@ export function OfficerHeader({
       badgeTone: "rose",
     },
     { label: "Capacity Watchdog", href: "/officer/capacity", icon: Users },
-    { label: "Governance Hub", href: "/officer/governance", icon: ShieldAlert },
+    {
+      label: "Governance Hub",
+      href: "/officer/governance",
+      icon: ShieldAlert,
+      badge: unresolvedGrievancesCount > 0 ? unresolvedGrievancesCount : undefined,
+      badgeTone: "amber",
+    },
     { label: "Audit Reports", href: "/officer/reports", icon: FileText },
     { label: "Profile", href: "/officer/profile", icon: User },
   ];

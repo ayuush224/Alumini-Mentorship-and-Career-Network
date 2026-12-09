@@ -11,6 +11,7 @@ import {
   MessageSquareWarning,
   Send,
   ShieldAlert,
+  ShieldCheck,
 } from "lucide-react";
 import { submitOneTimeTerminationAppeal } from "@/actions/governance";
 import { performClientLogout } from "@/lib/client-logout";
@@ -26,6 +27,11 @@ interface AccountTerminationNoticeViewProps {
   initialAppealSubmitted: boolean;
   initialAppealText: string | null;
   initialAppealAt: string | null;
+  officerReplies?: Array<{
+    senderName: string;
+    body: string;
+    createdAt: string;
+  }>;
 }
 
 export function AccountTerminationNoticeView({
@@ -38,6 +44,7 @@ export function AccountTerminationNoticeView({
   initialAppealSubmitted,
   initialAppealText,
   initialAppealAt,
+  officerReplies = [],
 }: AccountTerminationNoticeViewProps) {
   const [appealSubmitted, setAppealSubmitted] = useState(initialAppealSubmitted);
   const [submittedText, setSubmittedText] = useState(initialAppealText || "");
@@ -243,6 +250,29 @@ export function AccountTerminationNoticeView({
                 <p className="text-xs text-stone-700 bg-white border border-stone-200/80 rounded-xl p-3 leading-relaxed">
                   &ldquo;{submittedText}&rdquo;
                 </p>
+                {officerReplies.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    {officerReplies.map((reply, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3 rounded-xl bg-blue-50/80 border border-blue-200/80 text-xs space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="font-bold text-stone-900 inline-flex items-center gap-1.5">
+                            <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
+                            <span>{reply.senderName} (Alumni Officer)</span>
+                          </span>
+                          <span className="text-[10px] text-stone-500">
+                            {new Date(reply.createdAt).toLocaleString()}
+                          </span>
+                        </div>
+                        <p className="text-stone-800 whitespace-pre-wrap leading-relaxed">
+                          {reply.body}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <p className="text-[11px] text-stone-500">
                   Your one-time appeal option for this termination notice has been used. An officer can review this statement in the Governance Hub.
                 </p>

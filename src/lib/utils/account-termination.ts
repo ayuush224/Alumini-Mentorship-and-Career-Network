@@ -20,6 +20,7 @@ import {
 import { AuthRefreshToken, AuthEmailOtp } from "@/lib/models/Auth";
 import { MatchScore, AuditLog } from "@/lib/models/Analytics";
 import { RecommendationSnapshot } from "@/lib/models/RecommendationSnapshot";
+import { Grievance } from "@/lib/models/Grievance";
 import { isMentorRole } from "@/lib/token-verify";
 import { invalidateMentorDirectoryCache } from "@/lib/dal";
 import { invalidateCache } from "@/lib/redis";
@@ -151,6 +152,7 @@ export async function purgeExpiredUserAccount(userDoc: {
       ],
     }),
     AuthRefreshToken.deleteMany({ userId: userObjectId }),
+    Grievance.deleteMany({ reporterId: userObjectId }),
     db.collection("session").deleteMany({ userId: rawId }),
     db.collection("account").deleteMany({ userId: rawId }),
     db
@@ -174,7 +176,7 @@ export async function purgeExpiredUserAccount(userDoc: {
       { "details.targetUserId": rawId },
       {
         $set: { resourceId: "anonymized", "details.targetName": anonymizedLabel },
-        $unset: { "details.email": "" },
+        $unset: { "details.email": "", "details.appeal": "" },
       }
     ),
     roleType === "mentor"

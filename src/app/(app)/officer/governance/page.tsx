@@ -4,6 +4,7 @@ import { ShieldAlert } from "lucide-react";
 import {
   getGovernanceDirectoryData,
   getOfficerBroadcastsForOfficer,
+  getOfficerGrievances,
 } from "@/actions/governance";
 import { GovernanceHubView } from "./_components/governance-hub-view";
 
@@ -14,9 +15,10 @@ export const metadata = {
 };
 
 export default async function OfficerGovernancePage() {
-  const [res, broadcastsRes] = await Promise.all([
+  const [res, broadcastsRes, grievancesRes] = await Promise.all([
     getGovernanceDirectoryData(),
     getOfficerBroadcastsForOfficer(),
+    getOfficerGrievances(),
   ]);
   if (
     !res.success &&
@@ -50,6 +52,7 @@ export default async function OfficerGovernancePage() {
           initialMentees={res.mentees}
           initialMentors={res.mentors}
           initialBroadcasts={broadcastsRes.broadcasts || []}
+          initialGrievances={grievancesRes.grievances || []}
           purgedCount={res.purgedCount}
         />
       )}

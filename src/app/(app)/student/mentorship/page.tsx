@@ -23,6 +23,9 @@ import { Action } from "@/lib/models/Tasks";
 import { calculateSessionInterval } from "@/lib/utils/scheduling";
 import { evaluateSessionRatingWindow, type SessionRatingStatus } from "@/lib/utils/session-rating";
 import {
+  FormalGrievanceTriggerButton,
+} from "@/components/shared/formal-grievance-panel";
+import {
   StudentMentorshipHubView,
   ActiveMentorshipData,
 } from "./_components/student-mentorship-hub-view";
@@ -567,6 +570,7 @@ export default async function StudentMentorshipPage() {
           >
             <span>Return to Dashboard</span>
           </Link>
+          <FormalGrievanceTriggerButton />
         </div>
       </section>
 

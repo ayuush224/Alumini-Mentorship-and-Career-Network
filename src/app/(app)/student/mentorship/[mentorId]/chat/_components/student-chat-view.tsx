@@ -24,7 +24,9 @@ import {
   MoreVertical,
   Ban,
   Check,
+  MessageSquareWarning,
 } from "lucide-react";
+import { FormalGrievanceModal } from "@/components/shared/formal-grievance-panel";
 import {
   sendMessageAction,
   fetchMessagesAction,
@@ -72,6 +74,7 @@ export function StudentChatView({
   const [inputValue, setInputValue] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [isConnected, setIsConnected] = useState(false);
+  const [isGrievanceModalOpen, setIsGrievanceModalOpen] = useState(false);
 
   // WhatsApp-Style Edit and Delete States
   const [editingMessage, setEditingMessage] = useState<{ id: string; text: string } | null>(null);
@@ -511,8 +514,18 @@ export function StudentChatView({
           </div>
         </div>
 
-        {/* Real-time Status Badge & Announcements Quick Link */}
+        {/* Real-time Status Badge & Announcements / Grievance Quick Links */}
         <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setIsGrievanceModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+            title="File or track a formal grievance with the Alumni Office"
+          >
+            <MessageSquareWarning className="w-3.5 h-3.5 text-rose-600" />
+            <span className="hidden sm:inline">Formal Grievance</span>
+          </button>
+
           <NextLink
             href="/student/mentorship"
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-semibold shadow-2xs transition-all"
@@ -1008,6 +1021,11 @@ export function StudentChatView({
         file={pendingAttachment?.isImage ? pendingAttachment.file : null}
         onClose={() => setShowCropModal(false)}
         onApplyCrop={handleApplyCrop}
+      />
+
+      <FormalGrievanceModal
+        isOpen={isGrievanceModalOpen}
+        onClose={() => setIsGrievanceModalOpen(false)}
       />
     </div>
   );
