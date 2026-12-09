@@ -16,7 +16,6 @@ import {
 } from "@/actions/broadcast";
 import { getPusherClient } from "@/lib/pusher-client";
 import { BroadcastPollCard } from "@/components/shared/broadcast-poll-card";
-import { OfficerAnnouncementsStrip } from "@/components/shared/officer-announcements-strip";
 import { areBroadcastListsEqual } from "@/lib/utils/realtime-sync";
 
 export interface StudentBroadcastFeedProps {
@@ -139,7 +138,6 @@ export function StudentBroadcastFeed({ mentorId, mentorName }: StudentBroadcastF
 
       {/* Broadcast Feed Timeline */}
       <div className="p-4 sm:p-6 space-y-4 bg-stone-50/50 min-h-[350px]">
-        <OfficerAnnouncementsStrip compact />
         {isLoading ? (
           <div className="h-64 flex flex-col items-center justify-center text-stone-400 gap-2">
             <Loader2 className="w-6 h-6 animate-spin text-amber-600" />

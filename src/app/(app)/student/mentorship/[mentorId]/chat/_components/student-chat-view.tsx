@@ -25,8 +25,11 @@ import {
   Ban,
   Check,
   MessageSquareWarning,
+  Megaphone,
 } from "lucide-react";
 import { FormalGrievanceModal } from "@/components/shared/formal-grievance-panel";
+import { OfficerAnnouncementsModal } from "@/components/shared/officer-announcements-strip";
+import type { OfficerBroadcastItem } from "@/actions/governance";
 import {
   sendMessageAction,
   fetchMessagesAction,
@@ -62,6 +65,7 @@ interface StudentChatViewProps {
   };
   currentUserId: string;
   initialMessages: ChatMessageItem[];
+  initialOfficerBroadcasts?: OfficerBroadcastItem[];
 }
 
 export function StudentChatView({
@@ -69,12 +73,17 @@ export function StudentChatView({
   mentor,
   currentUserId,
   initialMessages,
+  initialOfficerBroadcasts,
 }: StudentChatViewProps) {
   const [messages, setMessages] = useState<ChatMessageItem[]>(initialMessages);
   const [inputValue, setInputValue] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [isConnected, setIsConnected] = useState(false);
   const [isGrievanceModalOpen, setIsGrievanceModalOpen] = useState(false);
+  const [isAnnouncementModalOpen, setIsAnnouncementModalOpen] = useState(false);
+  const [officerBroadcasts, setOfficerBroadcasts] = useState<OfficerBroadcastItem[]>(
+    initialOfficerBroadcasts ?? []
+  );
 
   // WhatsApp-Style Edit and Delete States
   const [editingMessage, setEditingMessage] = useState<{ id: string; text: string } | null>(null);
@@ -515,7 +524,35 @@ export function StudentChatView({
         </div>
 
         {/* Real-time Status Badge & Announcements / Grievance Quick Links */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 flex-wrap justify-end">
+          <button
+            type="button"
+            onClick={() => setIsAnnouncementModalOpen(true)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border text-xs font-semibold shadow-2xs transition-all cursor-pointer ${
+              officerBroadcasts.length > 0
+                ? "bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border-indigo-200"
+                : "bg-stone-50 hover:bg-stone-100 text-stone-600 border-stone-200"
+            }`}
+            title="View official Alumni Office announcements"
+          >
+            {officerBroadcasts.length > 0 && (
+              <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse" />
+            )}
+            <Megaphone
+              className={`w-3.5 h-3.5 ${
+                officerBroadcasts.length > 0 ? "text-indigo-600" : "text-stone-500"
+              }`}
+            />
+            <span className="hidden md:inline">
+              {officerBroadcasts.length > 0
+                ? `Office Notice (${officerBroadcasts.length})`
+                : "Office Notice"}
+            </span>
+            {officerBroadcasts.length > 0 && (
+              <span className="md:hidden font-bold">{officerBroadcasts.length}</span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => setIsGrievanceModalOpen(true)}
@@ -529,10 +566,10 @@ export function StudentChatView({
           <NextLink
             href="/student/mentorship"
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-semibold shadow-2xs transition-all"
-            title="View group announcements & polls"
+            title="View mentor group announcements & polls"
           >
             <Volume2 className="w-3.5 h-3.5 text-amber-700" />
-            <span className="hidden sm:inline">Announcements &amp; Polls</span>
+            <span className="hidden lg:inline">Mentor Broadcasts</span>
           </NextLink>
 
           {isConnected ? (
@@ -548,6 +585,34 @@ export function StudentChatView({
           )}
         </div>
       </header>
+
+      {/* Separate Officer Announcement Notification Tab/Strip */}
+      {officerBroadcasts.length > 0 && (
+        <div className="px-4 py-2 bg-gradient-to-r from-indigo-50/90 via-blue-50/50 to-white border-b border-indigo-200/80 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200 text-[10px] font-bold uppercase tracking-wider shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse" />
+              <span>
+                You have {officerBroadcasts.length} announcement
+                {officerBroadcasts.length === 1 ? "" : "s"}
+              </span>
+            </span>
+            <p className="text-xs text-stone-700 truncate">
+              <strong className="font-semibold text-stone-900">
+                {officerBroadcasts[0].title}
+              </strong>
+              {officerBroadcasts[0].priority === "important" ? " • Important" : ""}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsAnnouncementModalOpen(true)}
+            className="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 text-[11px] font-semibold text-indigo-800 shrink-0 transition-colors cursor-pointer"
+          >
+            View Notice &rarr;
+          </button>
+        </div>
+      )}
 
       {/* Messages Scroll Area */}
       <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-3.5 bg-stone-50/60">
@@ -1026,6 +1091,13 @@ export function StudentChatView({
       <FormalGrievanceModal
         isOpen={isGrievanceModalOpen}
         onClose={() => setIsGrievanceModalOpen(false)}
+      />
+
+      <OfficerAnnouncementsModal
+        isOpen={isAnnouncementModalOpen}
+        onClose={() => setIsAnnouncementModalOpen(false)}
+        initialBroadcasts={officerBroadcasts}
+        onBroadcastsChange={setOfficerBroadcasts}
       />
     </div>
   );

@@ -7,6 +7,7 @@ import { connectDB } from "@/lib/db";
 import { Mentorship } from "@/lib/models/Mentorship";
 import { Message } from "@/lib/models/Communication";
 import { User, MentorProfile } from "@/lib/models/User";
+import { getOfficerBroadcastsForRecipient } from "@/actions/governance";
 import { StudentChatView } from "./_components/student-chat-view";
 
 export const metadata = {
@@ -45,10 +46,11 @@ export default async function StudentChatPage({ params }: StudentChatPageProps) 
     redirect("/student/mentorship");
   }
 
-  // Fetch mentor user and profile details
-  const [mentorUser, mp] = await Promise.all([
+  // Fetch mentor user, profile details, and official officer announcements
+  const [mentorUser, mp, officerBroadcastsRes] = await Promise.all([
     User.findById(mentorId).lean(),
     MentorProfile.findOne({ userId: mentorId }).lean(),
+    getOfficerBroadcastsForRecipient(),
   ]);
 
   if (!mentorUser) {
@@ -95,6 +97,7 @@ export default async function StudentChatPage({ params }: StudentChatPageProps) 
         mentor={mentorDetails}
         currentUserId={studentId}
         initialMessages={initialMessages}
+        initialOfficerBroadcasts={officerBroadcastsRes.broadcasts}
       />
     </div>
   );

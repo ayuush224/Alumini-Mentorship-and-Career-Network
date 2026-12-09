@@ -12,6 +12,7 @@ import {
   Send,
 } from "lucide-react";
 import { verifySessionUser } from "@/lib/dal";
+import { getOfficerBroadcastsForRecipient } from "@/actions/governance";
 import { isStudentRole } from "@/lib/token-verify";
 import { connectDB } from "@/lib/db";
 import { MentorProfile } from "@/lib/models/User";
@@ -25,6 +26,7 @@ import { evaluateSessionRatingWindow, type SessionRatingStatus } from "@/lib/uti
 import {
   FormalGrievanceTriggerButton,
 } from "@/components/shared/formal-grievance-panel";
+import { OfficerAnnouncementsStrip } from "@/components/shared/officer-announcements-strip";
 import {
   StudentMentorshipHubView,
   ActiveMentorshipData,
@@ -520,14 +522,25 @@ export default async function StudentMentorshipPage() {
     redirect("/api/v1/auth/clear-session?next=%2Fstudent%2Fmentorship");
   }
 
+  const officerBroadcastsRes = await getOfficerBroadcastsForRecipient();
+
   // Active mentorship view with Dropdown Context Switcher, Shared Notes, & Task Timeline
   if (activeMentorships.length > 0) {
-    return <StudentMentorshipHubView mentorships={activeMentorships} />;
+    return (
+      <StudentMentorshipHubView
+        mentorships={activeMentorships}
+        initialOfficerBroadcasts={officerBroadcastsRes.broadcasts}
+      />
+    );
   }
 
   // Enhanced, centered empty state with 3-step guidance pathway
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-8">
+      <OfficerAnnouncementsStrip
+        initialBroadcasts={officerBroadcastsRes.broadcasts}
+        compact
+      />
       {/* =====================================================================
           MAIN HERO CARD
       ====================================================================== */}

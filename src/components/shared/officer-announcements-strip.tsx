@@ -1,7 +1,15 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, Megaphone, ShieldCheck } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+  Megaphone,
+  RefreshCw,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import {
   getOfficerBroadcastsForRecipient,
   type OfficerBroadcastItem,
@@ -24,7 +32,10 @@ export function OfficerAnnouncementsStrip({
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
-    if (initialBroadcasts !== undefined) return;
+    if (initialBroadcasts !== undefined) {
+      setBroadcasts(initialBroadcasts);
+      return;
+    }
     let isMounted = true;
     getOfficerBroadcastsForRecipient()
       .then((res) => {
@@ -48,16 +59,16 @@ export function OfficerAnnouncementsStrip({
 
   return (
     <section className={className}>
-      <div className="bg-gradient-to-r from-amber-50/80 via-white to-stone-50 rounded-2xl border border-amber-200/80 shadow-2xs p-4 sm:p-5 space-y-3">
+      <div className="bg-gradient-to-r from-indigo-50/70 via-white to-stone-50 rounded-2xl border border-indigo-200/80 shadow-2xs p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2">
-            <span className="w-7 h-7 rounded-xl bg-amber-100 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0">
+            <span className="w-7 h-7 rounded-xl bg-indigo-100 border border-indigo-200 text-indigo-800 flex items-center justify-center shrink-0">
               <Megaphone className="w-3.5 h-3.5" />
             </span>
             <div>
               <h3 className="text-xs sm:text-sm font-bold text-stone-900 flex items-center gap-1.5">
                 <span>Official Alumni Office Announcements</span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-900 border border-amber-200/80">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-100 text-indigo-900 border border-indigo-200/80">
                   {broadcasts.length}
                 </span>
               </h3>
@@ -68,7 +79,7 @@ export function OfficerAnnouncementsStrip({
             <button
               type="button"
               onClick={() => setExpanded((prev) => !prev)}
-              className="text-xs font-semibold text-amber-900 hover:underline inline-flex items-center gap-1 cursor-pointer"
+              className="text-xs font-semibold text-indigo-900 hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
               <span>
                 {expanded ? "Show fewer" : `View all (${broadcasts.length})`}
@@ -100,7 +111,7 @@ export function OfficerAnnouncementsStrip({
                   )}
                 </div>
                 <span className="text-[10px] text-stone-400 inline-flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3 text-amber-700" />
+                  <ShieldCheck className="w-3 h-3 text-indigo-700" />
                   <span>
                     {b.authorName} &bull;{" "}
                     {new Date(b.createdAt).toLocaleDateString()}
@@ -115,5 +126,249 @@ export function OfficerAnnouncementsStrip({
         </div>
       </div>
     </section>
+  );
+}
+
+interface OfficerAnnouncementsPanelProps {
+  initialBroadcasts?: OfficerBroadcastItem[];
+  compact?: boolean;
+  onBroadcastsChange?: (items: OfficerBroadcastItem[]) => void;
+}
+
+export function OfficerAnnouncementsPanel({
+  initialBroadcasts,
+  compact = false,
+  onBroadcastsChange,
+}: OfficerAnnouncementsPanelProps) {
+  const [broadcasts, setBroadcasts] = useState<OfficerBroadcastItem[]>(
+    initialBroadcasts ?? []
+  );
+  const [isLoading, setIsLoading] = useState(initialBroadcasts === undefined);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      const res = await getOfficerBroadcastsForRecipient();
+      if (res.success) {
+        setBroadcasts(res.broadcasts);
+        onBroadcastsChange?.(res.broadcasts);
+      }
+    } catch {
+      // Non-fatal announcement refresh
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    if (initialBroadcasts !== undefined) {
+      setBroadcasts(initialBroadcasts);
+      setIsLoading(false);
+      return;
+    }
+    let isMounted = true;
+    setIsLoading(true);
+    getOfficerBroadcastsForRecipient()
+      .then((res) => {
+        if (isMounted && res.success) {
+          setBroadcasts(res.broadcasts);
+          onBroadcastsChange?.(res.broadcasts);
+        }
+      })
+      .catch(() => {
+        // Non-fatal announcement load
+      })
+      .finally(() => {
+        if (isMounted) setIsLoading(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [initialBroadcasts, onBroadcastsChange]);
+
+  return (
+    <div
+      className={
+        compact
+          ? "space-y-4"
+          : "flex-1 flex flex-col bg-white overflow-hidden h-full"
+      }
+    >
+      {/* Dedicated Header */}
+      <div
+        className={
+          compact
+            ? "flex items-center justify-between gap-3 flex-wrap"
+            : "p-4 sm:p-5 border-b border-stone-200/80 bg-white flex items-center justify-between gap-4"
+        }
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center shrink-0 shadow-2xs">
+            <Megaphone className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-sm sm:text-base font-bold text-stone-900 truncate">
+                Alumni Office Announcements
+              </h2>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 shrink-0">
+                Official Notice Feed
+              </span>
+            </div>
+            <p className="text-xs text-stone-500 truncate mt-0.5">
+              Institutional announcements sent directly by the Alumni Relations Office.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleRefresh}
+          disabled={isRefreshing}
+          className="px-3 py-1.5 rounded-xl bg-stone-50 hover:bg-stone-100 border border-stone-200 text-xs font-semibold text-stone-700 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+        >
+          <RefreshCw
+            className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+          />
+          <span>Refresh</span>
+        </button>
+      </div>
+
+      {/* Announcements List */}
+      <div
+        className={
+          compact
+            ? "space-y-3"
+            : "flex-1 overflow-y-auto p-4 sm:p-6 space-y-3.5 bg-stone-50/50"
+        }
+      >
+        {isLoading ? (
+          <div className="py-12 flex flex-col items-center justify-center text-stone-400 gap-2">
+            <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
+            <span className="text-xs">Loading Alumni Office announcements...</span>
+          </div>
+        ) : broadcasts.length === 0 ? (
+          <div className="p-10 text-center bg-white rounded-3xl border border-stone-200/80 shadow-2xs space-y-2">
+            <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center mx-auto">
+              <Megaphone className="w-5 h-5" />
+            </div>
+            <h3 className="text-sm font-bold text-stone-900">
+              No announcements right now
+            </h3>
+            <p className="text-xs text-stone-500 max-w-sm mx-auto leading-relaxed">
+              When the Alumni Relations Officer posts an institutional announcement for you, it will appear here separately from mentorship chats.
+            </p>
+          </div>
+        ) : (
+          broadcasts.map((b) => (
+            <article
+              key={b.id}
+              className={`bg-white rounded-2xl border p-4 sm:p-5 shadow-2xs space-y-2 ${
+                b.priority === "important"
+                  ? "border-rose-200/90 bg-gradient-to-r from-rose-50/35 to-white"
+                  : "border-stone-200/90"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h4 className="text-xs sm:text-sm font-bold text-stone-900">
+                    {b.title}
+                  </h4>
+                  {b.priority === "important" && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                      Important
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] text-stone-400 inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>
+                    {b.authorName} &bull;{" "}
+                    {new Date(b.createdAt).toLocaleString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-stone-700 whitespace-pre-wrap leading-relaxed">
+                {b.content}
+              </p>
+            </article>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface OfficerAnnouncementsModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  initialBroadcasts?: OfficerBroadcastItem[];
+  onBroadcastsChange?: (items: OfficerBroadcastItem[]) => void;
+}
+
+export function OfficerAnnouncementsModal({
+  isOpen,
+  onClose,
+  initialBroadcasts,
+  onBroadcastsChange,
+}: OfficerAnnouncementsModalProps) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = "unset";
+    };
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+      <div
+        className="fixed inset-0 bg-stone-950/60 backdrop-blur-xs"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <div className="relative z-10 w-full max-w-2xl bg-stone-50 rounded-3xl border border-stone-200 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+        <div className="px-6 py-4 bg-white border-b border-stone-200 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="w-7 h-7 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center">
+              <Megaphone className="w-4 h-4" />
+            </span>
+            <h2 className="text-sm font-bold text-stone-900">
+              Alumni Office Announcements
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
+            aria-label="Close announcements modal"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 sm:p-6 overflow-y-auto">
+          <OfficerAnnouncementsPanel
+            compact
+            initialBroadcasts={initialBroadcasts}
+            onBroadcastsChange={onBroadcastsChange}
+          />
+        </div>
+      </div>
+    </div>
   );
 }

@@ -26,9 +26,12 @@ import {
   Loader2,
   AlertCircle,
   MessageSquareWarning,
+  Megaphone,
 } from "lucide-react";
 import { StudentBroadcastFeed } from "./student-broadcast-feed";
 import { FormalGrievanceModal } from "@/components/shared/formal-grievance-panel";
+import { OfficerAnnouncementsPanel } from "@/components/shared/officer-announcements-strip";
+import type { OfficerBroadcastItem } from "@/actions/governance";
 import {
   getFileTypeInfo,
   getAttachmentDownloadUrl,
@@ -110,13 +113,22 @@ export interface ActiveMentorshipData {
 
 interface StudentMentorshipHubViewProps {
   mentorships: ActiveMentorshipData[];
+  initialOfficerBroadcasts?: OfficerBroadcastItem[];
 }
 
-export function StudentMentorshipHubView({ mentorships: initialMentorships }: StudentMentorshipHubViewProps) {
+export function StudentMentorshipHubView({
+  mentorships: initialMentorships,
+  initialOfficerBroadcasts,
+}: StudentMentorshipHubViewProps) {
   const router = useRouter();
   const [mentorshipList, setMentorshipList] = useState(initialMentorships);
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [activeTab, setActiveTab] = useState<"overview" | "broadcasts" | "notes" | "timeline" | "sessions">("overview");
+  const [activeTab, setActiveTab] = useState<
+    "overview" | "broadcasts" | "office_announcements" | "notes" | "timeline" | "sessions"
+  >("overview");
+  const [officerBroadcasts, setOfficerBroadcasts] = useState<OfficerBroadcastItem[]>(
+    initialOfficerBroadcasts ?? []
+  );
   const [sessionFilter, setSessionFilter] = useState<"all" | "completed" | "scheduled">("all");
   const [viewingNote, setViewingNote] = useState<MentorshipSharedNoteItem | null>(null);
   const [copiedNoteId, setCopiedNoteId] = useState<string | null>(null);
@@ -439,8 +451,24 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
             </div>
           </div>
 
-          {/* Primary CTA: Launch Full-Screen Chat Room, Formal Grievance & Leave Mentorship */}
+          {/* Primary CTA: Launch Full-Screen Chat Room, Office Announcements, Formal Grievance & Leave Mentorship */}
           <div className="flex items-center gap-2.5 flex-wrap">
+            {officerBroadcasts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("office_announcements")}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100/80 text-indigo-800 text-xs sm:text-sm font-semibold shadow-2xs transition-all cursor-pointer"
+                title="View official Alumni Office announcements"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse" />
+                <Megaphone className="w-4 h-4 text-indigo-600" />
+                <span>
+                  You have {officerBroadcasts.length} announcement
+                  {officerBroadcasts.length === 1 ? "" : "s"}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setIsGrievanceModalOpen(true)}
@@ -523,6 +551,24 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
         >
           <Volume2 className="w-4 h-4 text-amber-600" />
           <span>Announcements &amp; Polls</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("office_announcements")}
+          className={`px-4 py-2.5 rounded-t-xl text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-2 shrink-0 cursor-pointer ${
+            activeTab === "office_announcements"
+              ? "border-indigo-600 text-indigo-800 bg-white shadow-2xs"
+              : "border-transparent text-stone-500 hover:text-stone-900"
+          }`}
+        >
+          <Megaphone className="w-4 h-4 text-indigo-600" />
+          <span>Office Announcements</span>
+          {officerBroadcasts.length > 0 && (
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200/80">
+              {officerBroadcasts.length}
+            </span>
+          )}
         </button>
 
         <button
@@ -744,12 +790,23 @@ export function StudentMentorshipHubView({ mentorships: initialMentorships }: St
         </div>
       )}
 
-      {/* 2. ANNOUNCEMENTS & POLLS */}
+      {/* 2. MENTOR ANNOUNCEMENTS & POLLS */}
       {activeTab === "broadcasts" && (
         <StudentBroadcastFeed
           mentorId={current.mentorId}
           mentorName={current.mentorName}
         />
+      )}
+
+      {/* 2B. SEPARATE OFFICER ANNOUNCEMENTS TAB */}
+      {activeTab === "office_announcements" && (
+        <div className="bg-white rounded-3xl border border-stone-200/90 p-5 sm:p-6 shadow-2xs">
+          <OfficerAnnouncementsPanel
+            compact
+            initialBroadcasts={officerBroadcasts}
+            onBroadcastsChange={setOfficerBroadcasts}
+          />
+        </div>
       )}
 
       {/* 3. SHARED NOTES FEED */}
