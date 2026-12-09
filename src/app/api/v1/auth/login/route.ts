@@ -8,6 +8,7 @@ import { isAdminRole, shouldUseSecureCookies } from "@/lib/token-verify";
 import { issueAdmin2faChallengeResponse } from "@/lib/admin-auth";
 import { checkOriginIfPresent, checkRateLimit, rateLimit, resetRateLimit } from "@/lib/auth-security";
 import { evaluateUserTerminationOnLogin } from "@/lib/utils/account-termination";
+import { withRouteLatency } from "@/lib/latency";
 
 export const runtime = "nodejs";
 
@@ -18,7 +19,7 @@ const loginSchema = z
   })
   .strict();
 
-export async function POST(request: Request) {
+export const POST = withRouteLatency("/api/v1/auth/login", "POST", async (request: Request) => {
   try {
     if (!checkOriginIfPresent(request)) {
       return NextResponse.json({ error: "Untrusted request origin" }, { status: 403 });
@@ -147,4 +148,4 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
-}
+});

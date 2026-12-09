@@ -5,10 +5,11 @@ import { requireAuthenticatedDbUser } from "@/lib/app-tokens";
 import { isStudentRole } from "@/lib/token-verify";
 import { matchMentors, type MentorProfileMatchInput } from "@/lib/utils/matching";
 import { MAX_MENTEES_PER_MENTOR } from "@/lib/config";
+import { withRouteLatency } from "@/lib/latency";
 
 export const runtime = "nodejs";
 
-export async function GET(request: Request) {
+export const GET = withRouteLatency("/api/v1/mentors/discovery", "GET", async (request: Request) => {
   try {
     const dbAuth = await requireAuthenticatedDbUser(request);
     if (!dbAuth) {
@@ -186,4 +187,4 @@ export async function GET(request: Request) {
       { status: 500 }
     );
   }
-}
+});

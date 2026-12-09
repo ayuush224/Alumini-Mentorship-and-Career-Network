@@ -253,6 +253,126 @@ const EmailDispatchLogSchema = new Schema<IEmailDispatchLog>(
 
 EmailDispatchLogSchema.index({ createdAt: -1 });
 
+export interface IApiLatencyMetric extends Document {
+  route: string;
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  statusCode: number;
+  durationMs: number;
+  source: "passive" | "ui_probe" | "cli_loadtest";
+  createdAt: Date;
+}
+
+const LATENCY_METRIC_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days rolling window
+
+const ApiLatencyMetricSchema = new Schema<IApiLatencyMetric>(
+  {
+    route: { type: String, required: true, trim: true, index: true },
+    method: {
+      type: String,
+      enum: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+      default: "GET",
+    },
+    statusCode: { type: Number, required: true },
+    durationMs: { type: Number, required: true, min: 0 },
+    source: {
+      type: String,
+      enum: ["passive", "ui_probe", "cli_loadtest"],
+      default: "passive",
+    },
+    createdAt: {
+      type: Date,
+      default: Date.now,
+      index: { expires: LATENCY_METRIC_TTL_SECONDS },
+    },
+  },
+  { timestamps: false, collection: "api_latency_metrics" }
+);
+
+ApiLatencyMetricSchema.index({ route: 1, createdAt: -1 });
+ApiLatencyMetricSchema.index({ createdAt: -1 });
+
+export interface ILoadTestRouteBreakdown {
+  route: string;
+  requests: number;
+  errorCount: number;
+  avgMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+}
+
+export interface ILoadTestRun extends Document {
+  label: string;
+  source: "ui_sanity" | "cli_benchmark";
+  targetBaseUrl: string;
+  routesTested: string[];
+  totalRequests: number;
+  concurrency: number;
+  successCount: number;
+  errorCount: number;
+  errorRatePct: number;
+  rps: number;
+  minMs: number;
+  avgMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  maxMs: number;
+  durationTotalMs: number;
+  perRouteBreakdown: ILoadTestRouteBreakdown[];
+  triggeredByEmail?: string;
+  notes?: string;
+  createdAt: Date;
+}
+
+const LoadTestRunSchema = new Schema<ILoadTestRun>(
+  {
+    label: { type: String, required: true, trim: true, maxlength: 140 },
+    source: {
+      type: String,
+      enum: ["ui_sanity", "cli_benchmark"],
+      default: "cli_benchmark",
+      index: true,
+    },
+    targetBaseUrl: { type: String, required: true, trim: true },
+    routesTested: { type: [String], default: [] },
+    totalRequests: { type: Number, required: true, min: 1 },
+    concurrency: { type: Number, required: true, min: 1 },
+    successCount: { type: Number, required: true, min: 0 },
+    errorCount: { type: Number, required: true, min: 0 },
+    errorRatePct: { type: Number, required: true, min: 0 },
+    rps: { type: Number, required: true, min: 0 },
+    minMs: { type: Number, required: true, min: 0 },
+    avgMs: { type: Number, required: true, min: 0 },
+    p50Ms: { type: Number, required: true, min: 0 },
+    p95Ms: { type: Number, required: true, min: 0 },
+    p99Ms: { type: Number, required: true, min: 0 },
+    maxMs: { type: Number, required: true, min: 0 },
+    durationTotalMs: { type: Number, required: true, min: 0 },
+    perRouteBreakdown: {
+      type: [
+        {
+          _id: false,
+          route: { type: String, required: true },
+          requests: { type: Number, required: true },
+          errorCount: { type: Number, required: true },
+          avgMs: { type: Number, required: true },
+          p50Ms: { type: Number, required: true },
+          p95Ms: { type: Number, required: true },
+          p99Ms: { type: Number, required: true },
+        },
+      ],
+      default: [],
+    },
+    triggeredByEmail: { type: String, trim: true },
+    notes: { type: String, trim: true, maxlength: 400 },
+    createdAt: { type: Date, default: Date.now, index: true },
+  },
+  { timestamps: false, collection: "load_test_runs" }
+);
+
+LoadTestRunSchema.index({ createdAt: -1 });
+
 export const SupportTicket: Model<ISupportTicket> =
   mongoose.models.SupportTicket ||
   mongoose.model<ISupportTicket>("SupportTicket", SupportTicketSchema);
@@ -272,3 +392,11 @@ export const PlatformSetting: Model<IPlatformSetting> =
 export const EmailDispatchLog: Model<IEmailDispatchLog> =
   mongoose.models.EmailDispatchLog ||
   mongoose.model<IEmailDispatchLog>("EmailDispatchLog", EmailDispatchLogSchema);
+
+export const ApiLatencyMetric: Model<IApiLatencyMetric> =
+  mongoose.models.ApiLatencyMetric ||
+  mongoose.model<IApiLatencyMetric>("ApiLatencyMetric", ApiLatencyMetricSchema);
+
+export const LoadTestRun: Model<ILoadTestRun> =
+  mongoose.models.LoadTestRun ||
+  mongoose.model<ILoadTestRun>("LoadTestRun", LoadTestRunSchema);

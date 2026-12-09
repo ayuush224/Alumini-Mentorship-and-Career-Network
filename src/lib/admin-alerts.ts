@@ -269,8 +269,8 @@ export async function evaluateOperationalAlerts() {
     // Skip if DB stats temporarily fails
   }
 
-  // 2. ML recommendation service probe (only alert if ML_SERVICE_URL is explicitly configured)
-  const mlUrl = process.env.ML_SERVICE_URL?.trim();
+  // 2. ML recommendation service probe (only alert if ALMA_ML_SERVICE_URL / ML_SERVICE_URL is configured)
+  const mlUrl = (process.env.ALMA_ML_SERVICE_URL || process.env.ML_SERVICE_URL)?.trim();
   if (mlUrl) {
     const mlHealthy = await checkMlServiceHealth().catch(() => false);
     if (!mlHealthy) {

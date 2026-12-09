@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Database,
   DollarSign,
+  Gauge,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -53,6 +54,12 @@ const TELEMETRY_ITEMS = [
     label: "Costs & Quotas",
     description: "Usage meters, monthly budgets & billing hooks",
     icon: DollarSign,
+  },
+  {
+    href: "/admin/performance",
+    label: "Latency & Load Tests",
+    description: "p50 / p95 / p99 route telemetry & CLI benchmark reports",
+    icon: Gauge,
   },
 ] as const;
 

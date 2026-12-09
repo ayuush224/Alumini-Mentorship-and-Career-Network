@@ -158,13 +158,13 @@ async function probeRedisService(): Promise<HealthServiceProbe> {
 }
 
 async function probeMlService(): Promise<HealthServiceProbe> {
-  const mlUrl = process.env.ML_SERVICE_URL?.trim();
+  const mlUrl = (process.env.ALMA_ML_SERVICE_URL || process.env.ML_SERVICE_URL)?.trim();
   if (!mlUrl) {
     return {
       key: "ml_service",
       label: "ML Recommendation Engine",
       status: "unconfigured",
-      detail: "ML_SERVICE_URL not set; deterministic multi-attribute ranking active.",
+      detail: "ALMA_ML_SERVICE_URL not set; deterministic multi-attribute ranking active.",
     };
   }
   const start = Date.now();
