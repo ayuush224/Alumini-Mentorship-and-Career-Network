@@ -17,14 +17,18 @@ const globalForMongo = globalThis as typeof globalThis & {
 
 function getMongoDb(): ReturnType<MongoClient["db"]> {
   if (!globalForMongo.__almaBetterAuthMongoClient) {
+    const uri = required("MONGODB_URI");
     const parsedTimeout = Number(process.env.MONGODB_SERVER_SELECTION_TIMEOUT_MS);
     const serverSelectionTimeoutMS =
-      Number.isFinite(parsedTimeout) && parsedTimeout >= 1000 ? parsedTimeout : 8000;
-    globalForMongo.__almaBetterAuthMongoClient = new MongoClient(required("MONGODB_URI"), {
+      Number.isFinite(parsedTimeout) && parsedTimeout >= 1000 ? parsedTimeout : 12000;
+    globalForMongo.__almaBetterAuthMongoClient = new MongoClient(uri, {
       maxPoolSize: 10,
       minPoolSize: 0,
       serverSelectionTimeoutMS,
+      connectTimeoutMS: 10000,
       socketTimeoutMS: 30000,
+      maxIdleTimeMS: 60000,
+      ...(uri.startsWith("mongodb+srv://") ? { family: 4 } : {}),
     });
   }
   return globalForMongo.__almaBetterAuthMongoClient.db(process.env.MONGODB_DB || "alumni_network");

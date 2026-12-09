@@ -106,9 +106,8 @@ export async function connectDB(): Promise<typeof mongoose> {
     return cached.conn;
   }
 
-  if (cached.conn && mongoose.connection.readyState !== 1) {
+  if (mongoose.connection.readyState !== 1) {
     cached.conn = null;
-    cached.promise = null;
     cached.isReplSetCached = null;
   }
 
@@ -129,7 +128,7 @@ export async function connectDB(): Promise<typeof mongoose> {
   if (!cached.promise) {
     const parsedTimeout = Number(process.env.MONGODB_SERVER_SELECTION_TIMEOUT_MS);
     const serverSelectionTimeoutMS =
-      Number.isFinite(parsedTimeout) && parsedTimeout >= 1000 ? parsedTimeout : 8000;
+      Number.isFinite(parsedTimeout) && parsedTimeout >= 1000 ? parsedTimeout : 12000;
 
     const opts: mongoose.ConnectOptions = {
       bufferCommands: false,
@@ -137,22 +136,50 @@ export async function connectDB(): Promise<typeof mongoose> {
       maxPoolSize: 25,
       minPoolSize: process.env.NODE_ENV === "production" ? 5 : 1,
       serverSelectionTimeoutMS,
+      connectTimeoutMS: 10000,
       socketTimeoutMS: 30000,
+      maxIdleTimeMS: 60000,
       heartbeatFrequencyMS: 10000,
+      ...(uri.startsWith("mongodb+srv://") ? { family: 4 } : {}),
     };
 
-    cached.promise = mongoose.connect(uri, opts).then((instance) => {
-      return instance;
-    });
+    const connectWithRetry = async (): Promise<typeof mongoose> => {
+      if (mongoose.connection.readyState === 3) {
+        await mongoose.disconnect().catch(() => {});
+      }
+      try {
+        return await mongoose.connect(uri, opts);
+      } catch (firstErr) {
+        if (!isDatabaseUnavailableError(firstErr)) {
+          throw firstErr;
+        }
+        await mongoose.disconnect().catch(() => {});
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        return await mongoose.connect(uri, opts);
+      }
+    };
+
+    cached.promise = connectWithRetry()
+      .then((instance) => {
+        cached.conn = instance;
+        return instance;
+      })
+      .finally(() => {
+        cached.promise = null;
+      });
   }
 
   try {
     cached.conn = await cached.promise;
   } catch (error) {
-    // Reset the cached promise so the next call retries the connection immediately
+    // Reset cached handles so the next call retries cleanly
     cached.promise = null;
     cached.conn = null;
     cached.isReplSetCached = null;
+    console.error(
+      "[DB connectDB] Connection failure:",
+      error instanceof Error ? error.message : String(error)
+    );
     throw toPlainDatabaseError(error);
   }
 
