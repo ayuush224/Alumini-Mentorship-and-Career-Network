@@ -5,25 +5,31 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
+  Bell,
   LayoutDashboard,
-  Users,
-  ShieldCheck,
   LogOut,
   Menu,
-  X,
+  MessageSquare,
+  ShieldCheck,
   Terminal,
+  Users,
+  X,
 } from "lucide-react";
 import { performClientLogout } from "@/lib/client-logout";
 
 interface AdminHeaderProps {
   userName: string;
   userEmail: string;
+  unreadSupportCount?: number;
+  openAlertsCount?: number;
 }
 
 const NAV_ITEMS = [
-  { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
-  { href: "/admin/officers", label: "Officers", icon: Users, exact: false },
-  { href: "/admin/security", label: "Security", icon: ShieldCheck, exact: false },
+  { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true, badgeKey: null },
+  { href: "/admin/officers", label: "Officers", icon: Users, exact: false, badgeKey: null },
+  { href: "/admin/support", label: "Support", icon: MessageSquare, exact: false, badgeKey: "support" },
+  { href: "/admin/alerts", label: "Alerts", icon: Bell, exact: false, badgeKey: "alerts" },
+  { href: "/admin/security", label: "Security", icon: ShieldCheck, exact: false, badgeKey: null },
 ] as const;
 
 function getInitials(name: string): string {
@@ -33,13 +39,24 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-export function AdminHeader({ userName, userEmail }: AdminHeaderProps) {
+export function AdminHeader({
+  userName,
+  userEmail,
+  unreadSupportCount = 0,
+  openAlertsCount = 0,
+}: AdminHeaderProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
 
   const initials = getInitials(userName || userEmail);
+
+  function getBadgeCount(badgeKey: "support" | "alerts" | null): number {
+    if (badgeKey === "support") return unreadSupportCount;
+    if (badgeKey === "alerts") return openAlertsCount;
+    return 0;
+  }
 
   async function handleSignOut() {
     if (signingOut) return;
@@ -77,19 +94,20 @@ export function AdminHeader({ userName, userEmail }: AdminHeaderProps) {
         {/* Center: Primary Navigation */}
         <nav
           aria-label="System Admin navigation"
-          className="hidden items-center gap-1.5 md:flex lg:flex-1 lg:justify-center"
+          className="hidden items-center gap-1 md:flex lg:flex-1 lg:justify-center"
         >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = item.exact
               ? pathname === item.href
               : pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const badgeCount = getBadgeCount(item.badgeKey);
 
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
                   isActive
                     ? "bg-[#ffedd5] text-[#d96b0b]"
                     : "text-[#57505f] hover:bg-[#fff7ed] hover:text-[#2d2038]"
@@ -97,6 +115,17 @@ export function AdminHeader({ userName, userEmail }: AdminHeaderProps) {
               >
                 <Icon className="h-4 w-4" />
                 <span>{item.label}</span>
+                {badgeCount > 0 && (
+                  <span
+                    className={`inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-semibold ${
+                      item.badgeKey === "alerts"
+                        ? "bg-rose-600 text-white"
+                        : "bg-[#f97316] text-white"
+                    }`}
+                  >
+                    {badgeCount}
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -159,20 +188,28 @@ export function AdminHeader({ userName, userEmail }: AdminHeaderProps) {
               const isActive = item.exact
                 ? pathname === item.href
                 : pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const badgeCount = getBadgeCount(item.badgeKey);
 
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   onClick={() => setMobileMenuOpen(false)}
-                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${
+                  className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium ${
                     isActive
                       ? "bg-[#ffedd5] text-[#d96b0b]"
                       : "text-[#57505f] hover:bg-[#fff7ed] hover:text-[#2d2038]"
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
-                  <span>{item.label}</span>
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="h-4 w-4" />
+                    <span>{item.label}</span>
+                  </span>
+                  {badgeCount > 0 && (
+                    <span className="rounded-full bg-[#2d2038] px-2 py-0.5 text-[10px] font-semibold text-white">
+                      {badgeCount}
+                    </span>
+                  )}
                 </Link>
               );
             })}

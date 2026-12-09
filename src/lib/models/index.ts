@@ -33,3 +33,4 @@ export * from "./OfficerBroadcast";
 export * from "./Analytics";
 export * from "./Grievance";
 export * from "./SystemLog";
+export * from "./AdminOps";

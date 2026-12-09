@@ -4,9 +4,10 @@ import mongoose from "mongoose";
 import { verifyAccess, getUserById } from "@/lib/app-tokens";
 import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import { Mentorship } from "@/lib/models/Mentorship";
+import { SupportTicket } from "@/lib/models/AdminOps";
 import { getPusherServer } from "@/lib/pusher-server";
 import { checkOriginIfPresent, rateLimit } from "@/lib/auth-security";
-import { isMentorRole, isStudentRole } from "@/lib/token-verify";
+import { isAdminRole, isMentorRole, isOfficerRole, isStudentRole } from "@/lib/token-verify";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +59,7 @@ export async function POST(request: NextRequest) {
     if (
       !dbUser ||
       (dbUser as { isDeleted?: boolean }).isDeleted === true ||
+      (dbUser as { isSuspended?: boolean }).isSuspended === true ||
       (dbUser as { terminationStatus?: string }).terminationStatus === "pending_termination"
     ) {
       return NextResponse.json(
@@ -99,7 +101,64 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 3. Extract mentorshipId from private channel name (private-chat-<mentorshipId>)
+    // 3. Authorize Admin Ops & Officer-Admin Support channels, or Mentorship chat channel
+    if (channelName === "private-admin-ops") {
+      if (!isAdminRole(dbRole)) {
+        return NextResponse.json(
+          { error: "Forbidden: System Administrator role required." },
+          { status: 403 }
+        );
+      }
+
+      const pusher = getPusherServer();
+      if (!pusher) {
+        if (process.env.NODE_ENV === "production") {
+          return NextResponse.json({ error: "Real-time service unavailable" }, { status: 503 });
+        }
+        return NextResponse.json({
+          auth: `mock-pusher-key:mock-auth-signature-${Date.now()}`,
+        });
+      }
+      return NextResponse.json(pusher.authorizeChannel(socketId, channelName));
+    }
+
+    const supportMatch = channelName.match(/^private-support-([0-9a-fA-F]{24})$/);
+    if (supportMatch) {
+      const ticketId = supportMatch[1];
+      await connectDB();
+
+      const ticket = await SupportTicket.findById(ticketId).select("officerId").lean();
+      if (!ticket) {
+        return NextResponse.json(
+          { error: "Forbidden: Support thread does not exist." },
+          { status: 403 }
+        );
+      }
+
+      const allowedAsAdmin = isAdminRole(dbRole);
+      const allowedAsOwnerOfficer =
+        isOfficerRole(dbRole) && String(ticket.officerId) === authenticatedUserId;
+
+      if (!allowedAsAdmin && !allowedAsOwnerOfficer) {
+        return NextResponse.json(
+          { error: "Forbidden: You are not authorized for this support thread." },
+          { status: 403 }
+        );
+      }
+
+      const pusher = getPusherServer();
+      if (!pusher) {
+        if (process.env.NODE_ENV === "production") {
+          return NextResponse.json({ error: "Real-time service unavailable" }, { status: 503 });
+        }
+        return NextResponse.json({
+          auth: `mock-pusher-key:mock-auth-signature-${Date.now()}`,
+        });
+      }
+      return NextResponse.json(pusher.authorizeChannel(socketId, channelName));
+    }
+
+    // 4. Extract mentorshipId from private channel name (private-chat-<mentorshipId>)
     const match = channelName.match(/^private-chat-([0-9a-fA-F]{24})$/);
     if (!match) {
       return NextResponse.json(
