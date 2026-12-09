@@ -81,6 +81,20 @@ OfficerBroadcastSchema.index({
   createdAt: -1,
 });
 
+if (
+  mongoose.models.OfficerBroadcast &&
+  !mongoose.models.OfficerBroadcast.schema.path("readBy")
+) {
+  delete (mongoose.models as Record<string, unknown>).OfficerBroadcast;
+  if (typeof mongoose.deleteModel === "function") {
+    try {
+      mongoose.deleteModel("OfficerBroadcast");
+    } catch {
+      // Ignore if not registered on active connection
+    }
+  }
+}
+
 export const OfficerBroadcast: Model<IOfficerBroadcast> =
   mongoose.models.OfficerBroadcast ||
   mongoose.model<IOfficerBroadcast>("OfficerBroadcast", OfficerBroadcastSchema);

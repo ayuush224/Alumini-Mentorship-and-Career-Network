@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import mongoose from "mongoose";
-import { toPlainDatabaseError } from "@/lib/db";
+import { connectDB, toPlainDatabaseError } from "@/lib/db";
 import { User, StudentProfile, MentorProfile } from "@/lib/models/User";
 import { Mentorship, MentorCapacity } from "@/lib/models/Mentorship";
 import { Institution } from "@/lib/models/Institution";
@@ -931,6 +931,28 @@ export async function deleteOfficerBroadcast(
   }
 }
 
+function buildRecipientBroadcastScopeFilter(session: {
+  role: string;
+  institutionId?: string;
+}): Record<string, unknown> | null {
+  const isMentor = isMentorRole(session.role);
+  const isStudent = isStudentRole(session.role);
+  if (!isMentor && !isStudent) {
+    return null;
+  }
+
+  const allowedAudiences: OfficerBroadcastAudience[] = isMentor
+    ? ["alumni", "both"]
+    : ["mentees", "both"];
+  const tenantIds = getTenantInstitutionIds(session.institutionId || "INST-001");
+
+  return {
+    institutionId: { $in: tenantIds },
+    targetAudience: { $in: allowedAudiences },
+    isDeleted: { $ne: true },
+  };
+}
+
 /**
  * Returns institutional officer broadcasts targeted to the current mentor or mentee.
  */
@@ -946,35 +968,45 @@ export async function getOfficerBroadcastsForRecipient(options?: {
       return { success: false, broadcasts: [] };
     }
 
-    const isMentor = isMentorRole(session.role);
-    const isStudent = isStudentRole(session.role);
-    if (!isMentor && !isStudent) {
+    const baseFilter = buildRecipientBroadcastScopeFilter(session);
+    if (!baseFilter) {
       return { success: true, broadcasts: [] };
     }
 
-    const allowedAudiences: OfficerBroadcastAudience[] = isMentor
-      ? ["alumni", "both"]
-      : ["mentees", "both"];
-    const tenantIds = getTenantInstitutionIds(session.institutionId || "INST-001");
+    await connectDB();
 
     const filter: Record<string, unknown> = {
-      institutionId: { $in: tenantIds },
-      targetAudience: { $in: allowedAudiences },
-      isDeleted: { $ne: true },
+      ...baseFilter,
+      ...(options?.unreadOnly ? { readBy: { $ne: session.userId } } : {}),
     };
 
-    if (options?.unreadOnly) {
-      filter.readBy = { $ne: session.userId };
-    }
-
-    const docs = await OfficerBroadcast.find(filter)
+    // Query the underlying collection directly so stale HMR Mongoose schemas
+    // in dev cannot ignore `readBy` filters or strip the field on writes.
+    const docs = (await OfficerBroadcast.collection
+      .find(filter)
       .sort({ createdAt: -1 })
       .limit(10)
-      .lean();
+      .toArray()) as unknown as Array<{
+      _id: unknown;
+      title: string;
+      content: string;
+      targetAudience: OfficerBroadcastAudience;
+      priority?: OfficerBroadcastPriority;
+      authorName: string;
+      readBy?: string[];
+      createdAt?: Date;
+    }>;
+
+    const visibleDocs = options?.unreadOnly
+      ? docs.filter(
+          (doc) =>
+            !Array.isArray(doc.readBy) || !doc.readBy.includes(session.userId)
+        )
+      : docs;
 
     return {
       success: true,
-      broadcasts: docs.map((doc) =>
+      broadcasts: visibleDocs.map((doc) =>
         serializeOfficerBroadcast(doc, session.userId)
       ),
     };
@@ -997,9 +1029,8 @@ export async function markOfficerBroadcastsRead(
       return { success: false, error: "Authentication required." };
     }
 
-    const isMentor = isMentorRole(session.role);
-    const isStudent = isStudentRole(session.role);
-    if (!isMentor && !isStudent) {
+    const baseFilter = buildRecipientBroadcastScopeFilter(session);
+    if (!baseFilter) {
       return { success: false, error: "Unauthorized role." };
     }
 
@@ -1015,20 +1046,18 @@ export async function markOfficerBroadcastsRead(
       return { success: true };
     }
 
-    const allowedAudiences: OfficerBroadcastAudience[] = isMentor
-      ? ["alumni", "both"]
-      : ["mentees", "both"];
-    const tenantIds = getTenantInstitutionIds(session.institutionId || "INST-001");
+    await connectDB();
 
-    await OfficerBroadcast.updateMany(
+    const objectIds = validIds.map((id) => new mongoose.Types.ObjectId(id));
+
+    await OfficerBroadcast.collection.updateMany(
       {
-        _id: { $in: validIds.map((id) => new mongoose.Types.ObjectId(id)) },
-        institutionId: { $in: tenantIds },
-        targetAudience: { $in: allowedAudiences },
-        isDeleted: { $ne: true },
+        ...baseFilter,
+        _id: { $in: objectIds },
       },
       {
         $addToSet: { readBy: session.userId },
+        $set: { updatedAt: new Date() },
       }
     );
 

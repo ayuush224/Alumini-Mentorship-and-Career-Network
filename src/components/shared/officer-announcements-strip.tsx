@@ -380,6 +380,20 @@ export function OfficerAnnouncementsModal({
 // Tracks "Remind me later" snoozes for the current browser page load only,
 // so reloading or visiting the website again re-displays unread announcements.
 const snoozedAnnouncementKeys = new Set<string>();
+// Guards against stale Router Cache payloads within the active SPA session after "Mark as read".
+const markedReadAnnouncementKeys = new Set<string>();
+
+function filterVisibleUnreadAnnouncements(
+  recipientId: string,
+  items: OfficerBroadcastItem[]
+): OfficerBroadcastItem[] {
+  return items.filter(
+    (item) =>
+      !item.isRead &&
+      !snoozedAnnouncementKeys.has(`${recipientId}:${item.id}`) &&
+      !markedReadAnnouncementKeys.has(`${recipientId}:${item.id}`)
+  );
+}
 
 interface OfficerAnnouncementPopupProps {
   recipientId: string;
@@ -391,18 +405,14 @@ export function OfficerAnnouncementPopup({
   initialUnreadBroadcasts,
 }: OfficerAnnouncementPopupProps) {
   const [unreadItems, setUnreadItems] = useState<OfficerBroadcastItem[]>(() =>
-    initialUnreadBroadcasts.filter(
-      (item) => !snoozedAnnouncementKeys.has(`${recipientId}:${item.id}`)
-    )
+    filterVisibleUnreadAnnouncements(recipientId, initialUnreadBroadcasts)
   );
   const [isMarkingRead, setIsMarkingRead] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     setUnreadItems(
-      initialUnreadBroadcasts.filter(
-        (item) => !snoozedAnnouncementKeys.has(`${recipientId}:${item.id}`)
-      )
+      filterVisibleUnreadAnnouncements(recipientId, initialUnreadBroadcasts)
     );
   }, [initialUnreadBroadcasts, recipientId]);
 
@@ -435,6 +445,9 @@ export function OfficerAnnouncementPopup({
     try {
       const res = await markOfficerBroadcastsRead(ids);
       if (res.success) {
+        for (const id of ids) {
+          markedReadAnnouncementKeys.add(`${recipientId}:${id}`);
+        }
         setUnreadItems([]);
       } else {
         setErrorMsg(res.error || "Unable to mark announcement as read.");
