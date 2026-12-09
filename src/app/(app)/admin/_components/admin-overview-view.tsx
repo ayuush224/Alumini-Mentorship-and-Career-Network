@@ -27,6 +27,12 @@ interface AdminOverviewViewProps {
     suspended: number;
     pendingPasswordSetup: number;
   };
+  adminSummary: {
+    total: number;
+    active: number;
+    twoFactorEnabled: number;
+    suspended: number;
+  };
   services: ServiceProbeStatus[];
   runtime: {
     nodeVersion: string;
@@ -102,6 +108,7 @@ function getLogLevelStyle(level: string): string {
 export function AdminOverviewView({
   admin,
   officerSummary,
+  adminSummary,
   services,
   runtime,
   recentLogs,
@@ -151,6 +158,13 @@ export function AdminOverviewView({
             <span>Refresh telemetry</span>
           </button>
           <Link
+            href="/admin/admins"
+            className="inline-flex items-center gap-2 rounded-xl border border-[#eee7e0] bg-[#fffcf8] px-3.5 py-2 text-sm font-medium text-[#2d2038] transition-colors hover:border-[#fed7aa] hover:bg-[#fff7ed]"
+          >
+            <ShieldCheck className="h-4 w-4 text-[#d96b0b]" />
+            <span>Create admin</span>
+          </Link>
+          <Link
             href="/admin/officers"
             className="inline-flex items-center gap-2 rounded-xl bg-[#2d2038] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#4c2a54]"
           >
@@ -185,8 +199,20 @@ export function AdminOverviewView({
         </section>
       )}
 
-      {/* Officer Access & Infrastructure Summary Bar */}
-      <section className="grid grid-cols-2 divide-y divide-[#eee7e0] rounded-2xl border border-[#eee7e0] bg-white lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+      {/* Officer, Admin & Infrastructure Summary Bar */}
+      <section className="grid grid-cols-2 divide-y divide-[#eee7e0] rounded-2xl border border-[#eee7e0] bg-white lg:grid-cols-5 lg:divide-x lg:divide-y-0">
+        <Link href="/admin/admins" className="p-5 transition-colors hover:bg-[#fffcf8]">
+          <p className="text-xs font-medium text-[#57505f]">Administrators</p>
+          <p className="mt-1 font-mono text-2xl font-semibold text-[#2d2038]">
+            {adminSummary.active}
+            <span className="ml-1 text-xs font-normal text-[#57505f]">
+              / {adminSummary.total}
+            </span>
+          </p>
+          <p className="mt-1 text-xs text-[#57505f]">
+            {adminSummary.twoFactorEnabled} with TOTP 2FA
+          </p>
+        </Link>
         <div className="p-5">
           <p className="text-xs font-medium text-[#57505f]">Total officers</p>
           <p className="mt-1 font-mono text-2xl font-semibold text-[#2d2038]">

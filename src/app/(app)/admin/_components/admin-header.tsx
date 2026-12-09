@@ -31,6 +31,7 @@ interface AdminHeaderProps {
 
 const PRIMARY_NAV = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true, badgeKey: null },
+  { href: "/admin/admins", label: "Admins", icon: ShieldCheck, exact: false, badgeKey: null },
   { href: "/admin/officers", label: "Officers", icon: Users, exact: false, badgeKey: null },
   { href: "/admin/support", label: "Support", icon: MessageSquare, exact: false, badgeKey: "support" },
   { href: "/admin/alerts", label: "Alerts", icon: Bell, exact: false, badgeKey: "alerts" },
@@ -94,8 +95,18 @@ export function AdminHeader({
         setTelemetryOpen(false);
       }
     }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setTelemetryOpen(false);
+        setMobileMenuOpen(false);
+      }
+    }
     document.addEventListener("mousedown", handleOutsideClick);
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   function getBadgeCount(badgeKey: "support" | "alerts" | null): number {
