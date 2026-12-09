@@ -21,6 +21,7 @@ import { AuthRefreshToken, AuthEmailOtp } from "@/lib/models/Auth";
 import { MatchScore, AuditLog } from "@/lib/models/Analytics";
 import { RecommendationSnapshot } from "@/lib/models/RecommendationSnapshot";
 import { Grievance } from "@/lib/models/Grievance";
+import { OfficerBroadcast } from "@/lib/models/OfficerBroadcast";
 import { isMentorRole } from "@/lib/token-verify";
 import { invalidateMentorDirectoryCache } from "@/lib/dal";
 import { invalidateCache } from "@/lib/redis";
@@ -153,6 +154,7 @@ export async function purgeExpiredUserAccount(userDoc: {
     }),
     AuthRefreshToken.deleteMany({ userId: userObjectId }),
     Grievance.deleteMany({ reporterId: userObjectId }),
+    OfficerBroadcast.updateMany({ readBy: rawId }, { $pull: { readBy: rawId } }),
     db.collection("session").deleteMany({ userId: rawId }),
     db.collection("account").deleteMany({ userId: rawId }),
     db

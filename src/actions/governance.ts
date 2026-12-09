@@ -724,18 +724,23 @@ export interface OfficerBroadcastItem {
   targetAudience: OfficerBroadcastAudience;
   priority: OfficerBroadcastPriority;
   authorName: string;
+  isRead?: boolean;
   createdAt: string;
 }
 
-function serializeOfficerBroadcast(doc: {
-  _id: unknown;
-  title: string;
-  content: string;
-  targetAudience: OfficerBroadcastAudience;
-  priority?: OfficerBroadcastPriority;
-  authorName: string;
-  createdAt?: Date;
-}): OfficerBroadcastItem {
+function serializeOfficerBroadcast(
+  doc: {
+    _id: unknown;
+    title: string;
+    content: string;
+    targetAudience: OfficerBroadcastAudience;
+    priority?: OfficerBroadcastPriority;
+    authorName: string;
+    readBy?: string[];
+    createdAt?: Date;
+  },
+  viewerUserId?: string
+): OfficerBroadcastItem {
   return {
     id: String(doc._id),
     title: doc.title,
@@ -743,6 +748,9 @@ function serializeOfficerBroadcast(doc: {
     targetAudience: doc.targetAudience,
     priority: doc.priority || "normal",
     authorName: doc.authorName || "Alumni Relations Office",
+    ...(viewerUserId
+      ? { isRead: Array.isArray(doc.readBy) && doc.readBy.includes(viewerUserId) }
+      : {}),
     createdAt: doc.createdAt
       ? new Date(doc.createdAt).toISOString()
       : new Date().toISOString(),
@@ -770,7 +778,7 @@ export async function getOfficerBroadcastsForOfficer(): Promise<{
 
     return {
       success: true,
-      broadcasts: docs.map(serializeOfficerBroadcast),
+      broadcasts: docs.map((doc) => serializeOfficerBroadcast(doc)),
     };
   } catch (error) {
     console.error("Failed to fetch officer broadcasts:", error);
@@ -926,7 +934,9 @@ export async function deleteOfficerBroadcast(
 /**
  * Returns institutional officer broadcasts targeted to the current mentor or mentee.
  */
-export async function getOfficerBroadcastsForRecipient(): Promise<{
+export async function getOfficerBroadcastsForRecipient(options?: {
+  unreadOnly?: boolean;
+}): Promise<{
   success: boolean;
   broadcasts: OfficerBroadcastItem[];
 }> {
@@ -947,22 +957,93 @@ export async function getOfficerBroadcastsForRecipient(): Promise<{
       : ["mentees", "both"];
     const tenantIds = getTenantInstitutionIds(session.institutionId || "INST-001");
 
-    const docs = await OfficerBroadcast.find({
+    const filter: Record<string, unknown> = {
       institutionId: { $in: tenantIds },
       targetAudience: { $in: allowedAudiences },
       isDeleted: { $ne: true },
-    })
+    };
+
+    if (options?.unreadOnly) {
+      filter.readBy = { $ne: session.userId };
+    }
+
+    const docs = await OfficerBroadcast.find(filter)
       .sort({ createdAt: -1 })
       .limit(10)
       .lean();
 
     return {
       success: true,
-      broadcasts: docs.map(serializeOfficerBroadcast),
+      broadcasts: docs.map((doc) =>
+        serializeOfficerBroadcast(doc, session.userId)
+      ),
     };
   } catch (error) {
     console.error("Failed to load institutional broadcasts:", error);
     return { success: false, broadcasts: [] };
+  }
+}
+
+/**
+ * Permanently marks the given officer broadcast announcements as read for the
+ * authenticated student or mentor so they no longer pop up on dashboard visits.
+ */
+export async function markOfficerBroadcastsRead(
+  broadcastIds: string[]
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const session = await verifySessionUser();
+    if (!session) {
+      return { success: false, error: "Authentication required." };
+    }
+
+    const isMentor = isMentorRole(session.role);
+    const isStudent = isStudentRole(session.role);
+    if (!isMentor && !isStudent) {
+      return { success: false, error: "Unauthorized role." };
+    }
+
+    const validIds = Array.from(
+      new Set(
+        (Array.isArray(broadcastIds) ? broadcastIds : []).filter((id) =>
+          mongoose.Types.ObjectId.isValid(id)
+        )
+      )
+    ).slice(0, 20);
+
+    if (validIds.length === 0) {
+      return { success: true };
+    }
+
+    const allowedAudiences: OfficerBroadcastAudience[] = isMentor
+      ? ["alumni", "both"]
+      : ["mentees", "both"];
+    const tenantIds = getTenantInstitutionIds(session.institutionId || "INST-001");
+
+    await OfficerBroadcast.updateMany(
+      {
+        _id: { $in: validIds.map((id) => new mongoose.Types.ObjectId(id)) },
+        institutionId: { $in: tenantIds },
+        targetAudience: { $in: allowedAudiences },
+        isDeleted: { $ne: true },
+      },
+      {
+        $addToSet: { readBy: session.userId },
+      }
+    );
+
+    revalidatePath("/student/dashboard");
+    revalidatePath("/mentor/dashboard");
+    revalidatePath("/mentor/chat");
+    revalidatePath("/student/mentorship");
+
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to mark officer broadcasts as read:", error);
+    return {
+      success: false,
+      error: "Unable to save announcement status. Please try again.",
+    };
   }
 }
 

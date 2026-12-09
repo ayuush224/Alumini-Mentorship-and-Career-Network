@@ -11,6 +11,7 @@ export interface IOfficerBroadcast extends Document {
   title: string;
   content: string;
   priority: OfficerBroadcastPriority;
+  readBy?: string[];
   isDeleted: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -56,6 +57,10 @@ export const OfficerBroadcastSchema = new Schema<IOfficerBroadcast>(
       type: String,
       enum: ["normal", "important"],
       default: "normal",
+    },
+    readBy: {
+      type: [String],
+      default: [],
     },
     isDeleted: {
       type: Boolean,

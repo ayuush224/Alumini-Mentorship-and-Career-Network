@@ -2,8 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import {
+  AlertCircle,
+  Check,
   ChevronDown,
   ChevronUp,
+  Clock,
   Loader2,
   Megaphone,
   RefreshCw,
@@ -12,6 +15,7 @@ import {
 } from "lucide-react";
 import {
   getOfficerBroadcastsForRecipient,
+  markOfficerBroadcastsRead,
   type OfficerBroadcastItem,
 } from "@/actions/governance";
 
@@ -367,6 +371,203 @@ export function OfficerAnnouncementsModal({
             initialBroadcasts={initialBroadcasts}
             onBroadcastsChange={onBroadcastsChange}
           />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Tracks "Remind me later" snoozes for the current browser page load only,
+// so reloading or visiting the website again re-displays unread announcements.
+const snoozedAnnouncementKeys = new Set<string>();
+
+interface OfficerAnnouncementPopupProps {
+  recipientId: string;
+  initialUnreadBroadcasts: OfficerBroadcastItem[];
+}
+
+export function OfficerAnnouncementPopup({
+  recipientId,
+  initialUnreadBroadcasts,
+}: OfficerAnnouncementPopupProps) {
+  const [unreadItems, setUnreadItems] = useState<OfficerBroadcastItem[]>(() =>
+    initialUnreadBroadcasts.filter(
+      (item) => !snoozedAnnouncementKeys.has(`${recipientId}:${item.id}`)
+    )
+  );
+  const [isMarkingRead, setIsMarkingRead] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setUnreadItems(
+      initialUnreadBroadcasts.filter(
+        (item) => !snoozedAnnouncementKeys.has(`${recipientId}:${item.id}`)
+      )
+    );
+  }, [initialUnreadBroadcasts, recipientId]);
+
+  useEffect(() => {
+    if (unreadItems.length === 0) return;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = "unset";
+    };
+  }, [unreadItems.length]);
+
+  if (unreadItems.length === 0) {
+    return null;
+  }
+
+  const handleRemindLater = () => {
+    if (isMarkingRead) return;
+    for (const item of unreadItems) {
+      snoozedAnnouncementKeys.add(`${recipientId}:${item.id}`);
+    }
+    setUnreadItems([]);
+  };
+
+  const handleMarkAsRead = async () => {
+    if (isMarkingRead) return;
+    setIsMarkingRead(true);
+    setErrorMsg(null);
+    const ids = unreadItems.map((item) => item.id);
+
+    try {
+      const res = await markOfficerBroadcastsRead(ids);
+      if (res.success) {
+        setUnreadItems([]);
+      } else {
+        setErrorMsg(res.error || "Unable to mark announcement as read.");
+      }
+    } catch {
+      setErrorMsg("Network error saving announcement read status.");
+    } finally {
+      setIsMarkingRead(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="dashboard-announcement-title"
+    >
+      <div
+        className="fixed inset-0 bg-stone-950/60 backdrop-blur-xs"
+        onClick={handleRemindLater}
+        aria-hidden="true"
+      />
+      <div className="relative z-10 w-full max-w-xl bg-white rounded-3xl border border-stone-200 shadow-2xl overflow-hidden flex flex-col max-h-[86vh]">
+        {/* Header */}
+        <div className="px-6 py-4 bg-gradient-to-r from-indigo-50 via-white to-stone-50 border-b border-stone-200 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-2xl bg-indigo-100 border border-indigo-200 text-indigo-700 flex items-center justify-center shrink-0">
+              <Megaphone className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2
+                  id="dashboard-announcement-title"
+                  className="text-sm sm:text-base font-bold text-stone-900"
+                >
+                  {unreadItems.length === 1
+                    ? "New Announcement from Alumni Office"
+                    : `${unreadItems.length} New Announcements from Alumni Office`}
+                </h2>
+              </div>
+              <p className="text-[11px] text-stone-500">
+                Please review this official update from your institution.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleRemindLater}
+            disabled={isMarkingRead}
+            className="p-1.5 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer shrink-0"
+            aria-label="Remind me later"
+            title="Remind me later"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Scrollable Announcements Body */}
+        <div className="p-5 sm:p-6 overflow-y-auto space-y-3 bg-stone-50/60">
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {unreadItems.map((b) => (
+            <article
+              key={b.id}
+              className={`bg-white rounded-2xl border p-4 sm:p-5 shadow-2xs space-y-2 ${
+                b.priority === "important"
+                  ? "border-rose-200/90 bg-gradient-to-r from-rose-50/35 to-white"
+                  : "border-stone-200/90"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-bold text-stone-900">
+                    {b.title}
+                  </h3>
+                  {b.priority === "important" && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                      Important
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] text-stone-400 inline-flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>
+                    {b.authorName} &bull;{" "}
+                    {new Date(b.createdAt).toLocaleDateString()}
+                  </span>
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-stone-700 whitespace-pre-wrap leading-relaxed">
+                {b.content}
+              </p>
+            </article>
+          ))}
+        </div>
+
+        {/* Action Footer: Remind me later + Mark as read */}
+        <div className="px-6 py-4 bg-white border-t border-stone-200 flex items-center justify-end gap-2.5 flex-wrap">
+          <button
+            type="button"
+            onClick={handleRemindLater}
+            disabled={isMarkingRead}
+            className="px-4 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+          >
+            <Clock className="w-3.5 h-3.5 text-stone-500" />
+            <span>Remind me later</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleMarkAsRead}
+            disabled={isMarkingRead}
+            className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 shadow-xs cursor-pointer"
+          >
+            {isMarkingRead ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Saving...</span>
+              </>
+            ) : (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                <span>Mark as read</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
     </div>
