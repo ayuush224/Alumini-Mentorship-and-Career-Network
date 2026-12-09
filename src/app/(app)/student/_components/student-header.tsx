@@ -8,6 +8,7 @@ import { performClientLogout } from "@/lib/client-logout";
 import {
 	LayoutGrid,
 	Users,
+	Briefcase,
 	Heart,
 	BarChart2,
 	User,
@@ -45,6 +46,7 @@ export function StudentHeader({ user }: StudentHeaderProps) {
 	const tabs = [
 		{ label: "Dashboard", href: "/student/dashboard", icon: LayoutGrid },
 		{ label: "Mentors", href: "/student/mentors", icon: Users },
+		{ label: "Job Feed", href: "/student/jobs", icon: Briefcase },
 		{ label: "My Mentorship", href: "/student/mentorship", icon: Heart },
 		{ label: "Analytics", href: "/student/analytics", icon: BarChart2 },
 		{ label: "Profile", href: "/student/profile", icon: User },

@@ -8,6 +8,7 @@ import { performClientLogout } from "@/lib/client-logout";
 import {
   LayoutGrid,
   Users,
+  Briefcase,
   Inbox,
   Calendar,
   MessageSquare,
@@ -47,6 +48,7 @@ export function MentorHeader({ user, pendingRequestsCount = 0 }: MentorHeaderPro
   const tabs = [
     { label: "Dashboard", href: "/mentor/dashboard", icon: LayoutGrid },
     { label: "Mentees", href: "/mentor/mentees", icon: Users },
+    { label: "Job Board", href: "/mentor/jobs", icon: Briefcase },
     {
       label: "Requests",
       href: "/mentor/requests",

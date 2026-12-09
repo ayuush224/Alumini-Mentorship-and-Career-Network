@@ -34,3 +34,6 @@ export * from "./Analytics";
 export * from "./Grievance";
 export * from "./SystemLog";
 export * from "./AdminOps";
+
+// Alumni Job Feed & Referrals
+export * from "./JobPost";
