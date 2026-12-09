@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Megaphone, MessageSquareWarning, Users } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Award, GraduationCap, Megaphone, MessageSquareWarning } from "lucide-react";
 import type {
   DirectoryAccountItem,
   GrievanceTicketItem,
@@ -27,11 +27,33 @@ export function GovernanceHubView({
   purgedCount,
 }: GovernanceHubViewProps) {
   const [activeSubTab, setActiveSubTab] = useState<
-    "directory" | "broadcasts" | "grievances"
-  >("directory");
+    "mentors" | "mentees" | "broadcasts" | "grievances"
+  >("mentors");
+  const [mentors, setMentors] = useState<DirectoryAccountItem[]>(initialMentors);
+  const [mentees, setMentees] = useState<DirectoryAccountItem[]>(initialMentees);
   const [unresolvedGrievancesCount, setUnresolvedGrievancesCount] = useState(
     () => initialGrievances.filter((g) => g.status !== "resolved").length
   );
+
+  useEffect(() => {
+    setMentors(initialMentors);
+  }, [initialMentors]);
+
+  useEffect(() => {
+    setMentees(initialMentees);
+  }, [initialMentees]);
+
+  const handleUpdateAccount = (
+    userId: string,
+    patch: Partial<DirectoryAccountItem>
+  ) => {
+    setMentors((prev) =>
+      prev.map((item) => (item.id === userId ? { ...item, ...patch } : item))
+    );
+    setMentees((prev) =>
+      prev.map((item) => (item.id === userId ? { ...item, ...patch } : item))
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -46,15 +68,46 @@ export function GovernanceHubView({
       <div className="flex items-center gap-2 flex-wrap border-b border-stone-200 pb-3">
         <button
           type="button"
-          onClick={() => setActiveSubTab("directory")}
+          onClick={() => setActiveSubTab("mentors")}
           className={`px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
-            activeSubTab === "directory"
+            activeSubTab === "mentors"
               ? "bg-primary-600 text-white shadow-2xs"
               : "bg-white border border-stone-200 text-stone-600 hover:bg-stone-50"
           }`}
         >
-          <Users className="w-3.5 h-3.5" />
-          <span>Directory &amp; Accounts</span>
+          <Award className="w-3.5 h-3.5" />
+          <span>Mentors</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+              activeSubTab === "mentors"
+                ? "bg-white/20 text-white"
+                : "bg-stone-100 text-stone-600"
+            }`}
+          >
+            {mentors.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSubTab("mentees")}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+            activeSubTab === "mentees"
+              ? "bg-primary-600 text-white shadow-2xs"
+              : "bg-white border border-stone-200 text-stone-600 hover:bg-stone-50"
+          }`}
+        >
+          <GraduationCap className="w-3.5 h-3.5" />
+          <span>Mentees</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+              activeSubTab === "mentees"
+                ? "bg-white/20 text-white"
+                : "bg-stone-100 text-stone-600"
+            }`}
+          >
+            {mentees.length}
+          </span>
         </button>
 
         <button
@@ -89,10 +142,11 @@ export function GovernanceHubView({
         </button>
       </div>
 
-      {activeSubTab === "directory" && (
+      {(activeSubTab === "mentors" || activeSubTab === "mentees") && (
         <DirectoryManagement
-          initialMentees={initialMentees}
-          initialMentors={initialMentors}
+          activeRole={activeSubTab === "mentors" ? "mentor" : "student"}
+          accounts={activeSubTab === "mentors" ? mentors : mentees}
+          onUpdateAccount={handleUpdateAccount}
         />
       )}
 

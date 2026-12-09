@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -17,6 +17,8 @@ import {
   ExternalLink,
   ChevronDown,
   ShieldAlert,
+  BarChart3,
+  Check,
 } from "lucide-react";
 
 interface OfficerHeaderProps {
@@ -38,6 +40,10 @@ export function OfficerHeader({
 }: OfficerHeaderProps) {
   const pathname = usePathname();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isOversightOpen, setIsOversightOpen] = useState(false);
+  const [menuCoords, setMenuCoords] = useState<{ top: number; left: number } | null>(null);
+  const oversightButtonRef = useRef<HTMLButtonElement>(null);
+  const oversightMenuRef = useRef<HTMLDivElement>(null);
 
   const handleLogout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,7 +58,89 @@ export function OfficerHeader({
     }
   };
 
-  const tabs = [
+  useEffect(() => {
+    if (!isOversightOpen) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        oversightMenuRef.current &&
+        !oversightMenuRef.current.contains(target) &&
+        oversightButtonRef.current &&
+        !oversightButtonRef.current.contains(target)
+      ) {
+        setIsOversightOpen(false);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsOversightOpen(false);
+      }
+    };
+
+    const handleViewportChange = () => {
+      setIsOversightOpen(false);
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("scroll", handleViewportChange);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", handleViewportChange);
+      window.removeEventListener("scroll", handleViewportChange);
+    };
+  }, [isOversightOpen]);
+
+  const oversightItems = [
+    {
+      label: "Momentum",
+      description: "Relationship health & stalled pairings",
+      href: "/officer/momentum",
+      icon: Activity,
+      badge: stalledMentorshipsCount > 0 ? stalledMentorshipsCount : undefined,
+    },
+    {
+      label: "Capacity Watchdog",
+      description: "Mentor limits, saturation & intake locks",
+      href: "/officer/capacity",
+      icon: Users,
+    },
+    {
+      label: "Audit Reports",
+      description: "Program KPIs & compliance audit trail",
+      href: "/officer/reports",
+      icon: FileText,
+    },
+  ];
+
+  const isOversightActive = oversightItems.some(
+    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
+  );
+
+  const toggleOversightMenu = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (isOversightOpen) {
+      setIsOversightOpen(false);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 288;
+    const clampedLeft = Math.max(
+      12,
+      Math.min(rect.left, window.innerWidth - menuWidth - 12)
+    );
+    setMenuCoords({
+      top: rect.bottom + 8,
+      left: clampedLeft,
+    });
+    setIsOversightOpen(true);
+  };
+
+  const primaryTabsBefore = [
     { label: "Overview", href: "/officer", icon: LayoutGrid },
     {
       label: "Verifications",
@@ -61,14 +149,9 @@ export function OfficerHeader({
       badge: pendingVerificationsCount > 0 ? pendingVerificationsCount : undefined,
       badgeTone: "amber",
     },
-    {
-      label: "Momentum",
-      href: "/officer/momentum",
-      icon: Activity,
-      badge: stalledMentorshipsCount > 0 ? stalledMentorshipsCount : undefined,
-      badgeTone: "rose",
-    },
-    { label: "Capacity Watchdog", href: "/officer/capacity", icon: Users },
+  ];
+
+  const primaryTabsAfter = [
     {
       label: "Governance Hub",
       href: "/officer/governance",
@@ -76,9 +159,50 @@ export function OfficerHeader({
       badge: unresolvedGrievancesCount > 0 ? unresolvedGrievancesCount : undefined,
       badgeTone: "amber",
     },
-    { label: "Audit Reports", href: "/officer/reports", icon: FileText },
     { label: "Profile", href: "/officer/profile", icon: User },
   ];
+
+  const renderTabLink = (tab: {
+    label: string;
+    href: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
+    badgeTone?: string;
+  }) => {
+    const Icon = tab.icon;
+    const isActive =
+      tab.href === "/officer"
+        ? pathname === "/officer"
+        : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+
+    return (
+      <Link
+        key={tab.href}
+        href={tab.href}
+        prefetch={true}
+        onClick={() => setIsOversightOpen(false)}
+        className={`px-3.5 py-1.5 rounded-full text-sm font-semibold transition-colors duration-150 ease-out flex items-center gap-2 whitespace-nowrap shrink-0 relative active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:outline-none focus-visible:ring-offset-1 ${
+          isActive
+            ? "bg-primary-50 text-primary-600 shadow-2xs"
+            : "text-slate-600 hover:text-deep hover:bg-slate-100/70"
+        }`}
+      >
+        <Icon className={`w-4 h-4 ${isActive ? "text-primary-600" : "text-slate-500"}`} />
+        <span>{tab.label}</span>
+        {tab.badge !== undefined && (
+          <span
+            className={`ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+              tab.badgeTone === "rose"
+                ? "bg-rose-100 text-rose-700"
+                : "bg-amber-100 text-amber-800"
+            }`}
+          >
+            {tab.badge}
+          </span>
+        )}
+      </Link>
+    );
+  };
 
   const initials = user.name
     ? user.name
@@ -112,40 +236,42 @@ export function OfficerHeader({
           {/* Horizontal Navigation Tabs */}
           <div className="relative min-w-0">
             <nav className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-none py-1 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent_100%)] sm:[mask-image:none]">
-              {tabs.map((tab) => {
-                const Icon = tab.icon;
-                const isActive =
-                  tab.href === "/officer"
-                    ? pathname === "/officer"
-                    : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+              {primaryTabsBefore.map(renderTabLink)}
 
-                return (
-                  <Link
-                    key={tab.href}
-                    href={tab.href}
-                    prefetch={true}
-                    className={`px-3.5 py-1.5 rounded-full text-sm font-semibold transition-colors duration-150 ease-out flex items-center gap-2 whitespace-nowrap shrink-0 relative active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:outline-none focus-visible:ring-offset-1 ${
-                      isActive
-                        ? "bg-primary-50 text-primary-600 shadow-2xs"
-                        : "text-slate-600 hover:text-deep hover:bg-slate-100/70"
-                    }`}
-                  >
-                    <Icon className={`w-4 h-4 ${isActive ? "text-primary-600" : "text-slate-500"}`} />
-                    <span>{tab.label}</span>
-                    {tab.badge !== undefined && (
-                      <span
-                        className={`ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                          tab.badgeTone === "rose"
-                            ? "bg-rose-100 text-rose-700"
-                            : "bg-amber-100 text-amber-800"
-                        }`}
-                      >
-                        {tab.badge}
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
+              {/* Grouped Oversight Dropdown Tab (Momentum, Capacity Watchdog, Audit Reports) */}
+              <button
+                ref={oversightButtonRef}
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={isOversightOpen}
+                onClick={toggleOversightMenu}
+                className={`px-3.5 py-1.5 rounded-full text-sm font-semibold transition-colors duration-150 ease-out flex items-center gap-1.5 whitespace-nowrap shrink-0 relative active:scale-[0.98] cursor-pointer focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:outline-none focus-visible:ring-offset-1 ${
+                  isOversightActive || isOversightOpen
+                    ? "bg-primary-50 text-primary-600 shadow-2xs"
+                    : "text-slate-600 hover:text-deep hover:bg-slate-100/70"
+                }`}
+              >
+                <BarChart3
+                  className={`w-4 h-4 ${
+                    isOversightActive || isOversightOpen
+                      ? "text-primary-600"
+                      : "text-slate-500"
+                  }`}
+                />
+                <span>Oversight</span>
+                {stalledMentorshipsCount > 0 && (
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">
+                    {stalledMentorshipsCount}
+                  </span>
+                )}
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                    isOversightOpen ? "rotate-180 text-primary-600" : "text-slate-400"
+                  }`}
+                />
+              </button>
+
+              {primaryTabsAfter.map(renderTabLink)}
             </nav>
           </div>
         </div>
@@ -196,6 +322,72 @@ export function OfficerHeader({
           </div>
         </div>
       </div>
+
+      {/* Fixed Oversight Dropdown Popover (unclipped by nav overflow-x-auto) */}
+      {isOversightOpen && menuCoords && (
+        <div
+          ref={oversightMenuRef}
+          role="menu"
+          aria-label="Program Oversight navigation"
+          style={{ top: menuCoords.top, left: menuCoords.left }}
+          className="fixed z-50 w-72 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-xl shadow-stone-900/10 backdrop-blur-md"
+        >
+          <div className="px-3 py-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+            Program Oversight
+          </div>
+          <div className="space-y-0.5">
+            {oversightItems.map((item) => {
+              const Icon = item.icon;
+              const isItemActive =
+                pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  prefetch={true}
+                  role="menuitem"
+                  onClick={() => setIsOversightOpen(false)}
+                  className={`flex items-start justify-between gap-2.5 rounded-xl px-3 py-2.5 transition-colors ${
+                    isItemActive
+                      ? "bg-primary-50/90 text-primary-700"
+                      : "text-slate-700 hover:bg-slate-50 hover:text-deep"
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <span
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 border ${
+                        isItemActive
+                          ? "bg-white border-primary-200 text-primary-600"
+                          : "bg-slate-50 border-slate-200/80 text-slate-500"
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold leading-tight">
+                          {item.label}
+                        </span>
+                        {item.badge !== undefined && (
+                          <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">
+                            {item.badge}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                        {item.description}
+                      </p>
+                    </div>
+                  </div>
+                  {isItemActive && (
+                    <Check className="w-3.5 h-3.5 text-primary-600 shrink-0 mt-1" />
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </header>
   );
 }

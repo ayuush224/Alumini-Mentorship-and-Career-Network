@@ -28,18 +28,22 @@ import {
 } from "@/app/(app)/officer/_components/participant-profile-modal";
 
 interface DirectoryManagementProps {
-  initialMentees: DirectoryAccountItem[];
-  initialMentors: DirectoryAccountItem[];
+  activeRole: "mentor" | "student";
+  accounts: DirectoryAccountItem[];
+  onUpdateAccount: (userId: string, patch: Partial<DirectoryAccountItem>) => void;
 }
 
 export function DirectoryManagement({
-  initialMentees,
-  initialMentors,
+  activeRole,
+  accounts,
+  onUpdateAccount,
 }: DirectoryManagementProps) {
-  const [mentees, setMentees] = useState<DirectoryAccountItem[]>(initialMentees);
-  const [mentors, setMentors] = useState<DirectoryAccountItem[]>(initialMentors);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "pending_termination">("all");
+  const [searchByRole, setSearchByRole] = useState<
+    Record<"mentor" | "student", string>
+  >({ mentor: "", student: "" });
+  const [statusFilterByRole, setStatusFilterByRole] = useState<
+    Record<"mentor" | "student", "all" | "pending_termination">
+  >({ mentor: "all", student: "all" });
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -64,41 +68,28 @@ export function DirectoryManagement({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [terminateTarget, submittingId]);
 
-  const filterList = (items: DirectoryAccountItem[]) => {
+  const searchQuery = searchByRole[activeRole];
+  const statusFilter = statusFilterByRole[activeRole];
+
+  const filteredAccounts = accounts.filter((item) => {
+    if (
+      statusFilter === "pending_termination" &&
+      item.terminationStatus !== "pending_termination"
+    ) {
+      return false;
+    }
     const q = searchQuery.trim().toLowerCase();
-    return items.filter((item) => {
-      if (
-        statusFilter === "pending_termination" &&
-        item.terminationStatus !== "pending_termination"
-      ) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        item.name.toLowerCase().includes(q) ||
-        item.email.toLowerCase().includes(q) ||
-        item.subtitle.toLowerCase().includes(q)
-      );
-    });
-  };
-
-  const filteredMentees = filterList(mentees);
-  const filteredMentors = filterList(mentors);
-  const pendingTerminationCount =
-    mentees.filter((m) => m.terminationStatus === "pending_termination").length +
-    mentors.filter((m) => m.terminationStatus === "pending_termination").length;
-
-  const updateAccountInState = (
-    userId: string,
-    patch: Partial<DirectoryAccountItem>
-  ) => {
-    setMentees((prev) =>
-      prev.map((item) => (item.id === userId ? { ...item, ...patch } : item))
+    if (!q) return true;
+    return (
+      item.name.toLowerCase().includes(q) ||
+      item.email.toLowerCase().includes(q) ||
+      item.subtitle.toLowerCase().includes(q)
     );
-    setMentors((prev) =>
-      prev.map((item) => (item.id === userId ? { ...item, ...patch } : item))
-    );
-  };
+  });
+
+  const pendingTerminationCount = accounts.filter(
+    (m) => m.terminationStatus === "pending_termination"
+  ).length;
 
   const handleConfirmTerminate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,7 +111,7 @@ export function DirectoryManagement({
         reason: trimmed,
       });
       if (res.success) {
-        updateAccountInState(terminateTarget.id, {
+        onUpdateAccount(terminateTarget.id, {
           terminationStatus: "pending_termination",
           terminationReason: trimmed,
           terminationRequestedAt: new Date().toISOString(),
@@ -151,7 +142,7 @@ export function DirectoryManagement({
     try {
       const res = await revokeAccountTermination({ userId: item.id });
       if (res.success) {
-        updateAccountInState(item.id, {
+        onUpdateAccount(item.id, {
           terminationStatus: "none",
           terminationReason: null,
           terminationRequestedAt: null,
@@ -382,8 +373,17 @@ export function DirectoryManagement({
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search mentees or mentors by name, email, major, or company..."
+            onChange={(e) =>
+              setSearchByRole((prev) => ({
+                ...prev,
+                [activeRole]: e.target.value,
+              }))
+            }
+            placeholder={
+              activeRole === "mentor"
+                ? "Search mentors by name, email, role, or company..."
+                : "Search mentees by name, email, or major..."
+            }
             className="w-full bg-stone-50 border border-stone-200 rounded-xl pl-10 pr-4 py-2 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-primary-600/15 focus:border-stone-400"
           />
         </div>
@@ -391,18 +391,28 @@ export function DirectoryManagement({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setStatusFilter("all")}
+            onClick={() =>
+              setStatusFilterByRole((prev) => ({
+                ...prev,
+                [activeRole]: "all",
+              }))
+            }
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
               statusFilter === "all"
                 ? "bg-stone-900 text-white border-stone-900"
                 : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
             }`}
           >
-            All Accounts ({mentees.length + mentors.length})
+            All {activeRole === "mentor" ? "Mentors" : "Mentees"} ({accounts.length})
           </button>
           <button
             type="button"
-            onClick={() => setStatusFilter("pending_termination")}
+            onClick={() =>
+              setStatusFilterByRole((prev) => ({
+                ...prev,
+                [activeRole]: "pending_termination",
+              }))
+            }
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
               statusFilter === "pending_termination"
                 ? "bg-rose-700 text-white border-rose-700"
@@ -414,23 +424,21 @@ export function DirectoryManagement({
         </div>
       </div>
 
-      {/* Set 1: All Mentees */}
-      {renderDirectorySet(
-        "All Mentees (Students)",
-        "Click any mentee name to inspect their verified student dossier or manage 7-day termination notices.",
-        "student",
-        filteredMentees,
-        "No student mentee accounts match your current filter."
-      )}
-
-      {/* Set 2: All Mentors */}
-      {renderDirectorySet(
-        "All Mentors (Alumni)",
-        "Click any mentor name to inspect their alumni dossier or manage 7-day termination notices.",
-        "mentor",
-        filteredMentors,
-        "No alumni mentor accounts match your current filter."
-      )}
+      {activeRole === "mentor"
+        ? renderDirectorySet(
+            "All Mentors (Alumni)",
+            "Click any mentor name to inspect their alumni dossier or manage 7-day termination notices.",
+            "mentor",
+            filteredAccounts,
+            "No alumni mentor accounts match your current filter."
+          )
+        : renderDirectorySet(
+            "All Mentees (Students)",
+            "Click any mentee name to inspect their verified student dossier or manage 7-day termination notices.",
+            "student",
+            filteredAccounts,
+            "No student mentee accounts match your current filter."
+          )}
 
       {/* Profile Inspection Pop-up */}
       <ParticipantProfileModal
