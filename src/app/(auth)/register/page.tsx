@@ -30,6 +30,7 @@ import {
   Clock,
   X,
 } from "lucide-react";
+import { LiveFaceCapture } from "./_components/live-face-capture";
 
 interface FormInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   icon?: React.ReactNode;
@@ -118,6 +119,8 @@ export default function RegisterPage() {
   const [mentoringInterests, setMentoringInterests] = useState("");
   const [idProofFile, setIdProofFile] = useState<File | null>(null);
   const [extraDocFile, setExtraDocFile] = useState<File | null>(null);
+  const [faceCaptureFile, setFaceCaptureFile] = useState<File | null>(null);
+  const [facePreviewUrl, setFacePreviewUrl] = useState<string | null>(null);
 
   // UI status state
   const [errorMessage, setErrorMessage] = useState("");
@@ -250,6 +253,11 @@ export default function RegisterPage() {
       return;
     }
 
+    if (role === "alumni" && !faceCaptureFile) {
+      setErrorMessage("Please complete the live camera face capture before submitting your alumni application.");
+      return;
+    }
+
     setIsLoading(true);
 
     try {
@@ -272,6 +280,7 @@ export default function RegisterPage() {
         formData.append("mentoringInterests", mentoringInterests.trim());
         if (idProofFile) formData.append("idProof", idProofFile);
         if (extraDocFile) formData.append("extraDocument", extraDocFile);
+        if (faceCaptureFile) formData.append("faceCapture", faceCaptureFile);
       }
 
       const response = await fetch("/api/v1/auth/register", {
@@ -887,6 +896,16 @@ export default function RegisterPage() {
                 </label>
               )}
             </div>
+          </div>
+
+          <div className="mt-4">
+            <LiveFaceCapture
+              capturedPreviewUrl={facePreviewUrl}
+              onCapture={(file, previewUrl) => {
+                setFaceCaptureFile(file);
+                setFacePreviewUrl(previewUrl);
+              }}
+            />
           </div>
 
           {/* Yellow/Orange pending banner */}
