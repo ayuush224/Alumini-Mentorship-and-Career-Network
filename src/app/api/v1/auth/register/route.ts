@@ -77,6 +77,7 @@ export async function POST(request: Request) {
     let rawData: Record<string, unknown> = {};
     let idProofFile: File | null = null;
     let extraDocumentFile: File | null = null;
+    let faceCaptureFile: File | null = null;
 
     if (contentType.includes("multipart/form-data")) {
       let formData: FormData;
@@ -90,6 +91,8 @@ export async function POST(request: Request) {
           idProofFile = value;
         } else if (key === "extraDocument" && value instanceof File) {
           extraDocumentFile = value;
+        } else if (key === "faceCapture" && value instanceof File) {
+          faceCaptureFile = value;
         } else if (typeof value === "string") {
           rawData[key] = value;
         }
@@ -142,7 +145,22 @@ export async function POST(request: Request) {
       }
     }
 
-    for (const file of [idProofFile, extraDocumentFile]) {
+    if (role === "alumni" && contentType.includes("multipart/form-data")) {
+      if (!faceCaptureFile || faceCaptureFile.size === 0) {
+        return NextResponse.json(
+          { error: "Live camera face capture is required for alumni registration." },
+          { status: 400 }
+        );
+      }
+      if (faceCaptureFile.type && !faceCaptureFile.type.toLowerCase().startsWith("image/")) {
+        return NextResponse.json(
+          { error: "Live face capture must be a valid image file." },
+          { status: 400 }
+        );
+      }
+    }
+
+    for (const file of [idProofFile, extraDocumentFile, faceCaptureFile]) {
       if (file && file.size > 0) {
         if (file.size > MAX_VERIFICATION_DOC_BYTES) {
           return NextResponse.json(
@@ -374,7 +392,7 @@ export async function POST(request: Request) {
       // Helper function to upload file safely
       const processUpload = async (
         file: File,
-        docType: "institutional_id_proof" | "additional_document"
+        docType: "institutional_id_proof" | "additional_document" | "live_face_capture"
       ) => {
         try {
           const bytes = await file.arrayBuffer();
@@ -425,6 +443,11 @@ export async function POST(request: Request) {
       if (extraDocumentFile && extraDocumentFile.size > 0) {
         const extraDocId = await processUpload(extraDocumentFile, "additional_document");
         if (extraDocId) docIds.push(extraDocId);
+      }
+
+      if (faceCaptureFile && faceCaptureFile.size > 0) {
+        const faceDocId = await processUpload(faceCaptureFile, "live_face_capture");
+        if (faceDocId) docIds.push(faceDocId);
       }
 
       const resolvedIdentifier = institutionalId?.trim() || `LPU-ALUM-${parsedGradYear}-${Date.now().toString().slice(-4)}`;
