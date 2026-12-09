@@ -140,11 +140,12 @@ export async function sendAlmaEmail({
     return { sent: false, skipped: true };
   }
 
+  const recipients = Array.isArray(to) ? to : [to];
   const fromEmail = process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev";
   const resend = new Resend(apiKey);
-  const { error } = await resend.emails.send({
+  const { data, error } = await resend.emails.send({
     from: fromEmail,
-    to: Array.isArray(to) ? to : [to],
+    to: recipients,
     subject,
     text,
     html,
@@ -152,6 +153,25 @@ export async function sendAlmaEmail({
 
   if (error) {
     return { sent: false, skipped: false, error };
+  }
+
+  try {
+    const mongooseMod = await import("mongoose");
+    if (mongooseMod.default.connection.readyState === 1) {
+      const { EmailDispatchLog } = await import("@/lib/models/AdminOps");
+      const firstRecipient = recipients[0] || "";
+      const domain = firstRecipient.includes("@")
+        ? firstRecipient.split("@").pop() || "unknown"
+        : "unknown";
+      await EmailDispatchLog.create({
+        recipientDomain: domain.toLowerCase(),
+        subject: subject.slice(0, 200),
+        providerId: data?.id,
+        createdAt: new Date(),
+      });
+    }
+  } catch {
+    // Telemetry must never block email delivery
   }
 
   return { sent: true, skipped: false };

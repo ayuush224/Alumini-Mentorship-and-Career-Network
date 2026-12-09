@@ -228,6 +228,31 @@ const PlatformSettingSchema = new Schema<IPlatformSetting>(
   { timestamps: true, collection: "platform_settings" }
 );
 
+export interface IEmailDispatchLog extends Document {
+  recipientDomain: string;
+  subject: string;
+  providerId?: string;
+  createdAt: Date;
+}
+
+const EMAIL_LOG_TTL_SECONDS = 90 * 24 * 60 * 60; // 90 days retention
+
+const EmailDispatchLogSchema = new Schema<IEmailDispatchLog>(
+  {
+    recipientDomain: { type: String, required: true, trim: true, lowercase: true },
+    subject: { type: String, required: true, trim: true, maxlength: 200 },
+    providerId: { type: String, trim: true },
+    createdAt: {
+      type: Date,
+      default: Date.now,
+      index: { expires: EMAIL_LOG_TTL_SECONDS },
+    },
+  },
+  { timestamps: false, collection: "email_dispatch_logs" }
+);
+
+EmailDispatchLogSchema.index({ createdAt: -1 });
+
 export const SupportTicket: Model<ISupportTicket> =
   mongoose.models.SupportTicket ||
   mongoose.model<ISupportTicket>("SupportTicket", SupportTicketSchema);
@@ -243,3 +268,7 @@ export const SystemAlert: Model<ISystemAlert> =
 export const PlatformSetting: Model<IPlatformSetting> =
   mongoose.models.PlatformSetting ||
   mongoose.model<IPlatformSetting>("PlatformSetting", PlatformSettingSchema);
+
+export const EmailDispatchLog: Model<IEmailDispatchLog> =
+  mongoose.models.EmailDispatchLog ||
+  mongoose.model<IEmailDispatchLog>("EmailDispatchLog", EmailDispatchLogSchema);

@@ -3,9 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  Activity,
   Bell,
+  ChevronDown,
+  Database,
+  DollarSign,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -24,12 +28,32 @@ interface AdminHeaderProps {
   openAlertsCount?: number;
 }
 
-const NAV_ITEMS = [
+const PRIMARY_NAV = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true, badgeKey: null },
   { href: "/admin/officers", label: "Officers", icon: Users, exact: false, badgeKey: null },
   { href: "/admin/support", label: "Support", icon: MessageSquare, exact: false, badgeKey: "support" },
   { href: "/admin/alerts", label: "Alerts", icon: Bell, exact: false, badgeKey: "alerts" },
-  { href: "/admin/security", label: "Security", icon: ShieldCheck, exact: false, badgeKey: null },
+] as const;
+
+const TELEMETRY_ITEMS = [
+  {
+    href: "/admin/health",
+    label: "System Health",
+    description: "Service probes, MongoDB stats & Render runtime",
+    icon: Activity,
+  },
+  {
+    href: "/admin/logs",
+    label: "System & DB Logs",
+    description: "30-day system log, AuditLog & collection storage",
+    icon: Database,
+  },
+  {
+    href: "/admin/costs",
+    label: "Costs & Quotas",
+    description: "Usage meters, monthly budgets & billing hooks",
+    icon: DollarSign,
+  },
 ] as const;
 
 function getInitials(name: string): string {
@@ -47,10 +71,25 @@ export function AdminHeader({
 }: AdminHeaderProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [telemetryOpen, setTelemetryOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   const initials = getInitials(userName || userEmail);
+  const isTelemetryActive = TELEMETRY_ITEMS.some(
+    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
+  );
+
+  useEffect(() => {
+    function handleOutsideClick(event: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setTelemetryOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
 
   function getBadgeCount(badgeKey: "support" | "alerts" | null): number {
     if (badgeKey === "support") return unreadSupportCount;
@@ -96,7 +135,7 @@ export function AdminHeader({
           aria-label="System Admin navigation"
           className="hidden items-center gap-1 md:flex lg:flex-1 lg:justify-center"
         >
-          {NAV_ITEMS.map((item) => {
+          {PRIMARY_NAV.map((item) => {
             const Icon = item.icon;
             const isActive = item.exact
               ? pathname === item.href
@@ -129,6 +168,72 @@ export function AdminHeader({
               </Link>
             );
           })}
+
+          {/* Operations & Telemetry Dropdown */}
+          <div className="relative" ref={dropdownRef}>
+            <button
+              type="button"
+              onClick={() => setTelemetryOpen((prev) => !prev)}
+              aria-expanded={telemetryOpen}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                isTelemetryActive || telemetryOpen
+                  ? "bg-[#ffedd5] text-[#d96b0b]"
+                  : "text-[#57505f] hover:bg-[#fff7ed] hover:text-[#2d2038]"
+              }`}
+            >
+              <Activity className="h-4 w-4" />
+              <span>Telemetry</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${
+                  telemetryOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {telemetryOpen && (
+              <div className="absolute left-0 top-full z-50 mt-2 w-72 rounded-2xl border border-[#eee7e0] bg-white p-1.5 shadow-xl shadow-stone-900/10">
+                {TELEMETRY_ITEMS.map((sub) => {
+                  const SubIcon = sub.icon;
+                  const subActive =
+                    pathname === sub.href || pathname.startsWith(`${sub.href}/`);
+                  return (
+                    <Link
+                      key={sub.href}
+                      href={sub.href}
+                      onClick={() => setTelemetryOpen(false)}
+                      className={`flex items-start gap-3 rounded-xl px-3 py-2.5 transition-colors ${
+                        subActive
+                          ? "bg-[#fff7ed] text-[#d96b0b]"
+                          : "text-[#2d2038] hover:bg-[#fffcf8]"
+                      }`}
+                    >
+                      <SubIcon
+                        className={`mt-0.5 h-4 w-4 shrink-0 ${
+                          subActive ? "text-[#d96b0b]" : "text-[#57505f]"
+                        }`}
+                      />
+                      <div>
+                        <p className="text-xs font-semibold">{sub.label}</p>
+                        <p className="text-[11px] text-[#57505f]">{sub.description}</p>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <Link
+            href="/admin/security"
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+              pathname === "/admin/security" || pathname.startsWith("/admin/security/")
+                ? "bg-[#ffedd5] text-[#d96b0b]"
+                : "text-[#57505f] hover:bg-[#fff7ed] hover:text-[#2d2038]"
+            }`}
+          >
+            <ShieldCheck className="h-4 w-4" />
+            <span>Security</span>
+          </Link>
         </nav>
 
         {/* Right: Admin Account & Sign Out */}
@@ -183,7 +288,7 @@ export function AdminHeader({
             <span className="text-[#57505f]">{userEmail}</span>
           </div>
           <nav className="flex flex-col gap-1">
-            {NAV_ITEMS.map((item) => {
+            {PRIMARY_NAV.map((item) => {
               const Icon = item.icon;
               const isActive = item.exact
                 ? pathname === item.href
@@ -213,6 +318,41 @@ export function AdminHeader({
                 </Link>
               );
             })}
+
+            <div className="mt-1 border-t border-[#eee7e0] pt-1">
+              {TELEMETRY_ITEMS.map((sub) => {
+                const SubIcon = sub.icon;
+                const isActive = pathname === sub.href || pathname.startsWith(`${sub.href}/`);
+                return (
+                  <Link
+                    key={sub.href}
+                    href={sub.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${
+                      isActive
+                        ? "bg-[#ffedd5] text-[#d96b0b]"
+                        : "text-[#57505f] hover:bg-[#fff7ed] hover:text-[#2d2038]"
+                    }`}
+                  >
+                    <SubIcon className="h-4 w-4" />
+                    <span>{sub.label}</span>
+                  </Link>
+                );
+              })}
+
+              <Link
+                href="/admin/security"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${
+                  pathname === "/admin/security"
+                    ? "bg-[#ffedd5] text-[#d96b0b]"
+                    : "text-[#57505f] hover:bg-[#fff7ed] hover:text-[#2d2038]"
+                }`}
+              >
+                <ShieldCheck className="h-4 w-4" />
+                <span>Security</span>
+              </Link>
+            </div>
           </nav>
         </div>
       )}
