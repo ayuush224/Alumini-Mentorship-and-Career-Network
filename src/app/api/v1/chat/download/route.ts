@@ -117,7 +117,11 @@ export async function GET(request: NextRequest) {
     // 2B. Verify caller exists in DB and is an authorized participant of a mentorship/note owning this attachment
     await connectDB();
     const dbUser = await getUserById(String(payload.sub));
-    if (!dbUser || (dbUser as { isDeleted?: boolean }).isDeleted === true) {
+    if (
+      !dbUser ||
+      (dbUser as { isDeleted?: boolean }).isDeleted === true ||
+      (dbUser as { terminationStatus?: string }).terminationStatus === "pending_termination"
+    ) {
       return NextResponse.json({ error: "Invalid session" }, { status: 401 });
     }
     const userId = String(dbUser._id);

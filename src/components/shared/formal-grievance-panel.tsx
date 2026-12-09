@@ -56,6 +56,7 @@ export function FormalGrievancePanel({ compact = false }: FormalGrievancePanelPr
   const loadData = async () => {
     setLoading(true);
     setErrorMsg(null);
+    setSuccessMsg(null);
     try {
       const res = await getMyGrievances();
       if (res.success) {

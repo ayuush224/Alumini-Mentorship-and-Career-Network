@@ -1092,6 +1092,16 @@ export async function getMyGrievances(): Promise<{
       };
     }
 
+    if (!mongoose.Types.ObjectId.isValid(session.userId)) {
+      return {
+        success: false,
+        activeGrievance: null,
+        history: [],
+        canOpenNewGrievance: false,
+        error: "Invalid user account identifier.",
+      };
+    }
+
     const docs = await Grievance.find({
       reporterId: new mongoose.Types.ObjectId(session.userId),
     })
@@ -1148,6 +1158,10 @@ export async function createFormalGrievance(input: {
         success: false,
         error: "Only mentees and mentors may submit formal grievances.",
       };
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(session.userId)) {
+      return { success: false, error: "Invalid user account identifier." };
     }
 
     if (!["mentorship_conduct", "technical", "other"].includes(input.category)) {
@@ -1258,6 +1272,19 @@ export async function replyToMyGrievance(input: {
     const session = await verifySessionUser();
     if (!session) {
       return { success: false, error: "Authentication required." };
+    }
+
+    const isMentor = isMentorRole(session.role);
+    const isStudent = isStudentRole(session.role);
+    if (!isMentor && !isStudent) {
+      return {
+        success: false,
+        error: "Only mentees and mentors may reply to formal grievances.",
+      };
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(session.userId)) {
+      return { success: false, error: "Invalid user account identifier." };
     }
 
     if (!input.grievanceId || !mongoose.Types.ObjectId.isValid(input.grievanceId)) {
