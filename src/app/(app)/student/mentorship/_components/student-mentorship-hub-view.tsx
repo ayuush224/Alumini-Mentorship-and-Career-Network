@@ -30,7 +30,10 @@ import {
 } from "lucide-react";
 import { StudentBroadcastFeed } from "./student-broadcast-feed";
 import { FormalGrievanceModal } from "@/components/shared/formal-grievance-panel";
-import { OfficerAnnouncementsPanel } from "@/components/shared/officer-announcements-strip";
+import {
+  countUnreadAnnouncements,
+  OfficerAnnouncementsPanel,
+} from "@/components/shared/officer-announcements-strip";
 import type { OfficerBroadcastItem } from "@/actions/governance";
 import {
   getFileTypeInfo,
@@ -129,6 +132,10 @@ export function StudentMentorshipHubView({
   const [officerBroadcasts, setOfficerBroadcasts] = useState<OfficerBroadcastItem[]>(
     initialOfficerBroadcasts ?? []
   );
+  useEffect(() => {
+    setOfficerBroadcasts(initialOfficerBroadcasts ?? []);
+  }, [initialOfficerBroadcasts]);
+  const unreadAnnouncementCount = countUnreadAnnouncements(officerBroadcasts);
   const [sessionFilter, setSessionFilter] = useState<"all" | "completed" | "scheduled">("all");
   const [viewingNote, setViewingNote] = useState<MentorshipSharedNoteItem | null>(null);
   const [copiedNoteId, setCopiedNoteId] = useState<string | null>(null);
@@ -453,7 +460,7 @@ export function StudentMentorshipHubView({
 
           {/* Primary CTA: Launch Full-Screen Chat Room, Office Announcements, Formal Grievance & Leave Mentorship */}
           <div className="flex items-center gap-2.5 flex-wrap">
-            {officerBroadcasts.length > 0 && (
+            {unreadAnnouncementCount > 0 && (
               <button
                 type="button"
                 onClick={() => setActiveTab("office_announcements")}
@@ -463,8 +470,8 @@ export function StudentMentorshipHubView({
                 <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse" />
                 <Megaphone className="w-4 h-4 text-indigo-600" />
                 <span>
-                  You have {officerBroadcasts.length} announcement
-                  {officerBroadcasts.length === 1 ? "" : "s"}
+                  You have {unreadAnnouncementCount} announcement
+                  {unreadAnnouncementCount === 1 ? "" : "s"}
                 </span>
               </button>
             )}
@@ -564,9 +571,9 @@ export function StudentMentorshipHubView({
         >
           <Megaphone className="w-4 h-4 text-indigo-600" />
           <span>Office Announcements</span>
-          {officerBroadcasts.length > 0 && (
+          {unreadAnnouncementCount > 0 && (
             <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200/80">
-              {officerBroadcasts.length}
+              {unreadAnnouncementCount}
             </span>
           )}
         </button>

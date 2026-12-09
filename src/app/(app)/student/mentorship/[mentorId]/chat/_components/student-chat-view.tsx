@@ -28,7 +28,10 @@ import {
   Megaphone,
 } from "lucide-react";
 import { FormalGrievanceModal } from "@/components/shared/formal-grievance-panel";
-import { OfficerAnnouncementsModal } from "@/components/shared/officer-announcements-strip";
+import {
+  countUnreadAnnouncements,
+  OfficerAnnouncementsModal,
+} from "@/components/shared/officer-announcements-strip";
 import type { OfficerBroadcastItem } from "@/actions/governance";
 import {
   sendMessageAction,
@@ -84,6 +87,11 @@ export function StudentChatView({
   const [officerBroadcasts, setOfficerBroadcasts] = useState<OfficerBroadcastItem[]>(
     initialOfficerBroadcasts ?? []
   );
+  useEffect(() => {
+    setOfficerBroadcasts(initialOfficerBroadcasts ?? []);
+  }, [initialOfficerBroadcasts]);
+  const unreadAnnouncements = officerBroadcasts.filter((item) => !item.isRead);
+  const unreadAnnouncementCount = countUnreadAnnouncements(officerBroadcasts);
 
   // WhatsApp-Style Edit and Delete States
   const [editingMessage, setEditingMessage] = useState<{ id: string; text: string } | null>(null);
@@ -529,27 +537,27 @@ export function StudentChatView({
             type="button"
             onClick={() => setIsAnnouncementModalOpen(true)}
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border text-xs font-semibold shadow-2xs transition-all cursor-pointer ${
-              officerBroadcasts.length > 0
+              unreadAnnouncementCount > 0
                 ? "bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border-indigo-200"
                 : "bg-stone-50 hover:bg-stone-100 text-stone-600 border-stone-200"
             }`}
             title="View official Alumni Office announcements"
           >
-            {officerBroadcasts.length > 0 && (
+            {unreadAnnouncementCount > 0 && (
               <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse" />
             )}
             <Megaphone
               className={`w-3.5 h-3.5 ${
-                officerBroadcasts.length > 0 ? "text-indigo-600" : "text-stone-500"
+                unreadAnnouncementCount > 0 ? "text-indigo-600" : "text-stone-500"
               }`}
             />
             <span className="hidden md:inline">
-              {officerBroadcasts.length > 0
-                ? `Office Notice (${officerBroadcasts.length})`
+              {unreadAnnouncementCount > 0
+                ? `Office Notice (${unreadAnnouncementCount})`
                 : "Office Notice"}
             </span>
-            {officerBroadcasts.length > 0 && (
-              <span className="md:hidden font-bold">{officerBroadcasts.length}</span>
+            {unreadAnnouncementCount > 0 && (
+              <span className="md:hidden font-bold">{unreadAnnouncementCount}</span>
             )}
           </button>
 
@@ -587,21 +595,21 @@ export function StudentChatView({
       </header>
 
       {/* Separate Officer Announcement Notification Tab/Strip */}
-      {officerBroadcasts.length > 0 && (
+      {unreadAnnouncementCount > 0 && (
         <div className="px-4 py-2 bg-gradient-to-r from-indigo-50/90 via-blue-50/50 to-white border-b border-indigo-200/80 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200 text-[10px] font-bold uppercase tracking-wider shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse" />
               <span>
-                You have {officerBroadcasts.length} announcement
-                {officerBroadcasts.length === 1 ? "" : "s"}
+                You have {unreadAnnouncementCount} announcement
+                {unreadAnnouncementCount === 1 ? "" : "s"}
               </span>
             </span>
             <p className="text-xs text-stone-700 truncate">
               <strong className="font-semibold text-stone-900">
-                {officerBroadcasts[0].title}
+                {unreadAnnouncements[0]?.title}
               </strong>
-              {officerBroadcasts[0].priority === "important" ? " • Important" : ""}
+              {unreadAnnouncements[0]?.priority === "important" ? " • Important" : ""}
             </p>
           </div>
           <button

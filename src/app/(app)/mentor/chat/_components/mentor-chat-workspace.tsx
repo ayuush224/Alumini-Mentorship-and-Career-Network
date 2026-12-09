@@ -30,7 +30,10 @@ import {
 } from "lucide-react";
 import { MentorBroadcastFeed } from "./mentor-broadcast-feed";
 import { FormalGrievancePanel } from "@/components/shared/formal-grievance-panel";
-import { OfficerAnnouncementsPanel } from "@/components/shared/officer-announcements-strip";
+import {
+  countUnreadAnnouncements,
+  OfficerAnnouncementsPanel,
+} from "@/components/shared/officer-announcements-strip";
 import type { OfficerBroadcastItem } from "@/actions/governance";
 import {
   sendMessageAction,
@@ -117,6 +120,10 @@ export function MentorChatWorkspace({
   const [officerBroadcasts, setOfficerBroadcasts] = useState<OfficerBroadcastItem[]>(
     initialOfficerBroadcasts ?? []
   );
+  useEffect(() => {
+    setOfficerBroadcasts(initialOfficerBroadcasts ?? []);
+  }, [initialOfficerBroadcasts]);
+  const unreadAnnouncementCount = countUnreadAnnouncements(officerBroadcasts);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [inputValue, setInputValue] = useState("");
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
@@ -572,7 +579,7 @@ export function MentorChatWorkspace({
           </span>
         </div>
         <div className="flex items-center gap-2 font-mono text-[11px] flex-wrap">
-          {officerBroadcasts.length > 0 && (
+          {unreadAnnouncementCount > 0 && (
             <button
               type="button"
               onClick={() => setActiveChannel("officer_announcements")}
@@ -592,8 +599,8 @@ export function MentorChatWorkspace({
               />
               <Megaphone className="w-3 h-3" />
               <span>
-                You have {officerBroadcasts.length} announcement
-                {officerBroadcasts.length === 1 ? "" : "s"}
+                You have {unreadAnnouncementCount} announcement
+                {unreadAnnouncementCount === 1 ? "" : "s"}
               </span>
             </button>
           )}
@@ -679,7 +686,7 @@ export function MentorChatWorkspace({
           >
             <div className="w-9 h-9 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center shrink-0 shadow-2xs relative">
               <Megaphone className="w-4 h-4 text-indigo-600" />
-              {officerBroadcasts.length > 0 && (
+              {unreadAnnouncementCount > 0 && (
                 <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-indigo-600 ring-2 ring-white" />
               )}
             </div>
@@ -688,21 +695,23 @@ export function MentorChatWorkspace({
                 <p className="text-xs font-bold text-stone-900 truncate">
                   Office Announcements
                 </p>
-                {officerBroadcasts.length > 0 && (
+                {unreadAnnouncementCount > 0 && (
                   <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-indigo-100 text-indigo-800 font-semibold border border-indigo-200/80 shrink-0">
-                    {officerBroadcasts.length}
+                    {unreadAnnouncementCount}
                   </span>
                 )}
               </div>
               <p className="text-[11px] text-stone-500 truncate">
-                {officerBroadcasts.length > 0
-                  ? `You have ${officerBroadcasts.length} official notice${officerBroadcasts.length === 1 ? "" : "s"}`
+                {unreadAnnouncementCount > 0
+                  ? `You have ${unreadAnnouncementCount} official notice${unreadAnnouncementCount === 1 ? "" : "s"}`
                   : "Alumni Relations Office updates"}
               </p>
               <p className="text-[10px] text-indigo-700/80 truncate mt-0.5 font-medium">
-                {officerBroadcasts.length > 0
+                {unreadAnnouncementCount > 0
                   ? "View announcements →"
-                  : "No new announcements"}
+                  : officerBroadcasts.length > 0
+                    ? "View past announcements →"
+                    : "No new announcements"}
               </p>
             </div>
           </button>

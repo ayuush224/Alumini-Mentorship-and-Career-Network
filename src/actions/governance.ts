@@ -1065,6 +1065,7 @@ export async function markOfficerBroadcastsRead(
     revalidatePath("/mentor/dashboard");
     revalidatePath("/mentor/chat");
     revalidatePath("/student/mentorship");
+    revalidatePath("/student/mentorship/[mentorId]/chat", "page");
 
     return { success: true };
   } catch (error) {

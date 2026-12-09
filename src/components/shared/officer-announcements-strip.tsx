@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -18,6 +18,10 @@ import {
   markOfficerBroadcastsRead,
   type OfficerBroadcastItem,
 } from "@/actions/governance";
+
+export function countUnreadAnnouncements(items: OfficerBroadcastItem[]): number {
+  return items.filter((item) => !item.isRead).length;
+}
 
 interface OfficerAnnouncementsStripProps {
   initialBroadcasts?: OfficerBroadcastItem[];
@@ -59,6 +63,7 @@ export function OfficerAnnouncementsStrip({
     return null;
   }
 
+  const unreadCount = countUnreadAnnouncements(broadcasts);
   const visibleItems = expanded ? broadcasts : broadcasts.slice(0, compact ? 2 : 1);
 
   return (
@@ -72,9 +77,11 @@ export function OfficerAnnouncementsStrip({
             <div>
               <h3 className="text-xs sm:text-sm font-bold text-stone-900 flex items-center gap-1.5">
                 <span>Official Alumni Office Announcements</span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-100 text-indigo-900 border border-indigo-200/80">
-                  {broadcasts.length}
-                </span>
+                {unreadCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-100 text-indigo-900 border border-indigo-200/80">
+                    {unreadCount}
+                  </span>
+                )}
               </h3>
             </div>
           </div>
@@ -149,6 +156,20 @@ export function OfficerAnnouncementsPanel({
   );
   const [isLoading, setIsLoading] = useState(initialBroadcasts === undefined);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const autoMarkedIdsRef = useRef<Set<string>>(new Set());
+  const latestBroadcastsRef = useRef<OfficerBroadcastItem[]>(broadcasts);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    latestBroadcastsRef.current = broadcasts;
+  }, [broadcasts]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const handleRefresh = async () => {
     if (isRefreshing) return;
@@ -191,6 +212,42 @@ export function OfficerAnnouncementsPanel({
       isMounted = false;
     };
   }, [initialBroadcasts, onBroadcastsChange]);
+
+  // Automatically mark unread announcements as read once the recipient opens
+  // the dedicated Office Announcements tab or modal so unread badges clear.
+  useEffect(() => {
+    if (isLoading) return;
+    const unreadIds = broadcasts
+      .filter((b) => !b.isRead && !autoMarkedIdsRef.current.has(b.id))
+      .map((b) => b.id);
+
+    if (unreadIds.length === 0) return;
+    for (const id of unreadIds) {
+      autoMarkedIdsRef.current.add(id);
+    }
+
+    markOfficerBroadcastsRead(unreadIds)
+      .then((res) => {
+        if (!res.success) {
+          for (const id of unreadIds) {
+            autoMarkedIdsRef.current.delete(id);
+          }
+          return;
+        }
+        if (!isMountedRef.current) return;
+        const readSet = new Set(unreadIds);
+        const updated = latestBroadcastsRef.current.map((item) =>
+          readSet.has(item.id) ? { ...item, isRead: true } : item
+        );
+        setBroadcasts(updated);
+        onBroadcastsChange?.(updated);
+      })
+      .catch(() => {
+        for (const id of unreadIds) {
+          autoMarkedIdsRef.current.delete(id);
+        }
+      });
+  }, [broadcasts, isLoading, onBroadcastsChange]);
 
   return (
     <div
