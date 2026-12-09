@@ -6,6 +6,7 @@ import { verifySessionUser } from "@/lib/dal";
 import { User } from "@/lib/models/User";
 import { VerificationRequest } from "@/lib/models/Verification";
 import { Mentorship, Session } from "@/lib/models/Mentorship";
+import { Grievance } from "@/lib/models/Grievance";
 import { OfficerHeader } from "./_components/officer-header";
 
 
@@ -22,6 +23,7 @@ export default async function OfficerLayout({
   const officerName = session.name || "Officer";
   let pendingVerificationsCount = 0;
   let stalledMentorshipsCount = 0;
+  let unresolvedGrievancesCount = 0;
 
   let avatarUrl: string | undefined;
   try {
@@ -47,7 +49,7 @@ export default async function OfficerLayout({
       .lean();
     const scopedUserIds = scopedUsers.map((u) => u._id);
 
-    const [pendingCount, activeMentorships] = await Promise.all([
+    const [pendingCount, activeMentorships, openGrievancesCount] = await Promise.all([
       VerificationRequest.countDocuments({
         institutionId: { $in: tenantIds },
         status: "pending",
@@ -55,10 +57,15 @@ export default async function OfficerLayout({
       Mentorship.find({ mentorId: { $in: scopedUserIds }, status: "active" })
         .select("_id createdAt mentorId studentId")
         .lean(),
+      Grievance.countDocuments({
+        institutionId: { $in: tenantIds },
+        status: { $ne: "resolved" },
+      }),
     ]);
 
     avatarUrl = user.avatarUrl;
     pendingVerificationsCount = pendingCount;
+    unresolvedGrievancesCount = openGrievancesCount;
 
     // Calculate stalled count (>= 14 days inactive) with parallel index-covered queries
     const now = Date.now();
@@ -96,6 +103,7 @@ export default async function OfficerLayout({
         }}
         pendingVerificationsCount={pendingVerificationsCount}
         stalledMentorshipsCount={stalledMentorshipsCount}
+        unresolvedGrievancesCount={unresolvedGrievancesCount}
       />
       <main className="flex-1 py-8 px-4 sm:px-6">{children}</main>
     </div>

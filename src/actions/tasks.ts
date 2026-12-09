@@ -262,6 +262,7 @@ export async function toggleActionCompletion(
 
     // Revalidate affected views
     revalidatePath("/student/dashboard");
+    revalidatePath("/student/mentorship");
     revalidatePath("/dashboard");
     revalidatePath("/analytics");
     revalidatePath("/student/analytics");

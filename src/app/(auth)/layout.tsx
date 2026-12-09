@@ -21,9 +21,12 @@ export default async function AuthLayout({
     const cookieStore = await cookies();
     const token = cookieStore.get("access_token")?.value;
     if (token) {
-      const session = await verifySessionUser();
+      const session = await verifySessionUser({ allowPendingTermination: true });
       if (!session) {
         redirect("/api/v1/auth/clear-session?next=%2Flogin");
+      }
+      if (session.terminationStatus === "pending_termination") {
+        redirect("/account-notice");
       }
       if (
         isStudentRole(session.role) ||

@@ -1,6 +1,7 @@
 import React from "react";
 import { redirect } from "next/navigation";
 import { verifySessionUser } from "@/lib/dal";
+import { getOfficerBroadcastsForRecipient } from "@/actions/governance";
 import { isMentorRole } from "@/lib/token-verify";
 import { connectDB } from "@/lib/db";
 import { Mentorship } from "@/lib/models/Mentorship";
@@ -130,6 +131,8 @@ export default async function MentorChatPage(props: MentorChatPageProps) {
     redirect("/api/v1/auth/clear-session?next=%2Fmentor%2Fchat");
   }
 
+  const officerBroadcastsRes = await getOfficerBroadcastsForRecipient();
+
   return (
     <div className="max-w-6xl mx-auto">
       <MentorChatWorkspace
@@ -137,6 +140,7 @@ export default async function MentorChatPage(props: MentorChatPageProps) {
         currentUserId={mentorId}
         initialSelectedMentorshipId={initialMentorshipId}
         initialSelectedStudentId={initialMenteeId}
+        initialOfficerBroadcasts={officerBroadcastsRes.broadcasts}
       />
     </div>
   );

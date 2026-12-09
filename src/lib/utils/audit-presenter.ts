@@ -220,6 +220,135 @@ export function presentOfficerAuditLog(
       };
     }
 
+    case "ACCOUNT_TERMINATION_INITIATED": {
+      const targetName =
+        readNonEmptyString(details.targetName) || "Account Holder";
+      const roleLabel =
+        details.targetRole === "mentor" ? "Mentor" : "Mentee";
+      const reason = readNonEmptyString(details.reason);
+      const metaTags: string[] = ["7-day notice period"];
+      if (details.emailSent === true) metaTags.push("Email notice sent");
+      return {
+        badgeLabel: "Termination Notice",
+        tone: "rose",
+        headline: `Scheduled ${roleLabel} account termination for ${targetName}`,
+        resourceLabel,
+        ...(reason ? { quoteLabel: "Notice Reason", quoteText: reason } : {}),
+        metaTags,
+      };
+    }
+
+    case "ACCOUNT_TERMINATION_REVOKED": {
+      const targetName =
+        readNonEmptyString(details.targetName) || "Account Holder";
+      const roleLabel =
+        details.targetRole === "mentor" ? "Mentor" : "Mentee";
+      const metaTags: string[] = [];
+      if (details.emailSent === true) metaTags.push("Restoration email sent");
+      return {
+        badgeLabel: "Termination Revoked",
+        tone: "emerald",
+        headline: `Revoked account termination for ${targetName} (${roleLabel})`,
+        resourceLabel,
+        metaTags,
+      };
+    }
+
+    case "TERMINATION_APPEAL_SUBMITTED": {
+      const targetName =
+        readNonEmptyString(details.targetName) || "Account Holder";
+      const appeal = readNonEmptyString(details.appeal);
+      return {
+        badgeLabel: "Termination Appeal",
+        tone: "amber",
+        headline: `${targetName} submitted a one-time appeal against account termination`,
+        resourceLabel,
+        ...(appeal ? { quoteLabel: "Appeal Statement", quoteText: appeal } : {}),
+        metaTags: [],
+      };
+    }
+
+    case "ACCOUNT_PURGED_AFTER_NOTICE": {
+      const roleLabel =
+        details.roleType === "mentor" ? "Mentor" : "Mentee";
+      return {
+        badgeLabel: "Account Deleted",
+        tone: "stone",
+        headline: `Permanently removed ${roleLabel} account data & credentials after 7-day notice`,
+        resourceLabel,
+        metaTags: ["Audit record anonymized"],
+      };
+    }
+
+    case "OFFICER_BROADCAST_CREATED": {
+      const title = readNonEmptyString(details.title) || "Announcement";
+      const audienceRaw = readNonEmptyString(details.targetAudience);
+      const audienceLabel =
+        audienceRaw === "alumni"
+          ? "Alumni Only"
+          : audienceRaw === "mentees"
+          ? "Mentees Only"
+          : "Alumni & Mentees";
+      return {
+        badgeLabel: "Officer Broadcast",
+        tone: "blue",
+        headline: `Published in-app announcement "${title}"`,
+        resourceLabel: "Institutional Broadcast",
+        metaTags: [`Audience: ${audienceLabel}`],
+      };
+    }
+
+    case "OFFICER_BROADCAST_DELETED": {
+      const title = readNonEmptyString(details.title) || "Announcement";
+      return {
+        badgeLabel: "Broadcast Removed",
+        tone: "stone",
+        headline: `Removed institutional announcement "${title}"`,
+        resourceLabel: "Institutional Broadcast",
+        metaTags: [],
+      };
+    }
+
+    case "FORMAL_GRIEVANCE_SUBMITTED": {
+      const reporterName = readNonEmptyString(details.reporterName) || "Member";
+      const subject = readNonEmptyString(details.subject) || "Formal Grievance";
+      return {
+        badgeLabel: "Grievance Filed",
+        tone: "amber",
+        headline: `${reporterName} opened formal grievance "${subject}"`,
+        resourceLabel: "Formal Grievance",
+        metaTags: [],
+      };
+    }
+
+    case "OFFICER_GRIEVANCE_REPLIED": {
+      const reporterName = readNonEmptyString(details.reporterName) || "Member";
+      const subject = readNonEmptyString(details.subject) || "Grievance";
+      return {
+        badgeLabel: "Grievance Reply",
+        tone: "blue",
+        headline: `Replied to ${reporterName} on "${subject}"`,
+        resourceLabel: "Formal Grievance",
+        metaTags: ["Status: Under Review"],
+      };
+    }
+
+    case "OFFICER_GRIEVANCE_RESOLVED": {
+      const reporterName = readNonEmptyString(details.reporterName) || "Member";
+      const subject = readNonEmptyString(details.subject) || "Grievance";
+      const resolutionNote = readNonEmptyString(details.resolutionNote);
+      return {
+        badgeLabel: "Grievance Resolved",
+        tone: "emerald",
+        headline: `Marked ${reporterName}'s grievance "${subject}" as resolved`,
+        resourceLabel: "Formal Grievance",
+        ...(resolutionNote
+          ? { quoteLabel: "Resolution Note", quoteText: resolutionNote }
+          : {}),
+        metaTags: [],
+      };
+    }
+
     default: {
       const label = toTitleCase(log.action);
       const metaTags = Object.entries(details)

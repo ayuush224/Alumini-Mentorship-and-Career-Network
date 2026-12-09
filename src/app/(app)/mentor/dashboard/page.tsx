@@ -11,6 +11,8 @@ import {
   verifySessionUser,
 } from "@/lib/dal";
 import { isMentorRole } from "@/lib/token-verify";
+import { getOfficerBroadcastsForRecipient } from "@/actions/governance";
+import { OfficerAnnouncementPopup } from "@/components/shared/officer-announcements-strip";
 import {
   MentorDashboardView,
   MentorUpcomingSession,
@@ -223,18 +225,28 @@ export default async function MentorDashboardPage() {
     console.error("Error loading mentor dashboard:", err);
   }
 
+  const officerBroadcastsRes = await getOfficerBroadcastsForRecipient({
+    unreadOnly: true,
+  });
+
   return (
-    <MentorDashboardView
-      mentorName={mentorName}
-      mentorHeadline={mentorHeadline}
-      activeMenteesCount={activeMenteesCount}
-      maxMenteesLimit={maxMenteesLimit}
-      pendingRequestsCount={pendingRequestsCount}
-      upcomingSession={upcomingSession}
-      initialTasks={tasks}
-      mentorId={mentorId}
-      activeMentees={activeMentees}
-      intakeLock={intakeLock}
-    />
+    <>
+      <OfficerAnnouncementPopup
+        recipientId={mentorId}
+        initialUnreadBroadcasts={officerBroadcastsRes.broadcasts}
+      />
+      <MentorDashboardView
+        mentorName={mentorName}
+        mentorHeadline={mentorHeadline}
+        activeMenteesCount={activeMenteesCount}
+        maxMenteesLimit={maxMenteesLimit}
+        pendingRequestsCount={pendingRequestsCount}
+        upcomingSession={upcomingSession}
+        initialTasks={tasks}
+        mentorId={mentorId}
+        activeMentees={activeMentees}
+        intakeLock={intakeLock}
+      />
+    </>
   );
 }

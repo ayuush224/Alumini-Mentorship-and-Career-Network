@@ -6,6 +6,7 @@ import { signAccessToken, generateRefreshToken } from "@/lib/app-tokens";
 import { shouldUseSecureCookies } from "@/lib/token-verify";
 import { checkOriginIfPresent, checkRateLimit, rateLimit, resetRateLimit } from "@/lib/auth-security";
 import { verifyRedisOtp } from "@/lib/redis";
+import { evaluateUserTerminationOnLogin } from "@/lib/utils/account-termination";
 
 export const runtime = "nodejs";
 
@@ -126,6 +127,17 @@ export async function POST(request: Request) {
     // OTP is valid - clear rate limit
     await resetRateLimit(`login-otp:${normalizedEmail}`);
 
+    const terminationCheck = await evaluateUserTerminationOnLogin(user);
+    if (terminationCheck.expiredAndPurged) {
+      return NextResponse.json(
+        {
+          error:
+            "This account has been permanently deleted after its 7-day termination notice period.",
+        },
+        { status: 403 }
+      );
+    }
+
     const userId = String(user._id);
     const accessToken = await signAccessToken({
       id: userId,
@@ -142,6 +154,7 @@ export async function POST(request: Request) {
         id: userId,
         email: user.email,
         role: user.role,
+        terminationPending: terminationCheck.terminationPending,
       },
     });
 

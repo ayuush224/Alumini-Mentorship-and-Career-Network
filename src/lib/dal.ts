@@ -8,6 +8,7 @@ import { User, StudentProfile, MentorProfile, AlumniProfile, type IUser } from "
 import { MentorshipRequest, Mentorship, MentorCapacity } from "@/lib/models/Mentorship";
 import { getCached, setCached, invalidateCache } from "@/lib/redis";
 import { REDIS_MENTORS_CACHE_TTL_SECONDS } from "@/lib/config";
+import { purgeExpiredUserAccount } from "@/lib/utils/account-termination";
 
 /**
  * Request-scoped memoized data access layer for Next.js App Router (RSC).
@@ -31,17 +32,16 @@ export interface VerifiedSessionUser {
   institutionId: string;
   isVerified: boolean;
   verificationStatus: string;
+  terminationStatus: "none" | "pending_termination";
+  terminationReason?: string | null;
+  terminationScheduledFor?: string | null;
+  terminationAppealSubmitted?: boolean;
   name: string;
   email?: string;
   user: Record<string, unknown>;
 }
 
-/**
- * Request-scoped DB-backed session verifier for Server Components & Server Actions.
- * Verifies access_token JWT AND confirms the live user exists and is not soft-deleted.
- * Re-throws transient database connectivity errors via toPlainDatabaseError().
- */
-export const verifySessionUser = cache(async (): Promise<VerifiedSessionUser | null> => {
+const getVerifiedSessionCore = cache(async (): Promise<VerifiedSessionUser | null> => {
   let token: string | undefined;
   try {
     const cookieStore = await cookies();
@@ -68,6 +68,38 @@ export const verifySessionUser = cache(async (): Promise<VerifiedSessionUser | n
     return null;
   }
 
+  const rawTerminationStatus =
+    user.terminationStatus === "pending_termination"
+      ? "pending_termination"
+      : "none";
+  const scheduledDate =
+    user.terminationScheduledFor instanceof Date
+      ? user.terminationScheduledFor
+      : typeof user.terminationScheduledFor === "string"
+      ? new Date(user.terminationScheduledFor)
+      : null;
+
+  if (
+    rawTerminationStatus === "pending_termination" &&
+    scheduledDate &&
+    !Number.isNaN(scheduledDate.getTime()) &&
+    scheduledDate.getTime() <= Date.now() &&
+    mongoose.Types.ObjectId.isValid(String(user._id))
+  ) {
+    await purgeExpiredUserAccount({
+      _id: String(user._id),
+      email: typeof user.email === "string" ? user.email : undefined,
+      role: typeof user.role === "string" ? user.role : undefined,
+      institutionId:
+        typeof user.institutionId === "string" ? user.institutionId : undefined,
+      terminationReason:
+        typeof user.terminationReason === "string"
+          ? user.terminationReason
+          : null,
+    });
+    return null;
+  }
+
   const email = typeof user.email === "string" ? user.email : undefined;
   const name =
     typeof user.name === "string" && user.name.trim()
@@ -82,11 +114,38 @@ export const verifySessionUser = cache(async (): Promise<VerifiedSessionUser | n
     institutionId: String(user.institutionId || "INST-001"),
     isVerified: Boolean(user.isVerified),
     verificationStatus: String(user.verificationStatus || "pending"),
+    terminationStatus: rawTerminationStatus,
+    terminationReason:
+      typeof user.terminationReason === "string" ? user.terminationReason : null,
+    terminationScheduledFor:
+      scheduledDate && !Number.isNaN(scheduledDate.getTime())
+        ? scheduledDate.toISOString()
+        : null,
+    terminationAppealSubmitted: Boolean(user.terminationAppealSubmitted),
     name,
     email,
     user,
   };
 });
+
+/**
+ * Request-scoped DB-backed session verifier for Server Components & Server Actions.
+ * By default restricts accounts in their 7-day pending termination notice period
+ * unless allowPendingTermination is explicitly true (for notice & auth layouts).
+ */
+export async function verifySessionUser(options?: {
+  allowPendingTermination?: boolean;
+}): Promise<VerifiedSessionUser | null> {
+  const session = await getVerifiedSessionCore();
+  if (!session) return null;
+  if (
+    session.terminationStatus === "pending_termination" &&
+    !options?.allowPendingTermination
+  ) {
+    return null;
+  }
+  return session;
+}
 
 export const getCachedStudentProfile = cache(async (userId: string) => {
   if (!userId) return null;

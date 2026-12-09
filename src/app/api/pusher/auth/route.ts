@@ -55,9 +55,13 @@ export async function POST(request: NextRequest) {
     }
     await connectDB();
     const dbUser = await getUserById(String(payload.sub));
-    if (!dbUser || (dbUser as { isDeleted?: boolean }).isDeleted === true) {
+    if (
+      !dbUser ||
+      (dbUser as { isDeleted?: boolean }).isDeleted === true ||
+      (dbUser as { terminationStatus?: string }).terminationStatus === "pending_termination"
+    ) {
       return NextResponse.json(
-        { error: "Unauthorized: Account not found or deactivated." },
+        { error: "Unauthorized: Account not found or restricted." },
         { status: 401 }
       );
     }

@@ -263,7 +263,10 @@ export async function requireAuthenticatedDbUser(
       ? (dbUser as { toObject: () => Record<string, unknown> }).toObject()
       : (dbUser as unknown as Record<string, unknown>);
 
-  if (plainUser.isDeleted === true) {
+  if (
+    plainUser.isDeleted === true ||
+    plainUser.terminationStatus === "pending_termination"
+  ) {
     return null;
   }
 
