@@ -9,6 +9,7 @@ import {
   MessageSquare,
   FileText,
   CheckCircle2,
+  Circle,
   Sparkles,
   ShieldCheck,
   ArrowRight,
@@ -43,6 +44,7 @@ import {
 } from "@/lib/chat-attachments";
 import { TerminateMentorshipModal } from "@/components/shared/terminate-mentorship-modal";
 import { isTaskExpired } from "@/lib/utils/tasks";
+import { toggleActionCompletion } from "@/actions/tasks";
 import { submitSessionRatingAction } from "@/actions/feedback";
 import {
   evaluateSessionRatingWindow,
@@ -114,6 +116,24 @@ export interface ActiveMentorshipData {
   sessions: MentorshipSessionItem[];
 }
 
+function resolveSessionRatingEval(sess: MentorshipSessionItem) {
+  if (sess.endTimeIso) {
+    return evaluateSessionRatingWindow({
+      sessionStatus: sess.status,
+      endTimeMs: new Date(sess.endTimeIso).getTime(),
+      hasUserRated: Boolean(sess.userRating),
+    });
+  }
+  return {
+    status:
+      sess.ratingStatus ||
+      (sess.status === "completed" ? ("open" as const) : ("upcoming" as const)),
+    deadlineMs: 0,
+    deadlineIso: sess.ratingDeadlineIso || "",
+    remainingMs: 0,
+  };
+}
+
 interface StudentMentorshipHubViewProps {
   mentorships: ActiveMentorshipData[];
   initialOfficerBroadcasts?: OfficerBroadcastItem[];
@@ -169,6 +189,11 @@ export function StudentMentorshipHubView({
   const [ratingComments, setRatingComments] = useState("");
   const [isSubmittingRating, setIsSubmittingRating] = useState(false);
   const [ratingError, setRatingError] = useState<string | null>(null);
+  const [togglingTaskId, setTogglingTaskId] = useState<string | null>(null);
+  const [taskFeedback, setTaskFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     setMentorshipList(initialMentorships);
@@ -231,6 +256,70 @@ export function StudentMentorshipHubView({
       setRatingError("Network error submitting rating. Please try again.");
     } finally {
       setIsSubmittingRating(false);
+    }
+  };
+
+  const handleCompleteOverviewTask = async (task: {
+    id: string;
+    title: string;
+    dueDate?: string;
+    addedBy: string;
+  }) => {
+    if (!current || togglingTaskId) return;
+    setTogglingTaskId(task.id);
+    setTaskFeedback(null);
+
+    try {
+      const res = await toggleActionCompletion(task.id, true);
+      if (!res.success) {
+        setTaskFeedback({
+          type: "error",
+          message: res.error || "Unable to update milestone status.",
+        });
+        return;
+      }
+
+      const completedDate = new Date().toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+
+      setMentorshipList((prev) =>
+        prev.map((m) =>
+          m.mentorshipId === current.mentorshipId
+            ? {
+                ...m,
+                activeTasks: (m.activeTasks || []).filter((t) => t.id !== task.id),
+                completedTasks: [
+                  {
+                    id: task.id,
+                    title: task.title,
+                    completedAt: completedDate,
+                    addedBy: task.addedBy,
+                  },
+                  ...m.completedTasks,
+                ],
+              }
+            : m
+        )
+      );
+
+      setTaskFeedback({
+        type: "success",
+        message:
+          res.pointsAwardedThisToggle && res.pointsAwardedThisToggle > 0
+            ? `Completed "${task.title}" (+${res.pointsAwardedThisToggle} pts).`
+            : `Marked "${task.title}" complete.`,
+      });
+      router.refresh();
+    } catch {
+      setTaskFeedback({
+        type: "error",
+        message: "Network error saving milestone completion.",
+      });
+    } finally {
+      setTogglingTaskId(null);
     }
   };
 
@@ -311,6 +400,26 @@ export function StudentMentorshipHubView({
     .join("")
     .slice(0, 2)
     .toUpperCase();
+
+  const allSessions = current.sessions || [];
+  const scheduledSessions = allSessions
+    .filter((s) => s.status === "scheduled")
+    .sort((a, b) => new Date(a.rawDate).getTime() - new Date(b.rawDate).getTime());
+  const completedSessions = allSessions.filter((s) => s.status === "completed");
+  const nextScheduledSession = scheduledSessions[0] || null;
+  const pendingRatingSession =
+    completedSessions.find((s) => resolveSessionRatingEval(s).status === "open") || null;
+
+  const activeTasks = current.activeTasks || [];
+  const missedTasksCount = activeTasks.filter((t) =>
+    Boolean(t.dueDate && isTaskExpired(t.dueDate))
+  ).length;
+  const ongoingTasksCount = activeTasks.length - missedTasksCount;
+  const totalTasksCount = current.completedTasks.length + activeTasks.length;
+  const taskCompletionPct =
+    totalTasksCount > 0
+      ? Math.round((current.completedTasks.length / totalTasksCount) * 100)
+      : 0;
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-8">
@@ -515,16 +624,25 @@ export function StudentMentorshipHubView({
           </div>
           <div className="p-4 rounded-2xl bg-stone-50 border border-stone-100 shadow-2xs">
             <p className="text-[10px] font-mono uppercase text-stone-400 tracking-wider">Sessions Held</p>
-            <p className="text-sm font-bold text-stone-900 mt-1">{(current.sessions || []).length} sessions</p>
+            <p className="text-sm font-bold text-stone-900 mt-1 tabular-nums">
+              {completedSessions.length} completed
+              {scheduledSessions.length > 0 && (
+                <span className="text-xs font-normal text-stone-500">
+                  {" "}&bull; {scheduledSessions.length} upcoming
+                </span>
+              )}
+            </p>
           </div>
           <div className="p-4 rounded-2xl bg-stone-50 border border-stone-100 shadow-2xs">
             <p className="text-[10px] font-mono uppercase text-stone-400 tracking-wider">Shared Notes</p>
-            <p className="text-sm font-bold text-stone-900 mt-1">{current.sharedNotes.length} notes</p>
+            <p className="text-sm font-bold text-stone-900 mt-1 tabular-nums">
+              {current.sharedNotes.length} {current.sharedNotes.length === 1 ? "note" : "notes"}
+            </p>
           </div>
           <div className="p-4 rounded-2xl bg-stone-50 border border-stone-100 shadow-2xs">
-            <p className="text-[10px] font-mono uppercase text-stone-400 tracking-wider">Milestones Done</p>
-            <p className="text-sm font-bold text-emerald-600 mt-1">
-              {current.completedTasks.length} {current.completedTasks.length === 1 ? "task" : "tasks"}
+            <p className="text-[10px] font-mono uppercase text-stone-400 tracking-wider">Milestones</p>
+            <p className="text-sm font-bold text-emerald-700 mt-1 tabular-nums">
+              {current.completedTasks.length} of {totalTasksCount} done
             </p>
           </div>
         </div>
@@ -614,7 +732,7 @@ export function StudentMentorshipHubView({
           }`}
         >
           <CheckCircle2 className="w-4 h-4" />
-          <span>Task Timeline ({current.completedTasks.length})</span>
+          <span>Task Timeline ({totalTasksCount})</span>
         </button>
       </div>
 
@@ -623,55 +741,154 @@ export function StudentMentorshipHubView({
       ====================================================================== */}
       {/* 1. WORKSPACE OVERVIEW */}
       {activeTab === "overview" && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="md:col-span-2 space-y-6">
-            {/* 1-on-1 Mentorship Chat Launcher Banner */}
-            <div className="p-6 rounded-3xl bg-gradient-to-r from-primary-600/10 via-primary-600/5 to-transparent border border-primary-600/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h3 className="text-base font-bold text-stone-900">
-                  Direct 1-on-1 Mentorship Chat
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Left Column (7 cols): Next Session Spotlight, Recent Shared Notes, Channels */}
+          <div className="lg:col-span-7 space-y-5">
+            {/* Next Session & Feedback Card */}
+            <div className="bg-white rounded-3xl border border-stone-200/90 p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-sm font-bold text-stone-900 flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-primary-600" />
+                  <span>Next Session</span>
                 </h3>
-                <p className="text-xs text-stone-600 mt-1 leading-relaxed max-w-md">
-                  Talk personally with {current.mentorName} anytime. Discuss your career roadmaps, ask questions on resumes and interview prep, and get direct 1-on-1 advice.
-                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("sessions")}
+                  className="text-xs font-semibold text-primary-600 hover:underline cursor-pointer"
+                >
+                  All sessions ({allSessions.length})
+                </button>
               </div>
-              <Link
-                href={`/student/mentorship/${current.mentorId}/chat`}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold shrink-0 shadow-xs transition-colors"
-              >
-                <span>Open Chat</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
 
-            {/* Announcements & Polls Shortcut Card */}
-            <div className="p-5 rounded-3xl bg-amber-50/50 border border-amber-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-amber-100 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0">
-                  <Volume2 className="w-5 h-5 text-amber-700" />
+              {nextScheduledSession ? (
+                <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+                    <div className="space-y-1 min-w-0">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                          nextScheduledSession.isCohort
+                            ? "bg-purple-50 text-purple-700 border-purple-200"
+                            : "bg-blue-50 text-blue-700 border-blue-200"
+                        }`}
+                      >
+                        {nextScheduledSession.isCohort ? "Cohort Session" : "1-on-1 Session"}
+                      </span>
+                      <h4 className="text-sm font-bold text-stone-900 leading-snug">
+                        {nextScheduledSession.title}
+                      </h4>
+                    </div>
+                    <div className="text-xs text-stone-600 bg-white px-3 py-1.5 rounded-xl border border-stone-200/90 shrink-0 tabular-nums self-start">
+                      <span className="font-semibold text-stone-900">
+                        {nextScheduledSession.date}
+                      </span>{" "}
+                      &bull; {nextScheduledSession.time} &bull;{" "}
+                      {nextScheduledSession.durationMinutes}m
+                    </div>
+                  </div>
+
+                  <div className="pt-2.5 border-t border-stone-200/70 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 text-xs text-stone-600">
+                      <Video className="w-4 h-4 text-primary-600 shrink-0" />
+                      {nextScheduledSession.location ? (
+                        <span className="font-medium text-emerald-700">
+                          Video room open now
+                        </span>
+                      ) : (
+                        <span className="text-stone-500">
+                          Room link unlocks 15 min before start
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {nextScheduledSession.attachedNote && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const match = current.sharedNotes.find(
+                              (n) =>
+                                n.sessionId === nextScheduledSession.id ||
+                                n.id === nextScheduledSession.attachedNote?.id
+                            );
+                            if (match) {
+                              setViewingNote(match);
+                            } else {
+                              setViewingNote({
+                                id: nextScheduledSession.attachedNote!.id,
+                                title: nextScheduledSession.attachedNote!.title,
+                                content: `Preparation materials for ${nextScheduledSession.title}.`,
+                                createdAt: nextScheduledSession.rawDate,
+                                fileUrl: nextScheduledSession.attachedNote!.fileUrl,
+                                fileName: nextScheduledSession.attachedNote!.fileName,
+                                fileType: nextScheduledSession.attachedNote!.fileType,
+                                fileSize: nextScheduledSession.attachedNote!.fileSize,
+                              });
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 text-xs font-semibold text-stone-700 cursor-pointer transition-colors"
+                        >
+                          <FileText className="w-3.5 h-3.5 text-stone-500" />
+                          <span>Prep Note</span>
+                        </button>
+                      )}
+                      {nextScheduledSession.location && (
+                        <a
+                          href={nextScheduledSession.location}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-2xs transition-colors"
+                        >
+                          <Video className="w-3.5 h-3.5" />
+                          <span>Join Video Room</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="text-xs sm:text-sm font-bold text-stone-900">
-                    Mentor Announcements &amp; Group Polls
-                  </h4>
-                  <p className="text-[11px] text-stone-500 mt-0.5">
-                    View official updates and vote on group topics published by {current.mentorName}.
+              ) : (
+                <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="text-xs text-stone-500">
+                    No upcoming sessions scheduled with {current.mentorName} yet.
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("sessions")}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 text-xs font-semibold text-stone-700 shrink-0 self-start sm:self-auto cursor-pointer"
+                  >
+                    <span>View Session Log</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab("broadcasts")}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-2xs transition-colors shrink-0 cursor-pointer self-start sm:self-auto"
-              >
-                <span>View Polls &amp; Updates</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+              )}
+
+              {pendingRatingSession && (
+                <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Star className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-stone-900 truncate">
+                        Feedback requested: {pendingRatingSession.title}
+                      </p>
+                      <p className="text-[11px] text-amber-800">
+                        24-hour post-session rating window is open
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenRatingModal(pendingRatingSession)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shadow-2xs shrink-0 self-start sm:self-auto cursor-pointer transition-colors"
+                  >
+                    <Star className="w-3.5 h-3.5 fill-white" />
+                    <span>Rate Session</span>
+                  </button>
+                </div>
+              )}
             </div>
 
-            {/* Recent Shared Notes preview */}
-            <div className="bg-white rounded-3xl border border-stone-200/90 p-6 shadow-xs">
-              <div className="flex items-center justify-between mb-4">
+            {/* Recent Shared Notes Preview */}
+            <div className="bg-white rounded-3xl border border-stone-200/90 p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-stone-900 flex items-center gap-2">
                   <FileText className="w-4 h-4 text-blue-600" />
                   <span>Recent Shared Notes</span>
@@ -679,119 +896,304 @@ export function StudentMentorshipHubView({
                 <button
                   type="button"
                   onClick={() => setActiveTab("notes")}
-                  className="text-xs font-semibold text-primary-600 hover:underline"
+                  className="text-xs font-semibold text-primary-600 hover:underline cursor-pointer"
                 >
                   View all ({current.sharedNotes.length})
                 </button>
               </div>
 
               {current.sharedNotes.length > 0 ? (
-                <div className="space-y-3">
-                  {current.sharedNotes.slice(0, 2).map((note) => (
-                    <div
-                      key={note.id}
-                      className="p-4 rounded-2xl bg-stone-50 border border-stone-100"
-                    >
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <h4 className="text-xs font-bold text-stone-900">{note.title}</h4>
-                        <span className="text-[10px] text-stone-400 font-mono">
-                          {new Date(note.createdAt).toLocaleDateString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                          })}
-                        </span>
-                      </div>
-                      <p className="text-xs text-stone-600 line-clamp-2 leading-relaxed">
-                        {note.content}
-                      </p>
-                    </div>
-                  ))}
+                <div className="space-y-2.5">
+                  {current.sharedNotes.slice(0, 2).map((note) => {
+                    const fileInfo = note.fileUrl
+                      ? getFileTypeInfo(note.fileName || undefined, note.fileType || undefined)
+                      : null;
+                    return (
+                      <button
+                        key={note.id}
+                        type="button"
+                        onClick={() => setViewingNote(note)}
+                        className="w-full text-left p-4 rounded-2xl bg-stone-50 hover:bg-stone-100/80 border border-stone-200/70 transition-colors cursor-pointer group"
+                      >
+                        <div className="flex items-start justify-between gap-2 mb-1">
+                          <div className="flex items-center gap-2 min-w-0">
+                            {fileInfo && (
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border shrink-0 ${fileInfo.badgeBg} ${fileInfo.badgeText}`}
+                              >
+                                {fileInfo.badge}
+                              </span>
+                            )}
+                            <h4 className="text-xs sm:text-sm font-bold text-stone-900 truncate group-hover:text-primary-700">
+                              {note.title}
+                            </h4>
+                          </div>
+                          <span className="text-[11px] text-stone-400 shrink-0 tabular-nums">
+                            {new Date(note.createdAt).toLocaleDateString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                            })}
+                          </span>
+                        </div>
+                        <p className="text-xs text-stone-600 line-clamp-2 leading-relaxed">
+                          {note.content || note.fileName || "Attached session resource"}
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
               ) : (
-                <p className="text-xs text-stone-400 py-4 text-center">
+                <p className="text-xs text-stone-500 py-4 text-center bg-stone-50 rounded-2xl border border-stone-100">
                   No notes shared yet since your mentorship started on {current.startDate}.
                 </p>
               )}
             </div>
+
+            {/* Communication & Support Channels */}
+            <div className="bg-white rounded-3xl border border-stone-200/90 p-5 sm:p-6 shadow-xs space-y-3">
+              <h3 className="text-sm font-bold text-stone-900">
+                Mentorship Channels &amp; Support
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Link
+                  href={`/student/mentorship/${current.mentorId}/chat`}
+                  className="p-3.5 rounded-2xl bg-stone-50 hover:bg-primary-50/60 border border-stone-200/80 hover:border-primary-300/70 flex items-center justify-between gap-3 transition-colors group"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-primary-600/10 border border-primary-600/20 text-primary-600 flex items-center justify-center shrink-0">
+                      <MessageSquare className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-stone-900">1-on-1 Live Chat</p>
+                      <p className="text-[11px] text-stone-500 truncate">
+                        Message {current.mentorName}
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-3.5 h-3.5 text-stone-400 group-hover:text-primary-600 shrink-0" />
+                </Link>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("broadcasts")}
+                  className="p-3.5 rounded-2xl bg-stone-50 hover:bg-amber-50/70 border border-stone-200/80 hover:border-amber-200 flex items-center justify-between gap-3 transition-colors text-left cursor-pointer group"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+                      <Volume2 className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-stone-900">Announcements &amp; Polls</p>
+                      <p className="text-[11px] text-stone-500 truncate">
+                        Mentor group updates
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-3.5 h-3.5 text-stone-400 group-hover:text-amber-700 shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("office_announcements")}
+                  className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition-colors text-left cursor-pointer group ${
+                    unreadAnnouncementCount > 0
+                      ? "bg-indigo-50/60 hover:bg-indigo-100/70 border-indigo-200"
+                      : "bg-stone-50 hover:bg-indigo-50/40 border-stone-200/80 hover:border-indigo-200"
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-indigo-100 border border-indigo-200 text-indigo-700 flex items-center justify-center shrink-0">
+                      <Megaphone className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-stone-900">Office Announcements</p>
+                      <p className="text-[11px] text-stone-500 truncate">
+                        {unreadAnnouncementCount > 0
+                          ? `${unreadAnnouncementCount} unread institutional notice${unreadAnnouncementCount === 1 ? "" : "s"}`
+                          : "Alumni Office updates"}
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-3.5 h-3.5 text-stone-400 group-hover:text-indigo-700 shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsGrievanceModalOpen(true)}
+                  className="p-3.5 rounded-2xl bg-stone-50 hover:bg-rose-50/60 border border-stone-200/80 hover:border-rose-200 flex items-center justify-between gap-3 transition-colors text-left cursor-pointer group"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                      <MessageSquareWarning className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-stone-900">Formal Grievance</p>
+                      <p className="text-[11px] text-stone-500 truncate">
+                        Contact Alumni Office
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-3.5 h-3.5 text-stone-400 group-hover:text-rose-600 shrink-0" />
+                </button>
+              </div>
+            </div>
           </div>
 
-          {/* Right Column: Timeline quick preview */}
-          <div className="bg-white rounded-3xl border border-stone-200/90 p-6 shadow-xs flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between mb-4">
+          {/* Right Column (5 cols): Mentorship Momentum & Action Checklist */}
+          <div className="lg:col-span-5 bg-white rounded-3xl border border-stone-200/90 p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-5">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-stone-900 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>Tasks from {current.mentorName}</span>
+                  <span>Milestones &amp; Action Items</span>
                 </h3>
                 <button
                   type="button"
                   onClick={() => setActiveTab("timeline")}
                   className="text-xs font-semibold text-primary-600 hover:underline cursor-pointer"
                 >
-                  History
+                  Full timeline
                 </button>
               </div>
 
-              {current.completedTasks.length > 0 || (current.activeTasks && current.activeTasks.length > 0) ? (
-                <div className="space-y-3">
-                  {current.completedTasks.slice(0, 3).map((task) => (
-                    <div key={task.id} className="p-3 rounded-xl bg-emerald-50/50 border border-emerald-100/80">
-                      <div className="flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <p className="text-xs font-semibold text-stone-800 line-clamp-1">
-                          {task.title}
-                        </p>
-                      </div>
-                      <p className="text-[10px] text-emerald-700 font-mono mt-1 pl-5">
-                        Completed &bull; {task.completedAt || "Finished"}
-                      </p>
-                    </div>
-                  ))}
+              {/* Momentum Progress Bar */}
+              <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-stone-700">Milestone Progress</span>
+                  <span className="font-bold text-stone-900 tabular-nums">
+                    {taskCompletionPct}%
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-stone-200/80 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      taskCompletionPct >= 75
+                        ? "bg-emerald-500"
+                        : taskCompletionPct >= 40
+                          ? "bg-amber-500"
+                          : "bg-primary-600"
+                    }`}
+                    style={{ width: `${taskCompletionPct}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-stone-500 tabular-nums flex-wrap gap-1">
+                  <span>
+                    {current.completedTasks.length} of {totalTasksCount} completed
+                  </span>
+                  <span className="flex items-center gap-2">
+                    {ongoingTasksCount > 0 && (
+                      <span className="text-blue-700 font-medium">
+                        {ongoingTasksCount} active
+                      </span>
+                    )}
+                    {missedTasksCount > 0 && (
+                      <span className="text-rose-700 font-semibold">
+                        {missedTasksCount} overdue
+                      </span>
+                    )}
+                  </span>
+                </div>
+              </div>
 
-                  {current.activeTasks && current.activeTasks.slice(0, 2).map((task) => {
+              {taskFeedback && (
+                <div
+                  className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                    taskFeedback.type === "success"
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                      : "bg-rose-50 border-rose-200 text-rose-800"
+                  }`}
+                >
+                  <span>{taskFeedback.message}</span>
+                  <button
+                    type="button"
+                    onClick={() => setTaskFeedback(null)}
+                    className="p-0.5 rounded hover:bg-black/5 cursor-pointer shrink-0"
+                    aria-label="Dismiss notification"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* Pending Tasks Shown First */}
+              {activeTasks.length > 0 || current.completedTasks.length > 0 ? (
+                <div className="space-y-2.5">
+                  {activeTasks.slice(0, 4).map((task) => {
                     const isMissed = task.dueDate ? isTaskExpired(task.dueDate) : false;
+                    const isSaving = togglingTaskId === task.id;
                     return (
                       <div
                         key={task.id}
-                        className={`p-3 rounded-xl ${
+                        className={`p-3 rounded-2xl border flex items-start gap-2.5 ${
                           isMissed
-                            ? "bg-rose-50/50 border border-rose-100"
-                            : "bg-blue-50/50 border border-blue-100"
+                            ? "bg-rose-50/50 border-rose-200/80"
+                            : "bg-blue-50/40 border-blue-200/70"
                         }`}
                       >
-                        <div className="flex items-center gap-1.5">
-                          <div
-                            className={`w-3.5 h-3.5 rounded-full border-2 shrink-0 ${
-                              isMissed ? "border-rose-500" : "border-blue-500"
-                            }`}
-                          />
-                          <p className="text-xs font-semibold text-stone-800 line-clamp-1">
+                        <button
+                          type="button"
+                          onClick={() => handleCompleteOverviewTask(task)}
+                          disabled={Boolean(togglingTaskId)}
+                          className="mt-0.5 text-stone-400 hover:text-emerald-600 disabled:opacity-60 shrink-0 cursor-pointer"
+                          aria-label={`Mark "${task.title}" complete`}
+                          title="Mark complete"
+                        >
+                          {isSaving ? (
+                            <Loader2 className="w-4 h-4 animate-spin text-primary-600" />
+                          ) : (
+                            <Circle
+                              className={`w-4 h-4 ${
+                                isMissed ? "text-rose-500" : "text-blue-600"
+                              }`}
+                            />
+                          )}
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold text-stone-900 line-clamp-2">
                             {task.title}
                           </p>
+                          <p
+                            className={`text-[11px] mt-0.5 tabular-nums ${
+                              isMissed ? "text-rose-700 font-semibold" : "text-blue-700"
+                            }`}
+                          >
+                            {isMissed ? "Overdue" : "Due"} &bull; {task.dueDate || "Upcoming"}
+                          </p>
                         </div>
-                        <p
-                          className={`text-[10px] font-mono mt-1 pl-5 ${
-                            isMissed ? "text-rose-700 font-semibold" : "text-blue-700"
-                          }`}
-                        >
-                          {isMissed ? "Missed Deadline" : "Ongoing"} &bull; Target: {task.dueDate || "Upcoming"}
-                        </p>
                       </div>
                     );
                   })}
+
+                  {current.completedTasks.slice(0, 2).map((task) => (
+                    <div
+                      key={task.id}
+                      className="p-3 rounded-2xl bg-emerald-50/45 border border-emerald-200/60 flex items-start gap-2.5"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-stone-700 line-clamp-1">
+                          {task.title}
+                        </p>
+                        <p className="text-[11px] text-emerald-700 mt-0.5 tabular-nums">
+                          Completed &bull; {task.completedAt || "Finished"}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ) : (
-                <p className="text-xs text-stone-400 py-6 text-center">
-                  No tasks assigned yet by {current.mentorName}.
+                <p className="text-xs text-stone-500 py-6 text-center bg-stone-50 rounded-2xl border border-stone-100">
+                  No milestones assigned yet by {current.mentorName}.
                 </p>
               )}
             </div>
 
             <Link
               href="/student/dashboard"
-              className="mt-6 w-full py-2.5 rounded-xl bg-stone-50 hover:bg-stone-100 border border-stone-200 text-stone-700 text-xs font-semibold text-center transition-colors block"
+              className="w-full py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
             >
-              Go to Action Checklist
+              <span>Manage on Action Checklist</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </div>
@@ -1208,18 +1610,7 @@ export function StudentMentorshipHubView({
 
                       {/* Post-Session 24-Hour Student Rating Footer */}
                       {!isCancelled && (() => {
-                        const evalResult = sess.endTimeIso
-                          ? evaluateSessionRatingWindow({
-                              sessionStatus: sess.status,
-                              endTimeMs: new Date(sess.endTimeIso).getTime(),
-                              hasUserRated: Boolean(sess.userRating),
-                            })
-                          : {
-                              status: sess.ratingStatus || (isCompleted ? "open" : "upcoming"),
-                              deadlineMs: 0,
-                              deadlineIso: sess.ratingDeadlineIso || "",
-                              remainingMs: 0,
-                            };
+                        const evalResult = resolveSessionRatingEval(sess);
 
                         if (evalResult.status === "rated" && sess.userRating) {
                           return (
