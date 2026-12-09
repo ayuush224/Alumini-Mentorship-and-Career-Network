@@ -19,12 +19,10 @@ import {
   Users,
   ArrowRight,
   CheckCircle2,
-  Building2,
   Send,
   Loader2,
   AlertCircle,
   Clock,
-  Star,
 } from "lucide-react";
 import { nudgeMentorship, decideVerification } from "@/actions/officer";
 import {
@@ -118,7 +116,6 @@ function formatAuditTime(timestampStr: string) {
 }
 
 export function OfficerDashboardView({
-  officer,
   metrics,
   momentumDistribution,
   capacityDistribution,
@@ -186,10 +183,6 @@ export function OfficerDashboardView({
 
   const totalMomentumPairs = momentumDistribution.reduce((acc, curr) => acc + curr.count, 0);
   const stalledPairings = pairingsList.filter((p) => p.health === "stalled");
-  const hasRatingScore =
-    metrics.satisfactionScore !== null &&
-    metrics.satisfactionScore !== undefined &&
-    (metrics.satisfactionCount ?? 0) > 0;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
@@ -221,9 +214,9 @@ export function OfficerDashboardView({
       )}
 
       {/* =====================================================================
-          1. COMPACT PRIORITY SUMMARY STRIP (3 CORE BOXES + INLINE STATS)
+          1. COMPACT PRIORITY SUMMARY STRIP (3 CORE BOXES)
       ====================================================================== */}
-      <section className="space-y-2.5">
+      <section>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Link
             href="/officer/verifications"
@@ -279,41 +272,6 @@ export function OfficerDashboardView({
               {metrics.mentorSaturationRate}%
             </span>
           </Link>
-        </div>
-
-        {/* Slim Non-Duplicate Institutional KPI Bar */}
-        <div className="px-4 py-2.5 rounded-2xl bg-white border border-stone-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs">
-          <div className="inline-flex items-center gap-1.5 text-stone-600 font-medium">
-            <Building2 className="w-3.5 h-3.5 text-primary-600 shrink-0" />
-            <span>{officer.institutionName || "Lovely Professional University"}</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 tabular-nums">
-            <div className="inline-flex items-center gap-1.5 text-stone-600">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Verified Mentors:</span>
-              <strong className="text-stone-900">{metrics.verifiedAlumni}</strong>
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 text-stone-600">
-              <Activity className="w-3.5 h-3.5 text-primary-600" />
-              <span>Active Pairs:</span>
-              <strong className="text-stone-900">{metrics.activeMentorships}</strong>
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 text-stone-600">
-              <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
-              <span>Session Rating:</span>
-              <strong className="text-stone-900">
-                {hasRatingScore ? `${metrics.satisfactionScore!.toFixed(1)} / 5` : "—"}
-              </strong>
-              {hasRatingScore && (
-                <span className="text-[11px] text-stone-400">
-                  ({metrics.satisfactionCount})
-                </span>
-              )}
-            </div>
-          </div>
         </div>
       </section>
 
