@@ -44,6 +44,10 @@ jobs:
 
             - name: Test
               run: pnpm test
+              env:
+                  MAX_MENTEES_PER_MENTOR: "5"
+                  MAX_MENTORS_PER_STUDENT: "5"
+                  MAX_PENDING_REQUESTS_PER_STUDENT: "5"
 
             - name: Production build
               run: pnpm build
