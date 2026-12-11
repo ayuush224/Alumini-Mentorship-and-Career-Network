@@ -5,6 +5,7 @@ import { connectDB } from "@/lib/db";
 import { checkMlServiceHealth } from "@/lib/recommendation/embedding";
 import { redis, isRedisAvailable } from "@/lib/redis";
 import { getPusherServer } from "@/lib/pusher-server";
+import { probeGrafanaLoki } from "@/lib/loki-logger";
 
 export type HealthProbeState = "healthy" | "degraded" | "down" | "unconfigured";
 
@@ -273,12 +274,24 @@ async function probeCloudinaryService(): Promise<HealthServiceProbe> {
   }
 }
 
+async function probeLokiService(): Promise<HealthServiceProbe> {
+  const res = await probeGrafanaLoki();
+  return {
+    key: "grafana_loki",
+    label: "Grafana Cloud Loki",
+    status: res.status,
+    latencyMs: res.latencyMs,
+    detail: res.detail,
+  };
+}
+
 export async function collectAdminHealthSnapshot(): Promise<AdminHealthSnapshot> {
-  const [mongoResult, redisProbe, mlProbe, cloudinaryProbe] = await Promise.all([
+  const [mongoResult, redisProbe, mlProbe, cloudinaryProbe, lokiProbe] = await Promise.all([
     probeMongoAndStats(),
     probeRedisService(),
     probeMlService(),
     probeCloudinaryService(),
+    probeLokiService(),
   ]);
 
   const services: HealthServiceProbe[] = [
@@ -288,6 +301,7 @@ export async function collectAdminHealthSnapshot(): Promise<AdminHealthSnapshot>
     probeResendService(),
     cloudinaryProbe,
     probePusherService(),
+    lokiProbe,
   ];
 
   const hasMongoDown = mongoResult.probe.status === "down";

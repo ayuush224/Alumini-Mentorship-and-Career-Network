@@ -172,7 +172,7 @@ export async function raiseSystemAlert(input: {
             previewText: `[${input.severity.toUpperCase()}] ${input.title}`,
             institutionName: DEFAULT_INSTITUTION_NAME,
             ctaLabel: "Open System Alerts",
-            ctaPath: "/admin/alerts",
+            ctaPath: "/admin/health",
             ctaVariant: "dark",
             bodyHtml: `
               <h2 style="margin:0 0 10px 0;font-size:19px;font-weight:700;color:#2d2038;">${escapeHtml(input.title)}</h2>
