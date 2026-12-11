@@ -27,12 +27,6 @@ interface AdminOverviewViewProps {
     suspended: number;
     pendingPasswordSetup: number;
   };
-  adminSummary: {
-    total: number;
-    active: number;
-    twoFactorEnabled: number;
-    suspended: number;
-  };
   services: ServiceProbeStatus[];
   runtime: {
     nodeVersion: string;
@@ -108,7 +102,6 @@ function getLogLevelStyle(level: string): string {
 export function AdminOverviewView({
   admin,
   officerSummary,
-  adminSummary,
   services,
   runtime,
   recentLogs,
@@ -158,11 +151,11 @@ export function AdminOverviewView({
             <span>Refresh telemetry</span>
           </button>
           <Link
-            href="/admin/admins"
+            href="/admin/security"
             className="inline-flex items-center gap-2 rounded-xl border border-[#eee7e0] bg-[#fffcf8] px-3.5 py-2 text-sm font-medium text-[#2d2038] transition-colors hover:border-[#fed7aa] hover:bg-[#fff7ed]"
           >
             <ShieldCheck className="h-4 w-4 text-[#d96b0b]" />
-            <span>Create admin</span>
+            <span>Security</span>
           </Link>
           <Link
             href="/admin/officers"
@@ -199,42 +192,30 @@ export function AdminOverviewView({
         </section>
       )}
 
-      {/* Officer, Admin & Infrastructure Summary Bar */}
-      <section className="grid grid-cols-2 divide-y divide-[#eee7e0] rounded-2xl border border-[#eee7e0] bg-white lg:grid-cols-5 lg:divide-x lg:divide-y-0">
-        <Link href="/admin/admins" className="p-5 transition-colors hover:bg-[#fffcf8]">
-          <p className="text-xs font-medium text-[#57505f]">Administrators</p>
-          <p className="mt-1 font-mono text-2xl font-semibold text-[#2d2038]">
-            {adminSummary.active}
-            <span className="ml-1 text-xs font-normal text-[#57505f]">
-              / {adminSummary.total}
-            </span>
-          </p>
-          <p className="mt-1 text-xs text-[#57505f]">
-            {adminSummary.twoFactorEnabled} with TOTP 2FA
-          </p>
-        </Link>
-        <div className="p-5">
+      {/* Officer Access & Infrastructure Summary Bar */}
+      <section className="grid grid-cols-2 divide-y divide-[#eee7e0] rounded-2xl border border-[#eee7e0] bg-white lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+        <Link href="/admin/officers" className="p-5 transition-colors hover:bg-[#fffcf8]">
           <p className="text-xs font-medium text-[#57505f]">Total officers</p>
           <p className="mt-1 font-mono text-2xl font-semibold text-[#2d2038]">
             {officerSummary.total}
           </p>
           <p className="mt-1 text-xs text-[#57505f]">Across all university portals</p>
-        </div>
-        <div className="p-5">
+        </Link>
+        <Link href="/admin/officers" className="p-5 transition-colors hover:bg-[#fffcf8]">
           <p className="text-xs font-medium text-[#57505f]">Active officers</p>
           <p className="mt-1 font-mono text-2xl font-semibold text-emerald-700">
             {officerSummary.active}
           </p>
           <p className="mt-1 text-xs text-[#57505f]">Cleared for portal access</p>
-        </div>
-        <div className="p-5">
+        </Link>
+        <Link href="/admin/officers" className="p-5 transition-colors hover:bg-[#fffcf8]">
           <p className="text-xs font-medium text-[#57505f]">First-login password pending</p>
           <p className="mt-1 font-mono text-2xl font-semibold text-[#d96b0b]">
             {officerSummary.pendingPasswordSetup}
           </p>
           <p className="mt-1 text-xs text-[#57505f]">Awaiting initial password reset</p>
-        </div>
-        <div className="p-5">
+        </Link>
+        <Link href="/admin/health" className="p-5 transition-colors hover:bg-[#fffcf8]">
           <p className="text-xs font-medium text-[#57505f]">Suspended / Services OK</p>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="font-mono text-2xl font-semibold text-rose-700">
@@ -252,7 +233,7 @@ export function AdminOverviewView({
               ? `${degradedOrDownCount} dependency attention needed`
               : "All core checks responsive"}
           </p>
-        </div>
+        </Link>
       </section>
 
       {/* Main Split: Live Service Probes + Runtime Snapshot */}
@@ -266,7 +247,12 @@ export function AdminOverviewView({
                 Infrastructure dependencies
               </h2>
             </div>
-            <span className="text-xs text-[#57505f]">Live server-side probes</span>
+            <Link
+              href="/admin/health"
+              className="text-xs font-medium text-[#d96b0b] hover:text-[#b45309]"
+            >
+              Live diagnostics →
+            </Link>
           </div>
 
           <div className="divide-y divide-[#eee7e0]">
@@ -375,7 +361,17 @@ export function AdminOverviewView({
               Recent system events
             </h2>
           </div>
-          <span className="text-xs text-[#57505f]">Latest 12 operational records</span>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-xs text-[#57505f] sm:inline">
+              Latest {recentLogs.length} operational records
+            </span>
+            <Link
+              href="/admin/logs"
+              className="text-xs font-medium text-[#d96b0b] hover:text-[#b45309]"
+            >
+              View all logs →
+            </Link>
+          </div>
         </div>
 
         {recentLogs.length === 0 ? (

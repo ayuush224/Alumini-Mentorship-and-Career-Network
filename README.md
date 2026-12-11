@@ -58,6 +58,7 @@ Alma is an institution-backed mentorship platform that connects university stude
   - [Production Run Sequence](#production-run-sequence)
 - [Testing](#testing)
 - [Deployment](#deployment)
+  - [Automatic Vercel and Render Deployment](#automatic-vercel-and-render-deployment)
   - [Vercel Deployment (Recommended)](#vercel-deployment-recommended)
   - [Self-Hosted Node.js / Docker](#self-hosted-nodejs--docker)
 - [Troubleshooting](#troubleshooting)
@@ -754,12 +755,28 @@ Code quality and interface contracts are enforced through strict continuous veri
 
 ## Deployment
 
+### Automatic Vercel and Render Deployment
+
+The repository deploys the Next.js app from the repository root to Vercel and the FastAPI recommendation service from `backend/` to Render. Render's Blueprint defines the ML service as `alma-ml-recommendations`, so its expected URL is `https://alma-ml-recommendations.onrender.com`.
+
+The server-side recommendation client resolves its URL in this order: `ALMA_ML_SERVICE_URL` override, `ML_SERVICE_URL` compatibility override, then the Render URL in production. Local development defaults to `http://127.0.0.1:8000`. No `NEXT_PUBLIC` variable is used. Both overrides are optional for the standard deployment.
+
+One-time platform setup:
+
+1. Connect this GitHub repository to Render and create/sync the Blueprint from `render.yaml`. Keep the ML service on the `main` branch and Singapore region.
+2. Connect the same GitHub repository to Vercel with the repository root as the project root and `main` as the production branch. Keep automatic Git deployments enabled.
+3. Configure the regular production application credentials required by Alma in Vercel. The ML URL itself is resolved in server code and needs no Vercel environment entry.
+
+After setup, pushes to `main` automatically deploy the ML service when backend files or `render.yaml` change and deploy the Next.js app when frontend/application files change. Vercel skips backend-only commits. Vercel's normal Next.js build command remains in use.
+
+Render builds the Python dependencies and downloads/verifies BGE into the ignored model cache. Runtime startup also permits a download if the cache is absent. The model is initialized once per service process. The service uses Render's Free Web Service, so it can sleep after inactivity and take about a minute to wake. During that cold start, the Next.js recommender may use its existing structured fallback. The default SQLite data directory is ephemeral on Render Free; mentor profiles are synced from the application during recommendation requests, but local SQLite edits and cached embeddings do not survive restarts or redeploys.
+
+The Render Free Web Service is publicly reachable. The existing `ALMA_ML_INTERNAL_SECRET` can protect search/sync endpoints, but enabling it requires configuring the same secret in both Render and Vercel. Do not commit that secret. Without it, the ML API is not access-controlled by the optional internal-secret check.
+
 ### Vercel Deployment (Recommended)
-1. Push your repository to GitHub.
-2. Import the project into [Vercel](https://vercel.com).
-3. Set the Framework Preset to **Next.js**.
-4. In **Environment Variables**, paste all production keys from your `.env.local` file.
-5. Deploy. Vercel automatically runs `pnpm build` and provisions edge network caching.
+1. Connect the repository to [Vercel](https://vercel.com) once and select `main` as the production branch.
+2. Add the required production application credentials. Do not add `ALMA_ML_SERVICE_URL` for the standard Render deployment; the server-side resolver selects it automatically.
+3. Vercel detects Next.js and uses the standard production build. Subsequent Git pushes deploy automatically.
 
 ### Self-Hosted Node.js / Docker
 1. Ensure Node.js `20+` and `pnpm` are installed on the host.
