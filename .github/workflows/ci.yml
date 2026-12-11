@@ -19,6 +19,16 @@ jobs:
         name: Lint, test, and build
         runs-on: ubuntu-latest
 
+        # Available to every step in this job
+        env:
+            MONGODB_URI: mongodb://127.0.0.1:27017/alma_ci
+            MONGODB_DB: alma_ci
+            BETTER_AUTH_SECRET: ci-only-placeholder-secret-not-for-deployment
+            BETTER_AUTH_URL: http://localhost:3000
+            AUTH_TRUSTED_ORIGINS: http://localhost:3000
+            RESEND_API_KEY: re_ci_placeholder
+            RESEND_FROM_EMAIL: onboarding@resend.dev
+
         steps:
             - name: Checkout repository
               uses: actions/checkout@v7
@@ -47,11 +57,3 @@ jobs:
 
             - name: Production build
               run: pnpm build
-              env:
-                  MONGODB_URI: mongodb://127.0.0.1:27017/alma_ci
-                  MONGODB_DB: alma_ci
-                  BETTER_AUTH_SECRET: ci-only-placeholder-secret-not-for-deployment
-                  BETTER_AUTH_URL: http://localhost:3000
-                  AUTH_TRUSTED_ORIGINS: http://localhost:3000
-                  RESEND_API_KEY: re_ci_placeholder
-                  RESEND_FROM_EMAIL: onboarding@resend.dev
