@@ -16,7 +16,10 @@ import {
 } from "@/lib/admin-context";
 import { isOfficerRole } from "@/lib/token-verify";
 import { redis, isRedisAvailable } from "@/lib/redis";
-import { checkMlServiceHealth } from "@/lib/recommendation/embedding";
+import {
+  getConfiguredMlServiceUrl,
+  probeMlServiceHealth,
+} from "@/lib/recommendation/embedding";
 import { buildAlmaEmailHtml, escapeHtml, sendAlmaEmail } from "@/lib/email";
 import { probeGrafanaLoki } from "@/lib/loki-logger";
 import { DEFAULT_INSTITUTION_NAME } from "@/lib/config";
@@ -269,24 +272,25 @@ async function probeServiceHealth(): Promise<ServiceProbeStatus[]> {
 
   // 3. FastAPI ML Service /api/health
   const mlStart = Date.now();
-  const mlConfigured = Boolean(process.env.ML_SERVICE_URL?.trim());
+  const mlUrl = getConfiguredMlServiceUrl();
+  const mlConfigured = Boolean(mlUrl);
   if (!mlConfigured) {
     probes.push({
       key: "ml_service",
       label: "Recommendation ML Service",
       status: "unconfigured",
-      detail: "ML_SERVICE_URL not configured; heuristic matching active",
+      detail: "Neither ALMA_ML_SERVICE_URL nor ML_SERVICE_URL is configured; heuristic matching is active",
     });
   } else {
-    const mlHealthy = await checkMlServiceHealth();
+    const mlHealth = await probeMlServiceHealth();
     probes.push({
       key: "ml_service",
       label: "Recommendation ML Service",
-      status: mlHealthy ? "healthy" : "down",
+      status: mlHealth.healthy ? "healthy" : "down",
       latencyMs: Date.now() - mlStart,
-      detail: mlHealthy
+      detail: mlHealth.healthy
         ? "BGE embedding service responding"
-        : "ML /api/health unreachable or model warming up",
+        : `${mlHealth.detail} Target: ${mlUrl}`,
     });
   }
 
