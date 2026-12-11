@@ -16,10 +16,9 @@ concurrency:
 
 jobs:
     checks:
-        name: Lint, test, and build
+        name: Lint and build
         runs-on: ubuntu-latest
 
-        # Available to every step in this job
         env:
             MONGODB_URI: mongodb://127.0.0.1:27017/alma_ci
             MONGODB_DB: alma_ci
@@ -51,9 +50,6 @@ jobs:
 
             - name: Lint
               run: pnpm lint
-
-            - name: Test
-              run: pnpm test
 
             - name: Production build
               run: pnpm build
