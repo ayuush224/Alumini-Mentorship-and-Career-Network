@@ -584,6 +584,9 @@ export function StudentJobsFeed({
                         <span className="text-emerald-700 font-semibold">{job.salaryRange}</span>
                       )}
                     </div>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Listing expires {new Date(job.expiresAt).toLocaleDateString()}
+                    </p>
                   </div>
 
                   {/* Description preview */}
