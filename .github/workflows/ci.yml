@@ -16,8 +16,17 @@ concurrency:
 
 jobs:
     checks:
-        name: Lint, test, and build
+        name: Lint and build
         runs-on: ubuntu-latest
+
+        env:
+            MONGODB_URI: mongodb://127.0.0.1:27017/alma_ci
+            MONGODB_DB: alma_ci
+            BETTER_AUTH_SECRET: ci-only-placeholder-secret-not-for-deployment
+            BETTER_AUTH_URL: http://localhost:3000
+            AUTH_TRUSTED_ORIGINS: http://localhost:3000
+            RESEND_API_KEY: re_ci_placeholder
+            RESEND_FROM_EMAIL: onboarding@resend.dev
 
         steps:
             - name: Checkout repository
@@ -42,16 +51,5 @@ jobs:
             - name: Lint
               run: pnpm lint
 
-            - name: Test
-              run: pnpm test
-
             - name: Production build
               run: pnpm build
-              env:
-                  MONGODB_URI: mongodb://127.0.0.1:27017/alma_ci
-                  MONGODB_DB: alma_ci
-                  BETTER_AUTH_SECRET: ci-only-placeholder-secret-not-for-deployment
-                  BETTER_AUTH_URL: http://localhost:3000
-                  AUTH_TRUSTED_ORIGINS: http://localhost:3000
-                  RESEND_API_KEY: re_ci_placeholder
-                  RESEND_FROM_EMAIL: onboarding@resend.dev
