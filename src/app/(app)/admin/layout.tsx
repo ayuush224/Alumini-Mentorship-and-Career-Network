@@ -31,7 +31,7 @@ export default async function AdminPortalLayout({ children }: { children: ReactN
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#fffcf8] text-[#2d2038]">
+    <div className="flex min-h-screen flex-col text-deep">
       <AdminHeader
         userName={session.name ?? "Administrator"}
         userEmail={session.email ?? ""}

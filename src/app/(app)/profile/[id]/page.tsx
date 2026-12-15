@@ -101,7 +101,7 @@ export default async function PublicMentorProfilePage({ params }: PublicProfileP
   }
 
   return (
-    <div className="min-h-screen bg-stone-50 pb-16">
+    <div className="min-h-screen pb-16">
       <PublicMentorView
         mentor={mentorData}
         studentGoals={studentGoals}
