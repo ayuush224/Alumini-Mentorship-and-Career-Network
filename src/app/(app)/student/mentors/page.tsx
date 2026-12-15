@@ -381,20 +381,15 @@ export default async function StudentMentorsPage() {
   mentors.sort((a, b) => b.matchScore - a.matchScore);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="max-w-[1440px] mx-auto space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <span className="uppercase tracking-widest text-[10px] font-semibold text-primary-600 font-mono">
-            VERIFIED ALUMNI DIRECTORY
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-bold font-serif text-stone-900 mt-1">
-            Discover Mentors
-          </h1>
-          <p className="text-xs sm:text-sm text-stone-500 mt-1">
-            Find trusted alumni who align with your goals, interests, and career trajectory. Every recommendation is explainable with visible capacity limits.
-          </p>
-        </div>
+      <div className="alma-enter pb-6 border-b border-[#E6DDD0]">
+        <h1 className="text-3xl sm:text-4xl font-semibold font-serif text-deep tracking-tight">
+          Discover Mentors
+        </h1>
+        <p className="text-sm text-body mt-1.5 max-w-2xl">
+          Find trusted alumni who align with your goals, interests, and career trajectory. Every recommendation is explainable with visible capacity limits.
+        </p>
       </div>
 
       {/* Interactive Directory with Search, Filter & Modals */}

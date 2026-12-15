@@ -4,9 +4,7 @@ import React, { useState, useEffect, useRef, useCallback, useTransition } from "
 import Image from "next/image";
 import Link from "next/link";
 import {
-  Sparkles,
   Search,
-  Filter,
   Users,
   ShieldCheck,
   Send,
@@ -14,8 +12,6 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
-  X,
-  ArrowRight,
   ExternalLink,
 } from "lucide-react";
 import {
@@ -24,6 +20,12 @@ import {
   ScoredMentorCardItem,
 } from "@/actions/mentorship";
 import { STANDARD_INDUSTRIES } from "@/lib/recommendation/taxonomy";
+import { MultiStepModal } from "@/components/shared/multi-step-modal";
+
+const INTRO_REQUEST_STEPS = [
+  { id: "note", label: "Intro Note", description: "Outline your goals and focus topics" },
+  { id: "confirm", label: "Privacy & Send", description: "Review Alma guidelines and submit" },
+];
 
 interface MentorDiscoveryViewProps {
   initialMentors: ScoredMentorCardItem[];
@@ -60,6 +62,7 @@ export function MentorDiscoveryView({
 
   // Intro Request Modal
   const [activeMentor, setActiveMentor] = useState<ScoredMentorCardItem | null>(null);
+  const [introStep, setIntroStep] = useState(0);
   const [introNote, setIntroNote] = useState("");
   const [isSubmitting, startTransition] = useTransition();
   const [modalFeedback, setModalFeedback] = useState<{
@@ -67,6 +70,13 @@ export function MentorDiscoveryView({
     message?: string;
     error?: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (activeMentor) {
+      setIntroStep(0);
+      setModalFeedback(null);
+    }
+  }, [activeMentor]);
 
   // Intersection Observer Sentinel for Infinite Scrolling
   const observerTarget = useRef<HTMLDivElement>(null);
@@ -143,9 +153,20 @@ export function MentorDiscoveryView({
     return () => observer.disconnect();
   }, [hasMore, isLoadingMore, loadNextBatch]);
 
+  const handleIntroStepChange = (nextStep: number) => {
+    setModalFeedback(null);
+    if (nextStep > introStep && introStep === 0 && !introNote.trim()) {
+      setModalFeedback({
+        success: false,
+        error: "Please write a brief introduction note before continuing.",
+      });
+      return;
+    }
+    setIntroStep(nextStep);
+  };
+
   // Submit Intro Request
-  const handleSubmitIntro = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmitIntro = () => {
     if (!activeMentor || !introNote.trim() || hasReachedLimit) return;
 
     setModalFeedback(null);
@@ -181,19 +202,16 @@ export function MentorDiscoveryView({
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+    <div className="max-w-[1440px] mx-auto space-y-6">
       {/* =====================================================================
           HEADER & EXPLAINABLE MATCHING BANNER
       ====================================================================== */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div className="alma-enter flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#E6DDD0]">
         <div>
-          <span className="uppercase tracking-widest text-[10px] font-semibold text-primary-600 font-mono">
-            M4 DISCOVERY &amp; MATCHING
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-bold font-serif text-stone-900 tracking-tight mt-1">
+          <h1 className="text-3xl sm:text-4xl font-semibold font-serif text-deep tracking-tight">
             Verified Alumni Mentors
           </h1>
-          <p className="text-xs sm:text-sm text-stone-500 mt-1 max-w-xl">
+          <p className="text-sm text-body mt-1.5 max-w-xl">
             Semantic and skill-based hybrid ranking pairs you with verified alumni mentors while enforcing capacity limits.
           </p>
         </div>
@@ -204,13 +222,13 @@ export function MentorDiscoveryView({
             className={`px-3.5 py-2 rounded-xl border text-xs flex items-center gap-2 ${
               hasReachedLimit
                 ? "bg-rose-50 text-rose-800 border-rose-200"
-                : "bg-white text-stone-700 border-stone-200 shadow-2xs"
+                : "bg-white text-deep border-[#E6DDD0]"
             }`}
           >
             <Clock className={`w-4 h-4 ${hasReachedLimit ? "text-rose-600" : "text-primary-600"}`} />
             <div>
               <span className="font-semibold">Pending Requests: </span>
-              <span className="font-mono font-bold">
+              <span className="font-mono font-bold tabular-nums">
                 {pendingCount} / {maxPendingAllowed}
               </span>
             </div>
@@ -220,11 +238,11 @@ export function MentorDiscoveryView({
 
       {/* Throttling Warning Notice if Limit Reached */}
       {hasReachedLimit && (
-        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-3 shadow-2xs">
-          <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+        <div className="p-4 rounded-2xl bg-[#FAF4EC] border border-[#E6DDD0] text-deep text-xs flex items-start gap-3">
+          <AlertCircle className="w-4 h-4 text-primary-600 shrink-0 mt-0.5" />
           <div>
-            <p className="font-bold">Pending Request Limit Reached ({maxPendingAllowed})</p>
-            <p className="text-amber-800 mt-0.5">
+            <p className="font-semibold">Pending Request Limit Reached ({maxPendingAllowed})</p>
+            <p className="text-body mt-0.5">
               To respect mentor time and prevent spam, you can have a maximum of {maxPendingAllowed} active pending requests at once. Please wait for mentors to reply before requesting additional introductions.
             </p>
           </div>
@@ -234,17 +252,17 @@ export function MentorDiscoveryView({
       {/* =====================================================================
           SEARCH & INDUSTRY FILTER CONTROLS
       ====================================================================== */}
-      <div className="bg-white rounded-2xl border border-stone-200/90 p-4 shadow-xs space-y-3">
+      <div className="bg-white rounded-2xl border border-[#E6DDD0] p-4 shadow-[0_1px_2px_rgba(34,20,43,0.04)] space-y-3">
         <div className="flex flex-col sm:flex-row gap-3">
           {/* Search bar */}
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search by mentor name, company, job title, or skill..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 focus:outline-hidden focus:ring-1 focus:ring-primary-600"
+              className="w-full pl-10 pr-4 py-2 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-xs text-deep placeholder:text-muted focus:outline-hidden focus:border-primary-600"
             />
           </div>
 
@@ -255,10 +273,10 @@ export function MentorDiscoveryView({
                 key={ind.value}
                 type="button"
                 onClick={() => setSelectedIndustry(ind.value)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   selectedIndustry === ind.value
-                    ? "bg-primary-600 text-white shadow-2xs"
-                    : "bg-stone-100 text-stone-600 hover:bg-stone-200/70"
+                    ? "bg-deep text-parchment"
+                    : "bg-[#FAF6F0] border border-[#E6DDD0] text-body hover:bg-[#FAF4EC] hover:text-deep"
                 }`}
               >
                 {ind.label}
@@ -267,7 +285,7 @@ export function MentorDiscoveryView({
           </div>
         </div>
 
-        <div className="flex items-center justify-between text-[11px] text-stone-600 font-mono pt-2 border-t border-stone-100">
+        <div className="flex items-center justify-between text-[11px] text-muted pt-2 border-t border-[#EFE7DA] tabular-nums">
           <span>
             Showing {mentors.length} of {total} available mentors
           </span>
@@ -335,9 +353,8 @@ export function MentorDiscoveryView({
                     </div>
 
                     {/* Match Score Badge */}
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold font-mono bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
-                      <Sparkles className="w-3 h-3 text-emerald-600" />
-                      Score: {(mentor.score <= 1 ? mentor.score : mentor.score / 100).toFixed(2)}
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#FAF4EC] text-deep border border-[#E6DDD0] tabular-nums shrink-0">
+                      Match {(mentor.score <= 1 ? mentor.score : mentor.score / 100).toFixed(2)}
                     </span>
                   </div>
 
@@ -424,22 +441,25 @@ export function MentorDiscoveryView({
           })}
         </div>
       ) : (
-        <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center max-w-md mx-auto shadow-xs">
-          <Filter className="w-8 h-8 text-stone-400 mx-auto mb-2" />
-          <h3 className="text-sm font-bold text-stone-900 mb-1">No Mentors Found</h3>
-          <p className="text-xs text-stone-500 mb-4">
+        <div className="bg-white rounded-2xl border border-[#E6DDD0] p-8 sm:p-10 text-center max-w-md mx-auto space-y-2 shadow-[0_1px_2px_rgba(34,20,43,0.03)]">
+          <h3 className="text-lg font-semibold font-serif text-deep">
+            No mentors found
+          </h3>
+          <p className="text-xs text-body leading-relaxed">
             No verified alumni mentors match your current search or industry filters. Try broadening your criteria.
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              setSearch("");
-              setSelectedIndustry("all");
-            }}
-            className="px-3.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-medium text-stone-700"
-          >
-            Clear Filters
-          </button>
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setSelectedIndustry("all");
+              }}
+              className="px-4 py-2 rounded-full bg-[#FAF6F0] border border-[#E6DDD0] hover:bg-[#FAF4EC] text-xs font-medium text-deep cursor-pointer"
+            >
+              Clear filters
+            </button>
+          </div>
         </div>
       )}
 
@@ -458,119 +478,84 @@ export function MentorDiscoveryView({
         )}
       </div>
 
-      {/* =====================================================================
-          REQUEST INTRO MODAL
-      ====================================================================== */}
-      {activeMentor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl border border-stone-200 max-w-lg w-full p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-stone-900">
-                  Request Introduction to {activeMentor.name}
-                </h3>
-                <p className="text-xs text-stone-500">
-                  {activeMentor.jobTitle} &bull; {activeMentor.company}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveMentor(null)}
-                className="text-stone-400 hover:text-stone-600"
+      {/* Multi-Step Request Intro Modal */}
+      <MultiStepModal
+        isOpen={Boolean(activeMentor)}
+        onClose={() => !isSubmitting && setActiveMentor(null)}
+        title={
+          activeMentor
+            ? `Request introduction to ${activeMentor.name}`
+            : "Request mentorship intro"
+        }
+        subtitle={
+          activeMentor
+            ? `${activeMentor.jobTitle} · ${activeMentor.company}`
+            : undefined
+        }
+        steps={INTRO_REQUEST_STEPS}
+        currentStep={introStep}
+        onStepChange={handleIntroStepChange}
+        canProceed={!hasReachedLimit && !modalFeedback?.success}
+        isSubmitting={isSubmitting}
+        submitLabel="Send request"
+        onSubmit={handleSubmitIntro}
+        error={modalFeedback?.error || null}
+        successMessage={modalFeedback?.success ? modalFeedback.message : null}
+        maxWidthClass="max-w-lg"
+      >
+        {activeMentor && introStep === 0 && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-deep">
+                Brief introductory note *
+              </label>
+              <span className="text-[11px] text-muted font-mono tabular-nums">
+                {introNote.length} / 1000
+              </span>
+            </div>
+            <textarea
+              rows={5}
+              required
+              maxLength={1000}
+              placeholder="Share what career milestone, project architecture, or role preparation you hope to explore together..."
+              value={introNote}
+              onChange={(e) => setIntroNote(e.target.value)}
+              className="w-full p-3.5 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-xs text-deep leading-relaxed focus:bg-white focus:outline-none focus:border-primary-600"
+            />
+            <div className="flex items-center justify-between text-[11px] text-muted pt-1">
+              <span>Be concise and specific about your goals.</span>
+              <Link
+                href={`/profile/${activeMentor.mentorId}`}
+                target="_blank"
+                className="text-primary-700 hover:text-deep inline-flex items-center gap-1 font-medium"
               >
-                <X className="w-5 h-5" />
-              </button>
+                <span>Full profile</span>
+                <ExternalLink className="w-3 h-3" />
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {activeMentor && introStep === 1 && (
+          <div className="space-y-4">
+            <div className="p-4 rounded-xl bg-[#FAF6F0] border border-[#E6DDD0] space-y-1.5">
+              <p className="text-xs font-medium text-muted">
+                Introduction preview
+              </p>
+              <p className="text-xs text-deep leading-relaxed whitespace-pre-wrap">
+                &ldquo;{introNote}&rdquo;
+              </p>
             </div>
 
-            {modalFeedback?.success ? (
-              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-3">
-                <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
-                <p className="text-sm font-bold text-emerald-900">Introduction Sent!</p>
-                <p className="text-xs text-emerald-800 leading-relaxed">
-                  {modalFeedback.message}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveMentor(null)}
-                  className="px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800"
-                >
-                  Close
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmitIntro} className="space-y-4">
-                {modalFeedback?.error && (
-                  <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 flex items-start gap-2 text-xs text-rose-700">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{modalFeedback.error}</span>
-                  </div>
-                )}
-
-                <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-600 flex items-start gap-2">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>
-                    Your request is bounded by institutional rules. Alumni personal contact details remain shielded. Once accepted, you will collaborate via scoped sessions.
-                  </span>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-stone-800 mb-1.5 flex items-center justify-between">
-                    <span>Brief Introductory Note *</span>
-                    <span className="text-[11px] text-stone-400 font-mono font-normal">
-                      {introNote.length} / 1000
-                    </span>
-                  </label>
-                  <textarea
-                    rows={4}
-                    required
-                    maxLength={1000}
-                    placeholder="Hello! I would value your guidance and career mentorship on preparing for technical roles and industry growth..."
-                    value={introNote}
-                    onChange={(e) => setIntroNote(e.target.value)}
-                    className="w-full p-3 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 leading-relaxed focus:outline-hidden focus:ring-1 focus:ring-primary-600"
-                  />
-                  <p className="text-[11px] text-stone-400 mt-1">
-                    Explain what specific mentorship advice or topic you hope to explore together.
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-stone-100">
-                  <Link
-                    href={`/profile/${activeMentor.mentorId}`}
-                    target="_blank"
-                    className="text-xs text-primary-600 hover:underline flex items-center gap-1 font-medium"
-                  >
-                    <span>View Full Profile</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </Link>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setActiveMentor(null)}
-                      className="px-4 py-2 rounded-lg border border-stone-200 text-xs font-medium text-stone-600 hover:bg-stone-50"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isSubmitting || !introNote.trim() || hasReachedLimit}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors shadow-2xs"
-                    >
-                      {isSubmitting ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      )}
-                      Send Request
-                    </button>
-                  </div>
-                </div>
-              </form>
-            )}
+            <div className="p-3.5 rounded-xl bg-[#FAF4EC] border border-[#E6DDD0] text-xs text-body flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-primary-600 shrink-0 mt-0.5" />
+              <span>
+                Your request is governed by institutional capacity limits. Alumni personal contact details remain strictly private inside Alma.
+              </span>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </MultiStepModal>
     </div>
   );
 }

@@ -979,9 +979,12 @@ export async function acceptMentorshipRequest(requestId: string): Promise<{
 
       // Trigger path revalidations
       revalidatePath("/mentor");
+      revalidatePath("/mentor/dashboard");
       revalidatePath("/mentor/requests");
       revalidatePath("/mentor/mentees");
       revalidatePath("/mentor/profile");
+      revalidatePath("/student/dashboard");
+      revalidatePath("/student/mentorship");
       revalidatePath("/dashboard");
 
       return {
@@ -1044,7 +1047,10 @@ export async function declineMentorshipRequest(requestId: string): Promise<{
     }
 
     revalidatePath("/mentor");
+    revalidatePath("/mentor/dashboard");
     revalidatePath("/mentor/requests");
+    revalidatePath("/student/dashboard");
+    revalidatePath("/student/mentorship");
 
     return {
       success: true,
