@@ -138,9 +138,7 @@ export function StudentChatView({
 
   // Auto-Sync & Pusher setup follows below
 
-  // =========================================================================
   // PUSHER REAL-TIME WEBSOCKET SUBSCRIPTION & MEMORY LEAK CLEANUP
-  // =========================================================================
   useEffect(() => {
     const channelName = `private-chat-${mentorshipId}`;
     const pusher = getPusherClient();
@@ -204,9 +202,7 @@ export function StudentChatView({
     };
   }, [mentorshipId]);
 
-  // =========================================================================
   // AUTO-SYNC POLLING FALLBACK (Ensures instant sync when websocket is offline)
-  // =========================================================================
   useEffect(() => {
     let isMounted = true;
     const pollInterval = isConnected ? 12000 : 3500;
@@ -228,9 +224,7 @@ export function StudentChatView({
     };
   }, [mentorshipId, isConnected]);
 
-  // =========================================================================
   // FILE ATTACHMENT SELECTION (Local first, upload on send)
-  // =========================================================================
   const stageAttachmentFile = (file: File) => {
     if (file.size > 10 * 1024 * 1024) {
       alert("File size exceeds 10MB limit.");
@@ -271,9 +265,7 @@ export function StudentChatView({
     };
   }, [pendingAttachment?.previewUrl]);
 
-  // =========================================================================
   // EDIT & DELETE HANDLERS
-  // =========================================================================
   const handleStartEdit = (msg: ChatMessageItem) => {
     if (!isMessageWithinEditWindow(msg.createdAt)) {
       alert(`Messages can only be edited within ${CHAT_MESSAGE_EDIT_WINDOW_MINUTES} minutes of sending.`);
@@ -323,9 +315,7 @@ export function StudentChatView({
     }
   };
 
-  // =========================================================================
   // OPTIMISTIC MESSAGE TRANSMISSION + UPLOAD
-  // =========================================================================
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (isSending) return;
