@@ -356,9 +356,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
 
   return (
     <div className="max-w-[1440px] mx-auto space-y-6">
-      {/* =====================================================================
-          HEADER HERO WITH BANNER & OVERLAPPING AVATAR
-      ====================================================================== */}
+      {/*HEADER HERO WITH BANNER & OVERLAPPING AVATAR*/}
       <section className="alma-enter bg-white rounded-2xl border border-[#E6DDD0] overflow-hidden shadow-[0_1px_2px_rgba(34,20,43,0.04)]">
         <div className="relative">
           <ImageUpload
@@ -567,9 +565,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
         </div>
       </section>
 
-      {/* =====================================================================
-          READ-ONLY STATS ROW (CAPACITY, SESSIONS, AVERAGE RATING)
-      ====================================================================== */}
+      {/*READ-ONLY STATS ROW*/}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {/* Active Mentees / Capacity */}
         <div className="bg-white rounded-2xl border border-stone-200/90 p-5 shadow-xs flex flex-col justify-between">
@@ -701,9 +697,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
         </div>
       </section>
 
-      {/* =====================================================================
-          EXPERIENCE TIMELINE WITH CIRCULAR NODES & DYNAMIC DURATION
-      ====================================================================== */}
+      {/*EXPERIENCE TIMELINE WITH CIRCULAR NODES & DYNAMIC DURATION*/}
       <section className="bg-white rounded-2xl border border-stone-200/90 p-6 shadow-xs">
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -818,9 +812,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
         )}
       </section>
 
-      {/* =====================================================================
-          MANAGEMENT CARDS: SKILLS, MENTORSHIP AREAS & FEATURED WORK
-      ====================================================================== */}
+      {/*MANAGEMENT CARDS: SKILLS, MENTORSHIP AREAS & FEATURED WORK*/}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* 1. MENTORSHIP AREAS CARD */}
         <div className="bg-white rounded-2xl border border-stone-200/90 p-6 shadow-xs">
@@ -1036,9 +1028,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
         )}
       </section>
 
-      {/* =====================================================================
-          MODALS: ADD AREA, ADD EXPERIENCE, ADD WORK
-      ====================================================================== */}
+      {/*MODALS: ADD AREA, ADD EXPERIENCE, ADD WORK*/}
       {showAddAreaModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-xs">
           <div className="bg-white rounded-2xl border border-stone-200 max-w-md w-full p-6 shadow-xl space-y-4">

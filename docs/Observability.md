@@ -44,3 +44,22 @@ Loki labels are deliberately limited to `app`, `env`, `level`, and `category`. I
 - **400:** check that the configured URL is the stack's Loki endpoint and inspect recent stderr diagnostics for payload-size drops.
 - **No logs in Explore:** confirm deployment variables are set, select the matching `env`, and allow up to the configured flush interval. Inspect host stdout/stderr for `LOKI_PUSH_*`, `LOKI_QUEUE_OVERFLOW`, or `LOKI_EVENT_TOO_LARGE` diagnostics.
 - **Readiness is healthy but pushes fail:** `/ready` checks the Loki endpoint only. It intentionally does not use `/loki/api/v1/labels`, which requires a separate `logs:read` scope.
+
+---
+
+## App-Wide Error Capture, Auth Logging & Latency Telemetry
+
+Beyond Grafana Cloud Loki forwarding inside [`writeSystemLog()`](../src/lib/models/SystemLog.ts), Alma wires automated telemetry across Next.js App Router API handlers:
+
+1. **System Admin Health & Diagnostics (`GET /api/admin/health` & `/admin/health`):**
+   - [`src/lib/admin-health.ts`](../src/lib/admin-health.ts) (`collectAdminHealthSnapshot`) runs parallel live probes for MongoDB Atlas (`db.stats()` + ping), Upstash Redis, FastAPI BGE ML service, Resend configuration, Cloudinary (`cloudinary.api.ping()`), Pusher configuration, and Grafana Cloud Loki (`/ready`), alongside Node runtime memory and Render deployment metadata.
+   - [`src/app/api/admin/health/route.ts`](../src/app/api/admin/health/route.ts) restricts live health snapshots strictly to `isAdminRole`, disables caching (`no-store`), returns `503` when `overallStatus === "critical"`, and wraps execution with `withRouteLatency()`.
+2. **Global Unhandled Route Exception Capture ([`src/instrumentation.ts`](../src/instrumentation.ts) + [`src/lib/api-error-logging.ts`](../src/lib/api-error-logging.ts)):**
+   - `onRequestError` captures unhandled exceptions escaping Node.js Route Handlers (`context.routeType === "route"`), extracts a safe `x-request-id` and verified cookie actor context (omitting `/auth/*` actors), redacts credentials via `sanitizeStructuredLogPayload`, deduplicates per error object via `WeakSet`, and persists `API_UNEXPECTED_EXCEPTION` records into `system_logs` + Loki without altering response codes.
+   - Expected client `4xx` / `ZodError` validations are intentionally skipped by `isExpectedApiClientError()`.
+3. **Structured Auth Event Auditing ([`src/lib/auth-event-logger.ts`](../src/lib/auth-event-logger.ts)):**
+   - `recordAuthEvent()` writes credential-free audit events (`AUTH_LOGIN_SUCCEEDED`, `AUTH_LOGIN_INVALID_CREDENTIALS`, `AUTH_LOGIN_ACCESS_DENIED`, `AUTH_LOGIN_RATE_LIMITED`, `AUTH_LOGOUT_SUCCEEDED`, `AUTH_LOGOUT_FAILED`, `AUTH_PASSWORD_RESET_*`, `AUTH_SESSION_ACCESS_REJECTED`, `AUTH_SESSION_REFRESH_REJECTED`) to `system_logs` with `category: "auth"`.
+4. **API Latency & Load-Test Benchmarks ([`src/lib/latency.ts`](../src/lib/latency.ts) & [`scripts/loadtest.mjs`](../scripts/loadtest.mjs)):**
+   - `withRouteLatency()` wraps Route Handlers with both `withApiErrorLogging` and non-blocking `recordPassiveApiTiming()`, persisting passive sample durations to `api_latency_metrics` (7-day MongoDB TTL).
+   - Aggregated `min` / `avg` / `p50` / `p95` / `p99` / `max` metrics and `scripts/loadtest.mjs` benchmark runs (`load_test_runs`) are surfaced to System Administrators on `/admin/security` via [`src/actions/admin-performance.ts`](../src/actions/admin-performance.ts).
+5. **Cross-References:** See [`SECURITY_RBAC.md`](./SECURITY_RBAC.md) for security event enforcement and [`performance.md`](./performance.md) §7 for latency benchmarks.

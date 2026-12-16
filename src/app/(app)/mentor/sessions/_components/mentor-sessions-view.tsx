@@ -618,9 +618,7 @@ export function MentorSessionsView({
         }}
       />
 
-      {/* =====================================================================
-          MANAGE SESSION MATERIALS & PREPARATION NOTES MODAL
-      ====================================================================== */}
+      {/*MANAGE SESSION MATERIALS & PREPARATION NOTES MODAL*/}
       {editingSession && (
         <ModalPortal>
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-deep/35 backdrop-blur-sm">
