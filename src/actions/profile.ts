@@ -73,7 +73,9 @@ export async function updateAvatarUrl(url: string, newPublicId?: string) {
     if (!caller) return { success: false, error: "Authentication required" };
     const userId = caller.userId;
 
-    const existingUser = await User.findById(userId).select("role studentProfile mentorProfile").lean();
+    const existingUser = await User.findById(userId)
+      .select("role institutionId studentProfile mentorProfile")
+      .lean();
     if (!existingUser) return { success: false, error: "User record not found" };
     const oldPublicId =
       existingUser?.studentProfile?.avatarPublicId ||
@@ -107,6 +109,11 @@ export async function updateAvatarUrl(url: string, newPublicId?: string) {
         ? MentorProfile.findOneAndUpdate({ userId }, { $set: standalonePayload }, { upsert: true })
         : StudentProfile.findOneAndUpdate({ userId }, { $set: standalonePayload }, { upsert: true }),
     ]);
+
+    if (mentorRole) {
+      await invalidateMentorDirectoryCache(existingUser.institutionId || caller.institutionId);
+      revalidatePath("/student/mentors");
+    }
 
     revalidatePath("/student/profile");
     revalidatePath("/mentor/profile");

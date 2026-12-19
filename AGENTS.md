@@ -344,7 +344,7 @@ Connection (`src/lib/db.ts`): cached on `global.mongooseCache`; `maxPoolSize: 25
 ## 9. Caching, Keys, Channels, Storage & Observability
 
 - **Redis Keys (`src/lib/redis.ts` + callers):**
-  - `mentors:base_directory:v2:${institutionId || "all"}` (TTL `REDIS_MENTORS_CACHE_TTL_SECONDS`, `30s` if empty)
+  - `mentors:base_directory:v3:${institutionId || "all"}` (TTL `REDIS_MENTORS_CACHE_TTL_SECONDS`, `30s` if empty)
   - `officer:dashboard:${institutionId}` (TTL `REDIS_OFFICER_DASHBOARD_CACHE_TTL_SECONDS`)
   - `analytics:student:${studentId}` (TTL `REDIS_STUDENT_ANALYTICS_CACHE_TTL_SECONDS`)
   - `otp:${purpose}:${email}` (+ `:attempts`, `:used`) — TTL `REDIS_OTP_TTL_SECONDS` (`300s` for admin 2FA)
@@ -420,4 +420,6 @@ cd backend && pytest                         # Requires pytest + httpx (not in r
 | Date | Commit / Ref | Summary |
 |---|---|---|
 | `2026-12-19` | `f23c86e` (`ayush`) | Replaced stale `AGENTS.md` body with complete file-by-file codebase reference (preserving `nextjs-agent-rules` block, Immutable System Invariants, and Next.js/UI conventions) and removed duplicate `PROJECT_CONTEXT.md`. |
-| `2026-12-19` | working tree (`ayush`) | Fixed §11 security/bug items #1, #2, #3, #4, #5, #6 (Render/flag fail-closed), #7a/#7b/#7d/#7e/#7f/#7g, and #8b (left #7c and #8a unchanged). Added explicit verified flags to demo/seed mentor fixtures and recommendation test inputs; documented `ALMA_ML_INTERNAL_SECRET` in `.env.example`. |
+| `2026-12-19` | `7b617c0` (`ayush`) | Fixed §11 security/bug items #1, #2, #3, #4, #5, #6 (Render/flag fail-closed), #7a/#7b/#7d/#7e/#7f/#7g, and #8b (left #7c and #8a unchanged). Added explicit verified flags to demo/seed mentor fixtures and recommendation test inputs; documented `ALMA_ML_INTERNAL_SECRET` in `.env.example`. |
+| `2026-12-19` | working tree (`ayush`) | Replaced `"View all"` / `.slice()` truncation across all task/milestone cards (`student-dashboard-view`, `mentor-dashboard-view`, `mentee-report-modal`, `student-mentorship-hub-view` Overview) with fixed 4-row scrollable containers using `.alma-thin-scroll` in `src/app/globals.css`. |
+| `2026-12-19` | working tree (`ayush`) | Restored mentor `avatarUrl` in discovery cards (`dal.ts` cache bumped `v2 -> v3`, `student/mentors/page.tsx`, `MentorCard` with initials fallback on missing/failed image, `api/v1/mentors/discovery`, and cache invalidation in `profile.ts:updateAvatarUrl`). |

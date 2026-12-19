@@ -302,7 +302,10 @@ export function MenteeReportModal({
               </div>
 
               {filteredTasks.length > 0 ? (
-                <div className="divide-y divide-[#EFE7DA]">
+                <div
+                  key={taskFilter}
+                  className="h-[256px] overflow-y-auto overflow-x-hidden overscroll-contain alma-thin-scroll pr-1 divide-y divide-[#EFE7DA]"
+                >
                   {filteredTasks.map((task) => {
                     const isMissed = !task.completed && isTaskExpired(task.dueDate);
                     const dateLabel = task.completed
@@ -350,15 +353,20 @@ export function MenteeReportModal({
                   })}
                 </div>
               ) : (
-                <p className="py-8 text-center text-xs text-muted">
-                  {taskFilter === "completed"
-                    ? "No completed milestones yet."
-                    : taskFilter === "missed"
-                    ? "No missed deadlines."
-                    : taskFilter === "ongoing"
-                    ? "No ongoing tasks right now."
-                    : "No milestones assigned to this mentee yet."}
-                </p>
+                <div
+                  key={taskFilter}
+                  className="h-[256px] flex items-center justify-center text-center text-xs text-muted"
+                >
+                  <p>
+                    {taskFilter === "completed"
+                      ? "No completed milestones yet."
+                      : taskFilter === "missed"
+                      ? "No missed deadlines."
+                      : taskFilter === "ongoing"
+                      ? "No ongoing tasks right now."
+                      : "No milestones assigned to this mentee yet."}
+                  </p>
+                </div>
               )}
             </div>
           )}

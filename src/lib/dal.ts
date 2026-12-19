@@ -211,6 +211,7 @@ export interface CachedMentorBase {
   id: string;
   mentorId: string;
   name: string;
+  avatarUrl?: string;
   company: string;
   jobTitle: string;
   industry: string;
@@ -231,7 +232,7 @@ export interface CachedMentorBase {
   institutionId?: string;
 }
 
-export const MENTORS_DIRECTORY_CACHE_KEY = "mentors:base_directory:v2";
+export const MENTORS_DIRECTORY_CACHE_KEY = "mentors:base_directory:v3";
 const DIRECTORY_VERSION_CACHE_KEY = "mentors:base_directory:version";
 
 const globalForDal = globalThis as typeof globalThis & {
@@ -294,10 +295,11 @@ export async function getBaseMentorDirectory(institutionId?: string): Promise<Ca
 
     // Strictly filter for alumni who are verified by an alumni officer
     const verifiedUsers = (await User.find(userFilter)
-      .select("_id name institutionId mentorProfile")
+      .select("_id name avatarUrl institutionId mentorProfile")
       .lean()) as unknown as Array<{
         _id: unknown;
         name?: string;
+        avatarUrl?: string;
         institutionId?: string;
         mentorProfile?: Record<string, unknown>;
       }>;
@@ -344,6 +346,7 @@ export async function getBaseMentorDirectory(institutionId?: string): Promise<Ca
   }).lean()) as unknown as Array<{
     _id: unknown;
     userId: unknown;
+    avatarUrl?: string;
     company?: string;
     jobTitle?: string;
     industry?: string;
@@ -441,10 +444,22 @@ export async function getBaseMentorDirectory(institutionId?: string): Promise<Ca
           }
         : undefined;
 
+      const resolvedAvatarUrl =
+        (typeof standalone?.avatarUrl === "string" && standalone.avatarUrl.trim()
+          ? standalone.avatarUrl.trim()
+          : undefined) ||
+        (typeof embedded?.avatarUrl === "string" && embedded.avatarUrl.trim()
+          ? embedded.avatarUrl.trim()
+          : undefined) ||
+        (typeof userDoc.avatarUrl === "string" && userDoc.avatarUrl.trim()
+          ? userDoc.avatarUrl.trim()
+          : undefined);
+
       return {
         id: String(standalone?._id || userDoc._id),
         mentorId: mentorUserId,
         name: userDoc.name || "Alumni Mentor",
+        ...(resolvedAvatarUrl ? { avatarUrl: resolvedAvatarUrl } : {}),
         company: (standalone?.company || embedded?.company || "Independent") as string,
         jobTitle: (standalone?.jobTitle || embedded?.jobTitle || "Mentor") as string,
         industry: (standalone?.industry || embedded?.industry || "Technology") as string,

@@ -158,6 +158,7 @@ export const GET = withRouteLatency("/api/v1/mentors/discovery", "GET", async (r
       id: m.mentorId,
       mentorId: m.mentorId,
       name: m.name,
+      ...(m.avatarUrl ? { avatarUrl: m.avatarUrl } : {}),
       company: m.company || "Independent",
       jobTitle: m.jobTitle || "Mentor",
       industry: m.industry || "Technology",
