@@ -222,7 +222,6 @@ export function MentorDashboardView({
   const [processingRequestId, setProcessingRequestId] = useState<string | null>(null);
   const [checkedPrereqs, setCheckedPrereqs] = useState<Record<number, boolean>>({});
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [showAllTasks, setShowAllTasks] = useState(false);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   // Inline quick-add task state
@@ -699,8 +698,6 @@ export function MentorDashboardView({
     [sessions, nowMs]
   );
 
-  const visibleTasks = showAllTasks ? displayedTasks : displayedTasks.slice(0, 3);
-  const hasMoreTasks = displayedTasks.length > 3;
   const showQuickTaskOptions = isQuickAddExpanded || quickTaskTitle.trim().length > 0;
 
   const workspaceTabs: Array<{
@@ -1286,10 +1283,7 @@ export function MentorDashboardView({
                       <button
                         key={tab}
                         type="button"
-                        onClick={() => {
-                          setTaskTab(tab);
-                          setShowAllTasks(false);
-                        }}
+                        onClick={() => setTaskTab(tab)}
                         className={`min-h-[44px] py-2.5 text-xs border-b-2 -mb-px transition-colors cursor-pointer tabular-nums inline-flex items-center gap-1.5 ${
                           active
                             ? tab === "missed" && count > 0
@@ -1319,8 +1313,11 @@ export function MentorDashboardView({
 
                 <div className="p-5 sm:p-6 pt-3 space-y-3">
                   {displayedTasks.length > 0 ? (
-                    <div key={taskTab} className="alma-step-enter divide-y divide-[#EFE7DA]">
-                      {visibleTasks.map((task) => {
+                    <div
+                      key={taskTab}
+                      className="alma-step-enter h-[276px] overflow-y-auto overflow-x-hidden overscroll-contain alma-thin-scroll pr-1 divide-y divide-[#EFE7DA]"
+                    >
+                      {displayedTasks.map((task) => {
                         const isToggling = togglingId === task.id;
                         const isMissed =
                           taskTab === "missed" ||
@@ -1428,7 +1425,10 @@ export function MentorDashboardView({
                       })}
                     </div>
                   ) : (
-                    <div key={taskTab} className="alma-step-enter py-8 text-center space-y-1">
+                    <div
+                      key={taskTab}
+                      className="alma-step-enter h-[276px] flex flex-col items-center justify-center text-center space-y-1"
+                    >
                       <p className="text-sm font-medium font-serif text-deep">
                         {taskTab === "ongoing"
                           ? "Nothing queued right now"
@@ -1443,20 +1443,6 @@ export function MentorDashboardView({
                           ? "Finished items move here."
                           : "All deadlines are currently on track."}
                       </p>
-                    </div>
-                  )}
-
-                  {hasMoreTasks && (
-                    <div className="pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setShowAllTasks((v) => !v)}
-                        className={ACTION_LINK_CLASS}
-                      >
-                        {showAllTasks
-                          ? "Show fewer"
-                          : `View all (${displayedTasks.length})`}
-                      </button>
                     </div>
                   )}
 

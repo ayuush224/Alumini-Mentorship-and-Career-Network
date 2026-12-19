@@ -121,6 +121,7 @@ export async function GET(request: NextRequest) {
     if (
       !dbUser ||
       (dbUser as { isDeleted?: boolean }).isDeleted === true ||
+      (dbUser as { isSuspended?: boolean }).isSuspended === true ||
       (dbUser as { terminationStatus?: string }).terminationStatus === "pending_termination"
     ) {
       return NextResponse.json({ error: "Invalid session" }, { status: 401 });

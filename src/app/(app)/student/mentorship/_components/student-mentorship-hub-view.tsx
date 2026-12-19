@@ -1137,8 +1137,8 @@ export function StudentMentorshipHubView({
 
               {/* Pending Tasks Shown First */}
               {activeTasks.length > 0 || current.completedTasks.length > 0 ? (
-                <div className="space-y-2.5">
-                  {activeTasks.slice(0, 4).map((task) => {
+                <div className="h-[288px] overflow-y-auto overflow-x-hidden overscroll-contain alma-thin-scroll pr-1 space-y-2.5">
+                  {activeTasks.map((task) => {
                     const isMissed = task.dueDate ? isTaskExpired(task.dueDate) : false;
                     const isSaving = togglingTaskId === task.id;
                     return (
@@ -1184,7 +1184,7 @@ export function StudentMentorshipHubView({
                     );
                   })}
 
-                  {current.completedTasks.slice(0, 2).map((task) => (
+                  {current.completedTasks.map((task) => (
                     <div
                       key={task.id}
                       className="p-3 rounded-2xl bg-emerald-50/45 border border-emerald-200/60 flex items-start gap-2.5"
@@ -1202,9 +1202,11 @@ export function StudentMentorshipHubView({
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-stone-500 py-6 text-center bg-stone-50 rounded-2xl border border-stone-100">
-                  No milestones assigned yet by {current.mentorName}.
-                </p>
+                <div className="h-[288px] flex items-center justify-center text-center bg-stone-50 rounded-2xl border border-stone-100 px-4">
+                  <p className="text-xs text-stone-500">
+                    No milestones assigned yet by {current.mentorName}.
+                  </p>
+                </div>
               )}
             </div>
 

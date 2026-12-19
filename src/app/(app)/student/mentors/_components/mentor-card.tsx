@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import Image from "next/image";
 import {
   Send,
   Check,
@@ -16,6 +17,7 @@ export interface Mentor {
   id: string;
   mentorId: string;
   name: string;
+  avatarUrl?: string;
   company: string;
   jobTitle: string;
   industry: string;
@@ -65,7 +67,9 @@ export function MentorCard({
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [isSent, setIsSent] = useState(mentor.hasPendingRequest || false);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
+  const showAvatarImage = Boolean(mentor.avatarUrl && failedAvatarUrl !== mentor.avatarUrl);
   const displayName = maskName(mentor.name);
   const initials = getInitials(mentor.name);
   const visibleTags = mentor.expertiseTags.slice(0, 3);
@@ -101,19 +105,43 @@ export function MentorCard({
       <div>
         <div className="flex items-start justify-between gap-3 mb-3">
           <div className="flex items-center gap-3">
-            {/* Monogram Squircle */}
+            {/* Avatar Image (with Monogram Squircle Fallback) */}
             {onViewProfile ? (
               <button
                 type="button"
                 onClick={() => onViewProfile(mentor)}
-                className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#E6DDD0] bg-[#EFE7DA] text-sm font-serif font-semibold text-deep transition-colors hover:border-primary-500 hover:bg-[#FAF4EC]"
+                className="relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-[#E6DDD0] bg-[#EFE7DA] text-sm font-serif font-semibold text-deep transition-colors hover:border-primary-500 hover:bg-[#FAF4EC]"
                 title={`View ${mentor.name}'s full profile`}
               >
-                {initials}
+                {showAvatarImage ? (
+                  <Image
+                    src={mentor.avatarUrl as string}
+                    alt={mentor.name}
+                    fill
+                    sizes="44px"
+                    unoptimized={Boolean(mentor.avatarUrl?.startsWith("data:"))}
+                    className="object-cover"
+                    onError={() => setFailedAvatarUrl(mentor.avatarUrl ?? null)}
+                  />
+                ) : (
+                  initials
+                )}
               </button>
             ) : (
-              <div className="w-11 h-11 rounded-xl bg-[#EFE7DA] border border-[#E6DDD0] flex items-center justify-center text-deep font-serif font-semibold text-sm shrink-0">
-                {initials}
+              <div className="relative w-11 h-11 rounded-xl bg-[#EFE7DA] border border-[#E6DDD0] overflow-hidden flex items-center justify-center text-deep font-serif font-semibold text-sm shrink-0">
+                {showAvatarImage ? (
+                  <Image
+                    src={mentor.avatarUrl as string}
+                    alt={mentor.name}
+                    fill
+                    sizes="44px"
+                    unoptimized={Boolean(mentor.avatarUrl?.startsWith("data:"))}
+                    className="object-cover"
+                    onError={() => setFailedAvatarUrl(mentor.avatarUrl ?? null)}
+                  />
+                ) : (
+                  initials
+                )}
               </div>
             )}
 

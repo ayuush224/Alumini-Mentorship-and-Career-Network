@@ -23,7 +23,12 @@ export const GET = withRouteLatency("/api/v1/me", "GET", async (request: Request
       return res;
     }
     const user = await getUserById(payload.sub);
-    if (!user || (user as { isDeleted?: boolean }).isDeleted === true) {
+    if (
+      !user ||
+      (user as { isDeleted?: boolean }).isDeleted === true ||
+      (user as { isSuspended?: boolean }).isSuspended === true ||
+      (user as { terminationStatus?: string }).terminationStatus === "pending_termination"
+    ) {
       await recordAuthEvent({
         kind: "session_access_rejected",
         requestId,

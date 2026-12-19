@@ -198,9 +198,20 @@ function normalizeTechStack(tags: string[]): string[] {
   return result;
 }
 
+function isVerifiedMentorSession(
+  session: Awaited<ReturnType<typeof verifySessionUser>>
+): session is NonNullable<Awaited<ReturnType<typeof verifySessionUser>>> {
+  return Boolean(
+    session &&
+      isMentorRole(session.role) &&
+      session.isVerified === true &&
+      session.verificationStatus === "verified"
+  );
+}
+
 export async function createJobPost(rawInput: CreateJobInput) {
   const session = await verifySessionUser();
-  if (!session || !isMentorRole(session.role)) {
+  if (!isVerifiedMentorSession(session)) {
     return { error: "Only verified alumni mentors can post jobs." };
   }
 
@@ -245,7 +256,7 @@ export async function createJobPost(rawInput: CreateJobInput) {
 
 export async function updateJobPost(jobId: string, rawInput: CreateJobInput) {
   const session = await verifySessionUser();
-  if (!session || !isMentorRole(session.role)) {
+  if (!isVerifiedMentorSession(session)) {
     return { error: "Unauthorized." };
   }
   if (!mongoose.isValidObjectId(jobId)) {
@@ -303,7 +314,7 @@ export async function updateJobPost(jobId: string, rawInput: CreateJobInput) {
 
 export async function toggleJobPostStatus(jobId: string, status: "active" | "closed") {
   const session = await verifySessionUser();
-  if (!session || !isMentorRole(session.role)) {
+  if (!isVerifiedMentorSession(session)) {
     return { error: "Unauthorized." };
   }
   if (!mongoose.isValidObjectId(jobId)) {
@@ -333,7 +344,7 @@ export async function toggleJobPostStatus(jobId: string, status: "active" | "clo
 
 export async function deleteJobPost(jobId: string) {
   const session = await verifySessionUser();
-  if (!session || !isMentorRole(session.role)) {
+  if (!isVerifiedMentorSession(session)) {
     return { error: "Unauthorized." };
   }
   if (!mongoose.isValidObjectId(jobId)) {
@@ -440,7 +451,7 @@ export async function respondToReferralRequest(rawInput: {
   mentorResponseNote?: string;
 }) {
   const session = await verifySessionUser();
-  if (!session || !isMentorRole(session.role)) {
+  if (!isVerifiedMentorSession(session)) {
     return { error: "Unauthorized." };
   }
 
@@ -529,6 +540,19 @@ export async function getStudentJobFeedData(
   jobs: StudentJobFeedItem[];
   studentDefaults: { resumeUrl?: string; portfolioUrl?: string };
 }> {
+  const session = await verifySessionUser();
+  const sessionInstitution = session?.institutionId || "INST-001";
+  const requestedInstitution = institutionId || "INST-001";
+  if (
+    !session ||
+    !isStudentRole(session.role) ||
+    !mongoose.isValidObjectId(studentId) ||
+    session.userId !== studentId ||
+    sessionInstitution !== requestedInstitution
+  ) {
+    return { jobs: [], studentDefaults: {} };
+  }
+
   await connectDB();
   await backfillLegacyJobExpiry();
 
@@ -646,6 +670,18 @@ export async function getMentorJobsData(
   mentorId: string,
   institutionId: string
 ): Promise<MentorJobPostItem[]> {
+  const session = await verifySessionUser();
+  const sessionInstitution = session?.institutionId || "INST-001";
+  const requestedInstitution = institutionId || "INST-001";
+  if (
+    !isVerifiedMentorSession(session) ||
+    !mongoose.isValidObjectId(mentorId) ||
+    session.userId !== mentorId ||
+    sessionInstitution !== requestedInstitution
+  ) {
+    return [];
+  }
+
   await connectDB();
   await backfillLegacyJobExpiry();
 
