@@ -285,6 +285,8 @@ export async function getBaseMentorDirectory(institutionId?: string): Promise<Ca
       isVerified: true,
       verificationStatus: "verified",
       isDeleted: { $ne: true },
+      isSuspended: { $ne: true },
+      terminationStatus: { $ne: "pending_termination" },
     };
     if (institutionId && institutionId.trim()) {
       userFilter.institutionId = institutionId.trim();

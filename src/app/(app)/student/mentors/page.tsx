@@ -356,6 +356,8 @@ export default async function StudentMentorsPage() {
       mentorId: m.mentorId,
       name: m.name,
       institutionId: resolvedInstitutionId,
+      isVerified: true,
+      verificationStatus: "verified",
       company: m.company,
       jobTitle: m.jobTitle,
       industry: m.industry,

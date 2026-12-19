@@ -27,7 +27,16 @@ router = APIRouter(prefix="/api", tags=["mentors", "embeddings"])
 
 def _verify_internal_secret(request: Request) -> None:
     expected = os.getenv("ALMA_ML_INTERNAL_SECRET", "").strip()
+    require_auth = (
+        os.getenv("RENDER", "").strip().lower() == "true"
+        or os.getenv("ALMA_ML_REQUIRE_AUTH", "").strip().lower() == "true"
+    )
     if not expected:
+        if require_auth:
+            raise HTTPException(
+                status_code=503,
+                detail="Internal service authentication is required but ALMA_ML_INTERNAL_SECRET is not configured.",
+            )
         return
     provided = request.headers.get("x-alma-internal-secret", "")
     if not hmac.compare_digest(provided, expected):

@@ -51,7 +51,14 @@ async function getAuthenticatedStudentId(): Promise<string | null> {
 
 async function getAuthenticatedMentorId(): Promise<string | null> {
   const caller = await getAuthenticatedCaller();
-  if (!caller || !isMentorRole(caller.role)) return null;
+  if (
+    !caller ||
+    !isMentorRole(caller.role) ||
+    caller.isVerified !== true ||
+    caller.verificationStatus !== "verified"
+  ) {
+    return null;
+  }
   return caller.userId;
 }
 
@@ -425,11 +432,17 @@ export async function updateMentorProfile(data: {
     const userId = caller.userId;
 
     const [userRecord, existingCapacity] = await Promise.all([
-      User.findById(userId).select("role institutionId").lean(),
+      User.findById(userId).select("role institutionId isVerified verificationStatus").lean(),
       MentorCapacity.findOne({ mentorId: userId }),
     ]);
     if (!userRecord || !isMentorRole(userRecord.role)) {
       return { success: false, error: "Forbidden: Only mentor accounts can update mentor profiles." };
+    }
+    if (userRecord.isVerified !== true || userRecord.verificationStatus !== "verified") {
+      return {
+        success: false,
+        error: "Forbidden: Only verified alumni mentors can update mentor profiles or availability.",
+      };
     }
 
     const isOfficerLocked = Boolean(
