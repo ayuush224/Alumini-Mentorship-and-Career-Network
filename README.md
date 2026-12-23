@@ -757,7 +757,7 @@ Code quality and interface contracts are enforced through strict continuous veri
 
 ### Automatic Vercel and Render Deployment
 
-The repository deploys the Next.js app from the repository root to Vercel and the FastAPI recommendation service from `backend/` to Render. Render's Blueprint defines the ML service as `alma-ml-recommendations`, so its expected URL is `https://alma-ml-recommendations.onrender.com`.
+The repository deploys the Next.js app from the repository root to Vercel and the FastAPI recommendation service from `backend/` to Render. The production ML service URL is `https://alumini-mentorship-and-career-network-ml.onrender.com`.
 
 The server-side recommendation client resolves its URL in this order: `ALMA_ML_SERVICE_URL` override, `ML_SERVICE_URL` compatibility override, then the Render URL in production. Local development defaults to `http://127.0.0.1:8000`. No `NEXT_PUBLIC` variable is used. Both overrides are optional for the standard deployment.
 

@@ -147,7 +147,7 @@ export async function POST(request: Request) {
       }
     }
 
-    if (role === "alumni" && contentType.includes("multipart/form-data")) {
+    if (role === "alumni") {
       if (!faceCaptureFile || faceCaptureFile.size === 0) {
         return NextResponse.json(
           { error: "Live camera face capture is required for alumni registration." },
