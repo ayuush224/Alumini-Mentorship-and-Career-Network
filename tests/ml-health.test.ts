@@ -59,9 +59,9 @@ test("ALMA_ML_SERVICE_URL takes precedence and missing configuration is explicit
     process.env.VERCEL = "1";
     assert.equal(
       getConfiguredMlServiceUrl(),
-      "https://alma-ml-recommendations.onrender.com"
+      "https://alumini-mentorship-and-career-network-ml.onrender.com"
     );
-    assert.equal(getMlServiceUrl(), "https://alma-ml-recommendations.onrender.com");
+    assert.equal(getMlServiceUrl(), "https://alumini-mentorship-and-career-network-ml.onrender.com");
   } finally {
     if (previousAlmaUrl === undefined) delete process.env.ALMA_ML_SERVICE_URL;
     else process.env.ALMA_ML_SERVICE_URL = previousAlmaUrl;

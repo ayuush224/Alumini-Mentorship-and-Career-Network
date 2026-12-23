@@ -68,7 +68,7 @@ Whenever making ANY change to this repository, update the affected sections of `
 | **Media / Email** | Cloudinary `^2.11.0` (`next-cloudinary` `^7.0.0`), Resend `^6.35.0` | Signed server uploads + signed proxy downloads; Resend logs to `email_dispatch_logs` |
 | **Validation** | Zod `^4.6.7` | Used in `src/lib/config.ts`, selected Route Handlers, and `admin-performance`/`admin-support`/`admin-telemetry`/`feedback`/`jobs` actions |
 | **Observability** | Grafana Cloud Loki (optional) + MongoDB `system_logs` (`30d` TTL) + `api_latency_metrics` (`7d` TTL) | `src/instrumentation.ts` (`onRequestError`) + `withRouteLatency` + `loki-logger.ts` |
-| **ML Sidecar** | Python `3.11.11`, FastAPI, `fastembed==0.9.1`, `onnxruntime`, `numpy`, Pydantic v2, SQLite (WAL) | Render free tier (`render.yaml`, `rootDir: backend`, `region: singapore`, `branch: main`, health `/api/health`) |
+| **ML Sidecar** | Python `3.11.11`, FastAPI, `fastembed==0.9.1`, `onnxruntime`, `numpy`, Pydantic v2, SQLite (WAL) | Render free tier (`render.yaml`, `rootDir: backend`, `region: singapore`, `branch: main`, health `/api/health`); production URL `https://alumini-mentorship-and-career-network-ml.onrender.com` |
 | **Package Mgr** | `pnpm@10.15.1` (`pnpm-workspace.yaml`: `allowBuilds: sharp=false, unrs-resolver=false`, `onlyBuiltDependencies: [esbuild]`) | Node `20+` |
 
 ### Key Config & Scripts
@@ -423,3 +423,4 @@ cd backend && pytest                         # Requires pytest + httpx (not in r
 | `2026-12-19` | `7b617c0` (`ayush`) | Fixed §11 security/bug items #1, #2, #3, #4, #5, #6 (Render/flag fail-closed), #7a/#7b/#7d/#7e/#7f/#7g, and #8b (left #7c and #8a unchanged). Added explicit verified flags to demo/seed mentor fixtures and recommendation test inputs; documented `ALMA_ML_INTERNAL_SECRET` in `.env.example`. |
 | `2026-12-19` | working tree (`ayush`) | Replaced `"View all"` / `.slice()` truncation across all task/milestone cards (`student-dashboard-view`, `mentor-dashboard-view`, `mentee-report-modal`, `student-mentorship-hub-view` Overview) with fixed 4-row scrollable containers using `.alma-thin-scroll` in `src/app/globals.css`. |
 | `2026-12-19` | working tree (`ayush`) | Restored mentor `avatarUrl` in discovery cards (`dal.ts` cache bumped `v2 -> v3`, `student/mentors/page.tsx`, `MentorCard` with initials fallback on missing/failed image, `api/v1/mentors/discovery`, and cache invalidation in `profile.ts:updateAvatarUrl`). |
+| `2026-12-23` | working tree | Updated the production ML service fallback URL to `https://alumini-mentorship-and-career-network-ml.onrender.com` and synchronized the health probe expectation and deployment documentation. |
