@@ -10,6 +10,7 @@ import { Grievance } from "@/lib/models/Grievance";
 import { SupportTicket } from "@/lib/models/AdminOps";
 import { OfficerHeader } from "./_components/officer-header";
 import { OfficerForcePasswordGate } from "./_components/officer-force-password-gate";
+import { PageTransitionStage } from "@/components/shared/page-transition-stage";
 
 
 export default async function OfficerLayout({
@@ -112,7 +113,7 @@ export default async function OfficerLayout({
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-background text-stone-900">
+    <div className="min-h-screen flex flex-col text-deep">
       <OfficerHeader
         user={{
           name: officerName,
@@ -124,7 +125,11 @@ export default async function OfficerLayout({
         unresolvedGrievancesCount={unresolvedGrievancesCount}
         unreadSupportCount={unreadSupportCount}
       />
-      <main className="flex-1 py-8 px-4 sm:px-6">{children}</main>
+      <main className="flex-1 py-6 sm:py-8">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
+          <PageTransitionStage>{children}</PageTransitionStage>
+        </div>
+      </main>
     </div>
   );
 }

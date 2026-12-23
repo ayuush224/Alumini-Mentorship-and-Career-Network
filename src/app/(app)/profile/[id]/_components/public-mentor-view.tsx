@@ -3,15 +3,12 @@
 import React, { useState, useTransition } from "react";
 import Image from "next/image";
 import {
-  Sparkles,
   ShieldCheck,
   Star,
   Users,
   Video,
   Clock,
-  Briefcase,
   Compass,
-  Code2,
   ExternalLink,
   MessageSquare,
   Check,
@@ -20,10 +17,10 @@ import {
   X,
   Target,
   ArrowRight,
-  Quote,
 } from "lucide-react";
 import { formatDuration } from "@/app/(app)/mentor/profile/_components/mentor-profile-editor";
 import { requestMentorship } from "@/actions/mentorship";
+import { ModalPortal } from "@/components/shared/modal-portal";
 
 export interface PublicMentorData {
   id: string;
@@ -126,13 +123,13 @@ export function PublicMentorView({
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6">
       {/* =====================================================================
           HEADER HERO
       ====================================================================== */}
-      <section className="bg-white rounded-3xl border border-stone-200/90 overflow-hidden shadow-xs">
+      <section className="alma-enter bg-white rounded-2xl border border-[#E6DDD0] overflow-hidden shadow-[0_1px_2px_rgba(34,20,43,0.04)]">
         {/* Banner */}
-        <div className="h-44 sm:h-56 w-full relative bg-gradient-to-r from-stone-900 via-stone-800 to-deep">
+        <div className="h-44 sm:h-56 w-full relative bg-gradient-to-r from-[#22142B] via-[#3A2248] to-[#E56A13]">
           {mentor.bannerUrl && (
             <Image
               src={mentor.bannerUrl}
@@ -143,14 +140,14 @@ export function PublicMentorView({
               priority
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-deep/45 via-transparent to-transparent" />
         </div>
 
         {/* Profile Info Bar with Overlapping Avatar */}
         <div className="px-6 pb-6 pt-2 relative">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-16 sm:-mt-20 mb-4">
             <div className="flex items-end gap-5">
-              <div className="relative z-10 shrink-0 w-32 h-32 rounded-full overflow-hidden border-4 border-white shadow-md bg-stone-100">
+              <div className="relative z-10 shrink-0 w-32 h-32 rounded-2xl overflow-hidden border-4 border-white shadow-md bg-[#EFE7DA]">
                 {mentor.avatarUrl ? (
                   <Image
                     src={mentor.avatarUrl}
@@ -161,7 +158,7 @@ export function PublicMentorView({
                     priority
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center font-bold text-stone-700 text-2xl bg-stone-200">
+                  <div className="w-full h-full flex items-center justify-center font-serif font-semibold text-deep text-2xl bg-[#EFE7DA]">
                     {mentor.name
                       .split(" ")
                       .map((p) => p[0])
@@ -172,16 +169,16 @@ export function PublicMentorView({
               </div>
 
               <div className="pt-2 sm:pt-0">
-                <div className="flex items-center gap-2">
-                  <h1 className="text-2xl font-bold text-stone-900 tracking-tight">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-2xl sm:text-3xl font-semibold font-serif text-deep tracking-tight">
                     {mentor.name}
                   </h1>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium">
-                    <ShieldCheck className="w-3.5 h-3.5" />
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#FAF4EC] text-deep border border-[#E6DDD0] text-xs font-medium">
+                    <ShieldCheck className="w-3.5 h-3.5 text-primary-600" />
                     Verified Alumni
                   </span>
                 </div>
-                <p className="text-sm text-stone-600 mt-0.5 font-medium">
+                <p className="text-sm text-body mt-0.5 font-medium">
                   {mentor.jobTitle || "Senior Software Engineer"} &bull; {mentor.company || "Independent"} &bull; {mentor.industry || "Technology"}
                 </p>
               </div>
@@ -190,21 +187,21 @@ export function PublicMentorView({
             {/* CTA Button: Request Mentorship */}
             <div className="flex items-center gap-3">
               <span
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border ${
                   isStopped
                     ? "bg-rose-50 text-rose-700 border-rose-200"
                     : isAtCapacity
-                    ? "bg-amber-50 text-amber-700 border-amber-200"
-                    : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    ? "bg-[#FAF4EC] text-deep border-[#E6DDD0]"
+                    : "bg-[#FAF4EC] text-deep border-[#E6DDD0]"
                 }`}
               >
                 <span
-                  className={`w-2 h-2 rounded-full ${
+                  className={`w-2 h-2 rounded-[2px] ${
                     isStopped
                       ? "bg-rose-500"
                       : isAtCapacity
-                      ? "bg-amber-500"
-                      : "bg-emerald-500 animate-pulse"
+                      ? "bg-[#C6BCAE]"
+                      : "bg-primary-600"
                   }`}
                 />
                 {isStopped ? "Stopped" : isAtCapacity ? "At Capacity" : "Accepting Mentees"}
@@ -214,9 +211,9 @@ export function PublicMentorView({
                 type="button"
                 onClick={() => setShowRequestModal(true)}
                 disabled={isStopped || isAtCapacity}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-semibold text-sm transition-all shadow-xs hover:shadow-md cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:bg-[#EFE7DA] disabled:text-muted disabled:cursor-not-allowed text-white font-semibold text-sm transition-colors cursor-pointer"
               >
-                <Sparkles className="w-4 h-4" />
+                <MessageSquare className="w-4 h-4" />
                 <span>
                   {isStopped
                     ? "Requests Stopped"
@@ -248,49 +245,45 @@ export function PublicMentorView({
           STATS ROW (CAPACITY, SESSIONS, REVIEWS)
       ====================================================================== */}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-2xl border border-stone-200/90 p-5 shadow-xs flex items-center justify-between">
+        <div className="bg-white rounded-2xl border border-[#E6DDD0] p-5 flex items-center justify-between">
           <div>
-            <p className="text-xs font-medium text-stone-500 uppercase tracking-wider font-mono">
+            <p className="text-[11px] font-medium text-muted uppercase tracking-[0.06em]">
               Mentee Capacity
             </p>
-            <p className="text-2xl font-bold text-stone-900 mt-1">
+            <p className="text-2xl font-serif font-semibold text-deep mt-1 tabular-nums">
               {mentor.activeMentees}{" "}
-              <span className="text-sm font-normal text-stone-400">
+              <span className="text-sm font-sans font-normal text-muted">
                 / {mentor.maxMentees} active
               </span>
             </p>
-            <p className="text-[11px] text-stone-500 mt-0.5">
+            <p className="text-[11px] text-muted mt-0.5">
               Strict capacity limits prevent mentor burnout
             </p>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-primary-600/10 flex items-center justify-center text-primary-600">
-            <Users className="w-6 h-6" />
-          </div>
+          <Users className="w-5 h-5 text-primary-600 shrink-0" aria-hidden="true" />
         </div>
 
-        <div className="bg-white rounded-2xl border border-stone-200/90 p-5 shadow-xs flex items-center justify-between">
+        <div className="bg-white rounded-2xl border border-[#E6DDD0] p-5 flex items-center justify-between">
           <div>
-            <p className="text-xs font-medium text-stone-500 uppercase tracking-wider font-mono">
+            <p className="text-[11px] font-medium text-muted uppercase tracking-[0.06em]">
               Sessions Completed
             </p>
-            <p className="text-2xl font-bold text-stone-900 mt-1">
+            <p className="text-2xl font-serif font-semibold text-deep mt-1 tabular-nums">
               {mentor.sessionsCompleted}
             </p>
-            <p className="text-[11px] text-stone-500 mt-0.5">
+            <p className="text-[11px] text-muted mt-0.5">
               Verified Alma video consultations
             </p>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
-            <Video className="w-6 h-6" />
-          </div>
+          <Video className="w-5 h-5 text-primary-600 shrink-0" aria-hidden="true" />
         </div>
 
-        <div className="bg-white rounded-2xl border border-stone-200/90 p-5 shadow-xs flex items-center justify-between">
+        <div className="bg-white rounded-2xl border border-[#E6DDD0] p-5 flex items-center justify-between">
           <div>
-            <p className="text-xs font-medium text-stone-500 uppercase tracking-wider font-mono">
+            <p className="text-[11px] font-medium text-muted uppercase tracking-[0.06em]">
               Mentee Satisfaction
             </p>
-            <p className="text-2xl font-bold text-stone-900 mt-1 flex items-center gap-1.5">
+            <p className="text-2xl font-serif font-semibold text-deep mt-1 flex items-center gap-1.5 tabular-nums">
               <span>
                 {mentor.averageRating !== null &&
                 mentor.averageRating !== undefined &&
@@ -298,30 +291,27 @@ export function PublicMentorView({
                   ? mentor.averageRating.toFixed(1)
                   : "—"}
               </span>
-              <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+              <Star className="w-4 h-4 fill-primary-500 text-primary-500" aria-hidden="true" />
             </p>
-            <p className="text-[11px] text-stone-500 mt-0.5">
+            <p className="text-[11px] text-muted mt-0.5">
               {(mentor.reviewCount ?? 0) > 0
                 ? `${mentor.reviewCount} verified session rating${mentor.reviewCount === 1 ? "" : "s"}`
                 : "No session ratings yet"}
             </p>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600">
-            <Star className="w-6 h-6" />
-          </div>
+          <Star className="w-5 h-5 text-primary-600 shrink-0" aria-hidden="true" />
         </div>
       </section>
 
       {/* =====================================================================
           CAREER EXPERIENCE TIMELINE WITH CIRCULAR NODES & DURATION
       ====================================================================== */}
-      <section className="bg-white rounded-2xl border border-stone-200/90 p-6 shadow-xs">
+      <section className="bg-white rounded-2xl border border-[#E6DDD0] p-6">
         <div className="mb-6">
-          <h2 className="text-lg font-bold text-stone-900 flex items-center gap-2">
-            <Briefcase className="w-5 h-5 text-stone-500" />
-            <span>Career Experience Timeline</span>
+          <h2 className="text-lg font-semibold font-serif text-deep">
+            Career Experience Timeline
           </h2>
-          <p className="text-xs text-stone-500 mt-0.5">
+          <p className="text-xs text-muted mt-0.5">
             Verified professional track record and duration
           </p>
         </div>
@@ -395,26 +385,23 @@ export function PublicMentorView({
       ====================================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Mentorship Areas */}
-        <section className="bg-white rounded-2xl border border-stone-200/90 p-6 shadow-xs">
-          <h2 className="text-lg font-bold text-stone-900 mb-4 flex items-center gap-2">
-            <Compass className="w-5 h-5 text-stone-500" />
-            <span>Mentorship Focus Areas</span>
+        <section className="bg-white rounded-2xl border border-[#E6DDD0] p-6">
+          <h2 className="text-lg font-semibold font-serif text-deep mb-4">
+            Mentorship Focus Areas
           </h2>
 
           {mentor.mentorshipAreas && mentor.mentorshipAreas.length > 0 ? (
-            <div className="space-y-3">
+            <div className="divide-y divide-[#EFE7DA]">
               {mentor.mentorshipAreas.map((area, idx) => (
                 <div
                   key={idx}
-                  className="p-3.5 rounded-xl border border-stone-200 bg-background/60 flex items-start gap-3"
+                  className="py-3 first:pt-0 last:pb-0 flex items-start gap-3"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-primary-600/10 flex items-center justify-center text-primary-600 shrink-0 mt-0.5">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
+                  <Compass className="w-4 h-4 text-primary-600 shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
-                    <h3 className="text-xs font-bold text-stone-900">{area.title}</h3>
+                    <h3 className="text-sm font-medium text-deep">{area.title}</h3>
                     {area.description && (
-                      <p className="text-xs text-stone-600 mt-0.5 leading-relaxed">
+                      <p className="text-xs text-body mt-0.5 leading-relaxed">
                         {area.description}
                       </p>
                     )}
@@ -423,14 +410,14 @@ export function PublicMentorView({
               ))}
             </div>
           ) : (
-            <p className="text-xs text-stone-500 italic">No specific mentorship focus defined.</p>
+            <p className="text-xs text-muted italic">No specific mentorship focus defined.</p>
           )}
         </section>
 
         {/* Skills */}
-        <section className="bg-white rounded-2xl border border-stone-200/90 p-6 shadow-xs">
-          <h2 className="text-lg font-bold text-stone-900 mb-4">
-            <span>Skills & Expertise</span>
+        <section className="bg-white rounded-2xl border border-[#E6DDD0] p-6">
+          <h2 className="text-lg font-semibold font-serif text-deep mb-4">
+            Skills &amp; Expertise
           </h2>
 
           {mentor.skills && mentor.skills.length > 0 ? (
@@ -438,11 +425,11 @@ export function PublicMentorView({
               {mentor.skills.map((skill, idx) => (
                 <span
                   key={idx}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-100 text-stone-800 text-xs font-medium"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FCF9F4] border border-[#E6DDD0] text-deep text-xs font-medium"
                 >
                   <span>{skill.name}</span>
                   {skill.endorsements > 0 && (
-                    <span className="px-1.5 py-0.2 rounded-full bg-white text-[10px] text-stone-500 font-mono">
+                    <span className="px-1.5 py-0.2 rounded-full bg-white border border-[#EFE7DA] text-[10px] text-muted font-mono">
                       {skill.endorsements}
                     </span>
                   )}
@@ -450,7 +437,7 @@ export function PublicMentorView({
               ))}
             </div>
           ) : (
-            <p className="text-xs text-stone-500 italic">No skills listed.</p>
+            <p className="text-xs text-muted italic">No skills listed.</p>
           )}
         </section>
       </div>
@@ -459,21 +446,20 @@ export function PublicMentorView({
           FEATURED WORK & REVIEWS
       ====================================================================== */}
       {mentor.featuredWork && mentor.featuredWork.length > 0 && (
-        <section className="bg-white rounded-2xl border border-stone-200/90 p-6 shadow-xs">
-          <h2 className="text-lg font-bold text-stone-900 mb-4 flex items-center gap-2">
-            <Code2 className="w-5 h-5 text-stone-500" />
-            <span>Featured Work & Writing</span>
+        <section className="bg-white rounded-2xl border border-[#E6DDD0] p-6">
+          <h2 className="text-lg font-semibold font-serif text-deep mb-4">
+            Featured Work &amp; Writing
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {mentor.featuredWork.map((work, idx) => (
               <div
                 key={idx}
-                className="p-4 rounded-xl border border-stone-200 bg-background/60 flex flex-col justify-between"
+                className="p-4 rounded-xl border border-[#E6DDD0] bg-[#FCF9F4] flex flex-col justify-between"
               >
                 <div>
-                  <h3 className="text-sm font-bold text-stone-900 mb-1">{work.title}</h3>
+                  <h3 className="text-sm font-semibold text-deep mb-1">{work.title}</h3>
                   {work.description && (
-                    <p className="text-xs text-stone-600 line-clamp-3 mb-3 leading-relaxed">
+                    <p className="text-xs text-body line-clamp-3 mb-3 leading-relaxed">
                       {work.description}
                     </p>
                   )}
@@ -484,7 +470,7 @@ export function PublicMentorView({
                       {work.tags.map((t, tIdx) => (
                         <span
                           key={tIdx}
-                          className="px-2 py-0.5 rounded-md bg-stone-100 text-[10px] font-mono text-stone-700"
+                          className="px-2 py-0.5 rounded-full bg-white border border-[#E6DDD0] text-[10px] font-medium text-body"
                         >
                           {t}
                         </span>
@@ -496,7 +482,7 @@ export function PublicMentorView({
                       href={work.link}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-primary-600 hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:text-deep underline underline-offset-4 decoration-primary-700/35"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       View Artifact
@@ -511,27 +497,26 @@ export function PublicMentorView({
 
       {/* Reviews */}
       {mentor.reviews && mentor.reviews.length > 0 && (
-        <section className="bg-white rounded-2xl border border-stone-200/90 p-6 shadow-xs">
-          <h2 className="text-lg font-bold text-stone-900 mb-4 flex items-center gap-2">
-            <Quote className="w-5 h-5 text-stone-500" />
-            <span>Verified Mentee Feedback</span>
+        <section className="bg-white rounded-2xl border border-[#E6DDD0] p-6">
+          <h2 className="text-lg font-semibold font-serif text-deep mb-4">
+            Verified Mentee Feedback
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {mentor.reviews.map((rev, idx) => (
               <div
                 key={idx}
-                className="p-4 rounded-xl border border-stone-200 bg-stone-50/60 flex flex-col justify-between"
+                className="p-4 rounded-xl border border-[#E6DDD0] bg-[#FCF9F4] flex flex-col justify-between"
               >
                 <div className="flex items-center gap-1 mb-2">
                   {[...Array(Math.max(1, Math.min(5, Math.round(rev.rating || 5))))].map((_, sIdx) => (
-                    <Star key={sIdx} className="w-4 h-4 fill-amber-400 text-amber-400" />
+                    <Star key={sIdx} className="w-4 h-4 fill-primary-500 text-primary-500" />
                   ))}
                 </div>
-                <p className="text-xs text-stone-700 italic mb-2 leading-relaxed">
+                <p className="text-xs text-deep italic mb-2 leading-relaxed">
                   &ldquo;{rev.quote}&rdquo;
                 </p>
                 {rev.outcome && (
-                  <p className="text-[11px] font-medium text-primary-600">
+                  <p className="text-[11px] font-medium text-primary-700">
                     Outcome: {rev.outcome}
                   </p>
                 )}
@@ -545,17 +530,18 @@ export function PublicMentorView({
           REQUEST MENTORSHIP MODAL
       ====================================================================== */}
       {showRequestModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl border border-stone-200 max-w-lg w-full p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-primary-600/10 flex items-center justify-center text-primary-600">
-                  <Sparkles className="w-4 h-4" />
-                </div>
-                <h3 className="text-base font-bold text-stone-900">
-                  Request Mentorship with {mentor.name}
-                </h3>
-              </div>
+        <ModalPortal>
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="alma-backdrop-fade fixed inset-0 bg-deep/35 backdrop-blur-md"
+              onClick={() => setShowRequestModal(false)}
+              aria-hidden="true"
+            />
+            <div className="alma-pop-in relative z-10 bg-white rounded-2xl border border-[#E6DDD0] max-w-lg w-full p-6 shadow-[0_24px_60px_-15px_rgba(34,20,43,0.24)] space-y-4">
+            <div className="flex items-center justify-between border-b border-[#EFE7DA] pb-3">
+              <h3 className="text-lg font-semibold font-serif text-deep">
+                Request Mentorship with {mentor.name}
+              </h3>
               <button
                 type="button"
                 onClick={() => {
@@ -695,7 +681,8 @@ export function PublicMentorView({
               </form>
             )}
           </div>
-        </div>
+          </div>
+        </ModalPortal>
       )}
     </div>
   );

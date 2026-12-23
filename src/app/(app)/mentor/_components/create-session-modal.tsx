@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import {
-  Calendar,
   Video,
   X,
   Plus,
@@ -12,6 +11,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { validateMeetingLink } from "@/lib/session-service";
+import { ModalPortal } from "@/components/shared/modal-portal";
 
 export interface ActiveMenteeOption {
   id: string;
@@ -360,35 +360,36 @@ export function CreateSessionModal({
   const todayStr = new Date().toISOString().split("T")[0];
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="create-session-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-xs animate-fadeIn"
-    >
-      <div className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto bg-white rounded-3xl border border-stone-200/90 shadow-2xl p-6 sm:p-7">
+    <ModalPortal>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-session-title"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      >
+      <div
+        className="alma-backdrop-fade fixed inset-0 bg-deep/35 backdrop-blur-md"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <div className="alma-pop-in relative z-10 w-full max-w-xl max-h-[90vh] overflow-y-auto bg-white rounded-2xl border border-[#E6DDD0] shadow-[0_24px_60px_-15px_rgba(34,20,43,0.24)] p-6 sm:p-7">
         {/* Modal Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-stone-100">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-primary-600/10 flex items-center justify-center text-primary-600">
-              <Calendar className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 id="create-session-title" className="text-lg font-bold font-serif text-stone-900">
-                Create Mentoring Session
-              </h2>
-              <p className="text-xs text-stone-500">
-                Schedule a 1:1 or small-group consultation with your active mentees.
-              </p>
-            </div>
+        <div className="flex items-center justify-between pb-4 border-b border-[#EFE7DA]">
+          <div>
+            <h2 id="create-session-title" className="text-xl font-semibold font-serif text-deep">
+              Create Mentoring Session
+            </h2>
+            <p className="text-xs text-muted mt-0.5">
+              Schedule a 1:1 or small-group consultation with your active mentees.
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition-colors cursor-pointer"
+            className="p-2 rounded-full text-muted hover:text-deep hover:bg-[#FAF6F0] transition-colors cursor-pointer"
             aria-label="Close modal"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -758,6 +759,7 @@ export function CreateSessionModal({
           </div>
         </form>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   );
 }

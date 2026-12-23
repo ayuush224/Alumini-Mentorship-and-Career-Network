@@ -12,11 +12,11 @@ import {
   Menu,
   MessageSquare,
   ShieldCheck,
-  Terminal,
   Users,
   X,
 } from "lucide-react";
 import { performClientLogout } from "@/lib/client-logout";
+import { getNavTransitionTypes } from "@/lib/nav-direction";
 
 interface AdminHeaderProps {
   userName: string;
@@ -74,28 +74,29 @@ export function AdminHeader({
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#eee7e0] bg-[#fffcf8]/95 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        {/* Left: Brand & Portal Context */}
+    <header
+      style={{ viewTransitionName: "alma-site-header" }}
+      className="sticky top-0 z-40 border-b border-[#E6DDD0] bg-parchment/90 backdrop-blur-md text-deep"
+    >
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
         <div className="flex shrink-0 items-center gap-3">
-          <Link href="/admin" className="flex items-center gap-2.5 focus:outline-none">
+          <Link href="/admin" className="flex items-center gap-2.5">
             <Image
               src="/modern-alumni-logo.png"
               alt="Alma"
-              width={108}
-              height={32}
-              className="h-7 w-auto object-contain"
+              width={118}
+              height={36}
+              className="h-8 w-auto object-contain mix-blend-multiply"
               priority
+              loading="eager"
             />
           </Link>
-          <span className="hidden h-4 w-px bg-[#eee7e0] sm:inline-block" aria-hidden="true" />
-          <span className="hidden items-center gap-1.5 rounded-md bg-[#2d2038] px-2.5 py-1 text-xs font-medium text-[#fffcf8] sm:inline-flex">
-            <Terminal className="h-3.5 w-3.5 text-[#fb923c]" />
-            System Admin
+          <span className="hidden h-4 w-px bg-[#DFD5C5] sm:inline-block" aria-hidden="true" />
+          <span className="hidden text-xs font-semibold text-primary-700 sm:inline">
+            Admin
           </span>
         </div>
 
-        {/* Center: Primary Navigation */}
         <nav
           aria-label="System Admin navigation"
           className="hidden items-center gap-1 md:flex lg:flex-1 lg:justify-center"
@@ -111,16 +112,18 @@ export function AdminHeader({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                transitionTypes={getNavTransitionTypes(pathname, item.href)}
+                aria-current={isActive ? "page" : undefined}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium active:scale-[0.98] ${
                   isActive
-                    ? "bg-[#ffedd5] text-[#d96b0b]"
-                    : "text-[#57505f] hover:bg-[#fff7ed] hover:text-[#2d2038]"
+                    ? "bg-deep text-parchment font-semibold"
+                    : "text-body hover:bg-parchment-strong/75 hover:text-deep"
                 }`}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className={`h-3.5 w-3.5 ${isActive ? "text-primary-300" : "text-body/75"}`} />
                 <span>{item.label}</span>
                 {badgeCount > 0 && (
-                  <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#f97316] px-1 text-[10px] font-semibold text-white">
+                  <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-md bg-primary-600 px-1 text-[10px] font-bold text-white tabular-nums">
                     {badgeCount}
                   </span>
                 )}
@@ -129,17 +132,16 @@ export function AdminHeader({
           })}
         </nav>
 
-        {/* Right: Admin Account & Sign Out */}
         <div className="flex shrink-0 items-center gap-2.5">
-          <div className="hidden items-center gap-2.5 rounded-full border border-[#eee7e0] bg-white py-1 pl-1.5 pr-3 sm:flex">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#2d2038] text-xs font-semibold text-white">
+          <div className="hidden items-center gap-2.5 rounded-xl border border-[#E6DDD0] bg-white py-1 pl-1.5 pr-3 sm:flex">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-parchment-strong font-serif text-xs font-semibold text-deep">
               {initials}
             </span>
             <div className="leading-tight">
-              <p className="max-w-[130px] truncate text-xs font-semibold text-[#2d2038]">
+              <p className="max-w-[130px] truncate text-xs font-semibold text-deep">
                 {userName || "Administrator"}
               </p>
-              <p className="max-w-[130px] truncate text-[11px] text-[#57505f]">{userEmail}</p>
+              <p className="max-w-[130px] truncate text-[11px] text-body">{userEmail}</p>
             </div>
           </div>
 
@@ -149,7 +151,7 @@ export function AdminHeader({
             disabled={signingOut}
             title="Sign out"
             aria-label="Sign out"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#eee7e0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#57505f] transition-colors hover:border-[#fed7aa] hover:bg-[#fff7ed] hover:text-[#2d2038] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6DDD0] bg-white px-2.5 py-1.5 text-xs font-medium text-body hover:bg-parchment-strong/60 hover:text-deep disabled:opacity-50 active:scale-95"
           >
             <LogOut className="h-4 w-4" />
             <span className="hidden xl:inline">{signingOut ? "Signing out..." : "Sign out"}</span>
@@ -160,7 +162,7 @@ export function AdminHeader({
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label="Toggle navigation menu"
             aria-expanded={mobileMenuOpen}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#eee7e0] bg-white text-[#2d2038] md:hidden"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E6DDD0] bg-white text-deep md:hidden"
           >
             {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
@@ -175,10 +177,10 @@ export function AdminHeader({
 
       {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
-        <div className="border-t border-[#eee7e0] bg-white px-4 py-3 md:hidden">
-          <div className="mb-2 flex items-center justify-between rounded-lg bg-[#fffcf8] px-3 py-2 text-xs">
-            <span className="font-semibold text-[#2d2038]">{userName || "Administrator"}</span>
-            <span className="text-[#57505f]">{userEmail}</span>
+        <div className="alma-step-enter border-t border-[#E6DDD0] bg-[#FAF6F0] px-4 py-3 md:hidden">
+          <div className="mb-2 flex items-center justify-between rounded-lg border border-[#E6DDD0] bg-white px-3 py-2 text-xs">
+            <span className="font-semibold text-deep">{userName || "Administrator"}</span>
+            <span className="text-muted">{userEmail}</span>
           </div>
           <nav className="flex flex-col gap-1">
             {PRIMARY_NAV.map((item) => {
@@ -193,18 +195,22 @@ export function AdminHeader({
                   key={item.href}
                   href={item.href}
                   onClick={() => setMobileMenuOpen(false)}
-                  className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium ${
+                  className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                     isActive
-                      ? "bg-[#ffedd5] text-[#d96b0b]"
-                      : "text-[#57505f] hover:bg-[#fff7ed] hover:text-[#2d2038]"
+                      ? "bg-deep text-parchment shadow-sm"
+                      : "text-body hover:bg-white hover:text-deep"
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    <Icon className="h-4 w-4" />
+                    <Icon className={`h-4 w-4 ${isActive ? "text-primary-400" : "text-muted"}`} />
                     <span>{item.label}</span>
                   </span>
                   {badgeCount > 0 && (
-                    <span className="rounded-full bg-[#2d2038] px-2 py-0.5 text-[10px] font-semibold text-white">
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                        isActive ? "bg-primary-600 text-white" : "bg-deep text-parchment"
+                      }`}
+                    >
                       {badgeCount}
                     </span>
                   )}

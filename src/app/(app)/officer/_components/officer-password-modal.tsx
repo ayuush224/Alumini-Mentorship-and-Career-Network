@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { Lock, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle, X } from "lucide-react";
+import { Eye, EyeOff, Loader2, CheckCircle2, AlertCircle, X } from "lucide-react";
 import { updateOfficerPassword } from "@/actions/officer";
+import { ModalPortal } from "@/components/shared/modal-portal";
 
 interface OfficerPasswordModalProps {
   isOpen: boolean;
@@ -56,22 +57,27 @@ export function OfficerPasswordModal({ isOpen, onClose }: OfficerPasswordModalPr
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md bg-white rounded-2xl border border-stone-200 shadow-xl overflow-hidden">
+    <ModalPortal>
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div
+          className="alma-backdrop-fade fixed inset-0 bg-deep/35 backdrop-blur-md"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="alma-pop-in relative z-10 w-full max-w-md bg-white rounded-2xl border border-[#E6DDD0] shadow-[0_24px_60px_-15px_rgba(34,20,43,0.24)] overflow-hidden"
+        >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-5 border-b border-stone-100 bg-stone-50/50">
-          <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-lg bg-primary-600/10 text-primary-600 flex items-center justify-center">
-              <Lock className="w-4 h-4" />
-            </span>
-            <div>
-              <h3 className="font-semibold text-stone-900 text-sm">Update Officer Password</h3>
-              <p className="text-xs text-stone-500">Ensure a strong credential for administrative access</p>
-            </div>
+        <div className="flex items-center justify-between px-6 py-5 border-b border-[#EFE7DA] bg-[#FCF9F4]">
+          <div>
+            <h3 className="font-serif font-semibold text-deep text-lg">Update Officer Password</h3>
+            <p className="text-xs text-muted">Ensure a strong credential for institutional access</p>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg text-stone-400 hover:text-stone-600 hover:bg-stone-100 transition-colors"
+            className="p-1.5 rounded-full text-muted hover:text-deep hover:bg-[#FAF6F0] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -131,14 +137,14 @@ export function OfficerPasswordModal({ isOpen, onClose }: OfficerPasswordModalPr
               type="button"
               onClick={onClose}
               disabled={isLoading}
-              className="px-4 py-2 rounded-xl text-xs font-medium text-stone-600 hover:bg-stone-100 transition-colors"
+              className="px-4 py-2 rounded-full border border-[#E6DDD0] bg-white text-xs font-medium text-deep hover:bg-[#FAF6F0] transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isLoading || !newPassword}
-              className="px-5 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5 disabled:opacity-50"
+              className="px-5 py-2 rounded-full bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>Save Password</span>
@@ -147,5 +153,6 @@ export function OfficerPasswordModal({ isOpen, onClose }: OfficerPasswordModalPr
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 }

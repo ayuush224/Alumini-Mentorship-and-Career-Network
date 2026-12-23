@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { decideVerification } from "@/actions/officer";
 import { DocumentModal, VerificationDocumentItem } from "./document-modal";
+import { ModalPortal } from "@/components/shared/modal-portal";
 
 export interface VerificationRequestItem {
   id: string;
@@ -336,21 +337,31 @@ export function VerificationQueue({ initialRequests }: VerificationQueueProps) {
 
       {/* Reject Reason Modal */}
       {rejectModalReq && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="relative w-full max-w-md bg-white rounded-2xl border border-stone-200 shadow-xl overflow-hidden p-6 space-y-4">
-            <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-                <XCircle className="w-4 h-4" />
-              </span>
-              <div>
-                <h3 className="font-semibold text-stone-900 text-sm">
-                  Reject Verification Request
-                </h3>
-                <p className="text-xs text-stone-500">
-                  {rejectModalReq.alumnusName} ({rejectModalReq.institutionalIdentifier})
-                </p>
+        <ModalPortal>
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="alma-backdrop-fade fixed inset-0 bg-deep/35 backdrop-blur-md"
+              onClick={() => setRejectModalReq(null)}
+              aria-hidden="true"
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="alma-pop-in relative z-10 w-full max-w-md bg-white rounded-2xl border border-[#E6DDD0] shadow-[0_24px_60px_-15px_rgba(34,20,43,0.24)] overflow-hidden p-6 space-y-4"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                  <XCircle className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="font-serif font-semibold text-deep text-base">
+                    Reject Verification Request
+                  </h3>
+                  <p className="text-xs text-muted">
+                    {rejectModalReq.alumnusName} ({rejectModalReq.institutionalIdentifier})
+                  </p>
+                </div>
               </div>
-            </div>
 
             <p className="text-xs text-stone-600">
               Please specify the institutional rejection reason. This rationale will be logged in the audit trail and communicated to the candidate.
@@ -393,7 +404,7 @@ export function VerificationQueue({ initialRequests }: VerificationQueueProps) {
               <button
                 type="button"
                 onClick={() => setRejectModalReq(null)}
-                className="px-4 py-2 rounded-xl text-xs font-medium text-stone-600 hover:bg-stone-100 transition-colors"
+                className="px-4 py-2 rounded-full border border-[#E6DDD0] bg-white text-xs font-medium text-deep hover:bg-[#FAF6F0] transition-colors cursor-pointer"
               >
                 Cancel
               </button>
@@ -401,7 +412,7 @@ export function VerificationQueue({ initialRequests }: VerificationQueueProps) {
                 type="button"
                 onClick={handleConfirmReject}
                 disabled={actingId === rejectModalReq.id}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5 disabled:opacity-50"
+                className="px-5 py-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
                 {actingId === rejectModalReq.id && (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -409,8 +420,9 @@ export function VerificationQueue({ initialRequests }: VerificationQueueProps) {
                 <span>Confirm Rejection</span>
               </button>
             </div>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

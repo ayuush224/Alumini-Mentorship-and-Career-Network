@@ -13,6 +13,7 @@ import {
   Square,
   RectangleHorizontal,
 } from "lucide-react";
+import { ModalPortal } from "./modal-portal";
 
 export type CropAspectRatio = "1:1" | "4:3" | "16:9" | "free";
 
@@ -229,7 +230,8 @@ export function ChatImageCropModal({
   if (!isOpen || !file || !imageSrc) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
+    <ModalPortal>
+      <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
       <div className="bg-stone-900 border border-stone-800 rounded-2xl w-full max-w-lg shadow-2xl flex flex-col overflow-hidden text-stone-100">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-stone-800">
@@ -451,5 +453,6 @@ export function ChatImageCropModal({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

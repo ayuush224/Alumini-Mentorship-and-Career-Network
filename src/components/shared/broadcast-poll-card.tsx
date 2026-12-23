@@ -2,8 +2,6 @@
 
 import React, { useState } from "react";
 import {
-  BarChart2,
-  CheckCircle2,
   Circle,
   Users,
   Lock,
@@ -18,6 +16,7 @@ import {
   deleteBroadcastAction,
 } from "@/actions/broadcast";
 import { PollVotersModal } from "./poll-voters-modal";
+import { useToast } from "./toast-provider";
 
 export interface BroadcastPollCardProps {
   broadcastId: string;
@@ -34,11 +33,11 @@ export function BroadcastPollCard({
   onPollUpdated,
   onBroadcastDeleted,
 }: BroadcastPollCardProps) {
+  const { showToast } = useToast();
   const [isVoting, setIsVoting] = useState<string | null>(null);
   const [isClosing, setIsClosing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showVotersModal, setShowVotersModal] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
 
   const isClosed = Boolean(poll.isClosed);
   const totalVotes = poll.totalVotes || 0;
@@ -46,18 +45,17 @@ export function BroadcastPollCard({
 
   const handleVote = async (optionId: string) => {
     if (isMentor || isClosed || isVoting) return;
-    setActionError(null);
     setIsVoting(optionId);
 
     try {
       const res = await votePollAction(broadcastId, optionId);
       if (!res.success || !res.poll) {
-        setActionError(res.error || "Failed to record vote.");
+        showToast({ variant: "error", message: res.error || "Failed to record vote." });
       } else {
         onPollUpdated?.(res.poll);
       }
     } catch {
-      setActionError("Network error while submitting vote.");
+      showToast({ variant: "error", message: "Network error while submitting vote." });
     } finally {
       setIsVoting(null);
     }
@@ -69,17 +67,17 @@ export function BroadcastPollCard({
       return;
     }
     setIsClosing(true);
-    setActionError(null);
 
     try {
       const res = await closePollAction(broadcastId);
       if (!res.success) {
-        setActionError(res.error || "Failed to close poll.");
+        showToast({ variant: "error", message: res.error || "Failed to close poll." });
       } else {
         onPollUpdated?.({ ...poll, isClosed: true });
+        showToast({ variant: "info", message: "Poll closed." });
       }
     } catch {
-      setActionError("Network error closing poll.");
+      showToast({ variant: "error", message: "Network error closing poll." });
     } finally {
       setIsClosing(false);
     }
@@ -91,73 +89,67 @@ export function BroadcastPollCard({
       return;
     }
     setIsDeleting(true);
-    setActionError(null);
 
     try {
       const res = await deleteBroadcastAction(broadcastId);
       if (!res.success) {
-        setActionError(res.error || "Failed to delete broadcast.");
+        showToast({ variant: "error", message: res.error || "Failed to delete broadcast." });
         setIsDeleting(false);
       } else {
         onBroadcastDeleted?.(broadcastId);
+        showToast({ variant: "success", message: "Broadcast deleted." });
       }
     } catch {
-      setActionError("Network error deleting broadcast.");
+      showToast({ variant: "error", message: "Network error deleting broadcast." });
       setIsDeleting(false);
     }
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-stone-200/90 shadow-2xs overflow-hidden transition-all">
+    <div className="bg-[#FCF9F4] rounded-2xl border border-[#E6DDD0] overflow-hidden transition-all">
       {/* Poll Header */}
-      <div className="p-4 sm:p-5 border-b border-stone-100 space-y-2">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-200/80 text-amber-700 flex items-center justify-center shrink-0">
-              <BarChart2 className="w-4 h-4" />
-            </span>
-            <span className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider font-mono">
-              INTERACTIVE POLL
-            </span>
-          </div>
+      <div className="p-4 sm:p-5 border-b border-[#EFE7DA] space-y-2 bg-white">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-primary-700">
+            Cohort poll
+          </span>
 
           <div className="flex items-center gap-2">
             {isClosed ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-stone-100 text-stone-600 border border-stone-200">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FAF6F0] text-muted border border-[#E6DDD0]">
                 <Lock className="w-3 h-3" />
-                <span>Voting Closed</span>
+                <span>Closed</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span>Active Poll</span>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FAF4EC] text-primary-700 border border-[#E6DDD0]">
+                Open
               </span>
             )}
           </div>
         </div>
 
         {/* Question */}
-        <h4 className="text-sm sm:text-base font-bold font-serif text-stone-900 leading-snug">
+        <h4 className="text-base font-medium font-serif text-deep leading-snug">
           {poll.question}
         </h4>
 
-        <div className="flex items-center gap-2 text-[11px] text-stone-500 flex-wrap">
-          <span>{allowMultiple ? "Select one or more options" : "Select one option"}</span>
-          <span>&bull;</span>
+        <div className="flex items-center gap-2 text-xs text-muted flex-wrap tabular-nums">
+          <span>{allowMultiple ? "Multiple choices allowed" : "Select one option"}</span>
+          <span>&middot;</span>
           <span>
-            {totalVotes} {totalVotes === 1 ? "response" : "responses"}
+            {totalVotes} {totalVotes === 1 ? "vote" : "votes"}
           </span>
           {isClosed && (
             <>
-              <span>&bull;</span>
-              <span className="text-stone-400 italic">Final results locked</span>
+              <span>&middot;</span>
+              <span className="italic">Final results</span>
             </>
           )}
         </div>
       </div>
 
-      {/* Options Stack (WhatsApp Style Progress Fill) */}
-      <div className="p-4 sm:p-5 space-y-2.5">
+      {/* Options Stack */}
+      <div className="p-4 sm:p-5 space-y-2">
         {poll.options.map((option) => {
           const isSelected = option.hasVoted;
           const pct = option.votePercentage || 0;
@@ -169,20 +161,20 @@ export function BroadcastPollCard({
               type="button"
               onClick={() => handleVote(option.id)}
               disabled={isMentor || isClosed || Boolean(isVoting)}
-              className={`relative w-full text-left rounded-xl p-3 border transition-all overflow-hidden flex items-center justify-between gap-3 group ${
+              className={`relative w-full text-left rounded-xl px-3.5 py-3 border transition-all overflow-hidden flex items-center justify-between gap-3 group ${
                 isSelected
-                  ? "border-amber-400/90 ring-2 ring-amber-400/20 bg-amber-50/20"
-                  : "border-stone-200 hover:border-stone-300 bg-white"
+                  ? "border-primary-600/70 bg-white"
+                  : "border-[#E6DDD0] hover:border-deep/30 bg-white"
               } ${
                 isMentor || isClosed
                   ? "cursor-default"
-                  : "cursor-pointer hover:shadow-xs active:scale-[0.99]"
+                  : "cursor-pointer active:scale-[0.995]"
               }`}
             >
-              {/* WhatsApp Animated Progress Fill Bar */}
+              {/* Animated Progress Fill Bar */}
               <div
-                className={`absolute top-0 bottom-0 left-0 transition-all duration-500 rounded-l-xl ${
-                  isSelected ? "bg-amber-100/70" : "bg-stone-100/80"
+                className={`absolute top-0 bottom-0 left-0 transition-all duration-500 ${
+                  isSelected ? "bg-[#FAF4EC]" : "bg-[#FAF6F0]"
                 }`}
                 style={{ width: `${pct}%` }}
               />
@@ -191,36 +183,36 @@ export function BroadcastPollCard({
               <div className="relative z-10 flex items-center gap-2.5 min-w-0 flex-1">
                 <div className="shrink-0">
                   {isThisVoting ? (
-                    <Loader2 className="w-4 h-4 text-amber-600 animate-spin" />
+                    <Loader2 className="w-4 h-4 text-primary-600 animate-spin" />
                   ) : isSelected ? (
-                    <div className="w-5 h-5 rounded-full bg-amber-600 text-white flex items-center justify-center shadow-xs">
-                      <Check className="w-3 h-3 stroke-[3]" />
+                    <div className="w-5 h-5 rounded-full bg-primary-600 text-white flex items-center justify-center">
+                      <Check className="w-3 h-3 stroke-[2.75]" />
                     </div>
                   ) : allowMultiple ? (
-                    <div className="w-4.5 h-4.5 rounded-md border-2 border-stone-300 group-hover:border-stone-400 bg-white transition-colors" />
+                    <div className="w-4 h-4 rounded border border-[#CBBBA4] group-hover:border-deep/50 bg-white transition-colors" />
                   ) : (
-                    <Circle className="w-4.5 h-4.5 text-stone-300 group-hover:text-stone-400 transition-colors" />
+                    <Circle className="w-4 h-4 text-[#CBBBA4] group-hover:text-deep/50 transition-colors" />
                   )}
                 </div>
                 <span
-                  className={`text-xs sm:text-sm font-medium truncate ${
-                    isSelected ? "text-stone-950 font-bold" : "text-stone-800"
+                  className={`text-xs sm:text-sm truncate ${
+                    isSelected ? "text-deep font-medium" : "text-body"
                   }`}
                 >
                   {option.text}
                 </span>
               </div>
 
-              {/* Vote Count & Percentage Badge */}
-              <div className="relative z-10 shrink-0 flex items-center gap-2">
-                <span className="text-[11px] text-stone-500 font-mono">
+              {/* Vote Count & Percentage */}
+              <div className="relative z-10 shrink-0 flex items-center gap-2 tabular-nums">
+                <span className="text-[11px] text-muted">
                   {option.voteCount}
                 </span>
                 <span
-                  className={`text-xs font-mono font-bold px-2 py-0.5 rounded-md border ${
+                  className={`text-xs font-medium px-2 py-0.5 rounded-full border ${
                     isSelected
-                      ? "bg-amber-600 text-white border-amber-600"
-                      : "bg-white text-stone-700 border-stone-200"
+                      ? "bg-deep text-parchment border-deep"
+                      : "bg-[#FAF6F0] text-deep border-[#E6DDD0]"
                   }`}
                 >
                   {pct}%
@@ -231,35 +223,28 @@ export function BroadcastPollCard({
         })}
       </div>
 
-      {/* Action Error if any */}
-      {actionError && (
-        <div className="px-4 pb-3 text-xs text-rose-600 font-medium">
-          {actionError}
-        </div>
-      )}
-
       {/* Poll Footer Controls */}
-      <div className="px-4 py-3 bg-stone-50/80 border-t border-stone-100 flex items-center justify-between gap-3 text-xs">
+      <div className="px-4 sm:px-5 py-3 bg-white border-t border-[#EFE7DA] flex items-center justify-between gap-3 text-xs">
         {/* Left: Voter stats or mentor View Votes trigger */}
         <div>
           {isMentor ? (
             <button
               type="button"
               onClick={() => setShowVotersModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-200 hover:bg-white text-stone-700 font-semibold transition-colors shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#E6DDD0] bg-[#FAF6F0] hover:bg-[#FAF4EC] text-deep font-medium transition-colors cursor-pointer"
             >
-              <Users className="w-3.5 h-3.5 text-amber-600" />
-              <span>View Votes ({totalVotes})</span>
+              <Users className="w-3.5 h-3.5 text-primary-700" />
+              <span>View votes ({totalVotes})</span>
             </button>
           ) : (
-            <span className="text-stone-500 text-[11px]">
+            <span className="text-muted text-xs">
               {poll.userVotedOptionIds.length > 0 ? (
-                <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Vote submitted</span>
+                <span className="inline-flex items-center gap-1 text-primary-700 font-medium">
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Vote recorded</span>
                 </span>
               ) : (
-                <span>Tap any option to vote</span>
+                <span>Select an option to vote</span>
               )}
             </span>
           )}
@@ -273,16 +258,16 @@ export function BroadcastPollCard({
                 type="button"
                 onClick={handleClosePoll}
                 disabled={isClosing}
-                className="px-2.5 py-1.5 rounded-lg border border-stone-200 hover:bg-white text-stone-600 hover:text-stone-900 font-medium transition-colors text-[11px] cursor-pointer disabled:opacity-50"
+                className="px-3 py-1.5 rounded-full border border-[#E6DDD0] hover:bg-[#FAF6F0] text-deep font-medium transition-colors text-xs cursor-pointer disabled:opacity-50"
               >
-                {isClosing ? "Closing..." : "Close Poll"}
+                {isClosing ? "Closing..." : "Close poll"}
               </button>
             )}
             <button
               type="button"
               onClick={handleDeleteBroadcast}
               disabled={isDeleting}
-              className="p-1.5 rounded-lg border border-transparent hover:border-rose-200 hover:bg-rose-50 text-stone-400 hover:text-rose-600 transition-colors cursor-pointer disabled:opacity-50"
+              className="p-1.5 rounded-full border border-transparent hover:border-rose-200 hover:bg-rose-50 text-muted hover:text-rose-700 transition-colors cursor-pointer disabled:opacity-50"
               title="Delete broadcast"
             >
               <Trash2 className="w-3.5 h-3.5" />

@@ -8,6 +8,7 @@ import {
 } from "@/actions/officer";
 import { StudentCareerProfileModal } from "@/app/(app)/mentor/requests/_components/student-career-profile-modal";
 import { MentorPublicProfileModal } from "@/app/(app)/student/mentors/_components/mentor-public-profile-modal";
+import { ModalPortal } from "@/components/shared/modal-portal";
 
 export interface OfficerParticipantTarget {
   userId: string;
@@ -116,10 +117,8 @@ export function ParticipantProfileModal({ target, onClose }: ParticipantProfileM
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
-    document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = "unset";
     };
   }, [target, loading, result, onClose]);
 
@@ -127,66 +126,70 @@ export function ParticipantProfileModal({ target, onClose }: ParticipantProfileM
 
   if (loading) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div
-          className="fixed inset-0 bg-stone-950/60 backdrop-blur-xs"
-          onClick={onClose}
-          aria-hidden="true"
-        />
-        <div className="relative z-10 w-full max-w-md bg-white rounded-3xl border border-stone-200 p-8 shadow-2xl text-center space-y-3">
-          <button
-            type="button"
+      <ModalPortal>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="alma-backdrop-fade fixed inset-0 bg-deep/35 backdrop-blur-md"
             onClick={onClose}
-            className="absolute top-4 right-4 p-1.5 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
-            aria-label="Close profile dialog"
-          >
-            <X className="w-4 h-4" />
-          </button>
-          <Loader2 className="w-8 h-8 text-primary-600 animate-spin mx-auto" />
-          <p className="text-sm font-semibold text-stone-900">
-            Loading {target.roleType === "mentor" ? "Mentor" : "Mentee"} Profile
-          </p>
-          <p className="text-xs text-stone-500">
-            Fetching institutional dossier for {target.name}...
-          </p>
+            aria-hidden="true"
+          />
+          <div className="alma-pop-in relative z-10 w-full max-w-md bg-white rounded-2xl border border-[#E6DDD0] p-8 shadow-[0_24px_60px_-15px_rgba(34,20,43,0.24)] text-center space-y-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="absolute top-4 right-4 p-1.5 rounded-full text-muted hover:text-deep hover:bg-[#FAF6F0] cursor-pointer"
+              aria-label="Close profile dialog"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <Loader2 className="w-8 h-8 text-primary-600 animate-spin mx-auto" />
+            <p className="text-sm font-serif font-semibold text-deep">
+              Loading {target.roleType === "mentor" ? "Mentor" : "Mentee"} Profile
+            </p>
+            <p className="text-xs text-muted">
+              Fetching institutional dossier for {target.name}...
+            </p>
+          </div>
         </div>
-      </div>
+      </ModalPortal>
     );
   }
 
   if (!result || !result.success) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div
-          className="fixed inset-0 bg-stone-950/60 backdrop-blur-xs"
-          onClick={onClose}
-          aria-hidden="true"
-        />
-        <div className="relative z-10 w-full max-w-md bg-white rounded-3xl border border-stone-200 p-7 shadow-2xl text-center space-y-3">
-          <button
-            type="button"
+      <ModalPortal>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="alma-backdrop-fade fixed inset-0 bg-deep/35 backdrop-blur-md"
             onClick={onClose}
-            className="absolute top-4 right-4 p-1.5 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
-            aria-label="Close profile dialog"
-          >
-            <X className="w-4 h-4" />
-          </button>
-          <AlertCircle className="w-8 h-8 text-rose-500 mx-auto" />
-          <p className="text-sm font-semibold text-stone-900">
-            Unable to load {target.name}&apos;s profile
-          </p>
-          <p className="text-xs text-rose-600">
-            {result?.error || "Profile record is currently unavailable."}
-          </p>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold cursor-pointer"
-          >
-            Close
-          </button>
+            aria-hidden="true"
+          />
+          <div className="alma-pop-in relative z-10 w-full max-w-md bg-white rounded-2xl border border-[#E6DDD0] p-7 shadow-[0_24px_60px_-15px_rgba(34,20,43,0.24)] text-center space-y-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="absolute top-4 right-4 p-1.5 rounded-full text-muted hover:text-deep hover:bg-[#FAF6F0] cursor-pointer"
+              aria-label="Close profile dialog"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <AlertCircle className="w-8 h-8 text-rose-500 mx-auto" />
+            <p className="text-sm font-serif font-semibold text-deep">
+              Unable to load {target.name}&apos;s profile
+            </p>
+            <p className="text-xs text-rose-600">
+              {result?.error || "Profile record is currently unavailable."}
+            </p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-5 py-2 rounded-full bg-deep hover:bg-plum text-white text-xs font-medium cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
         </div>
-      </div>
+      </ModalPortal>
     );
   }
 

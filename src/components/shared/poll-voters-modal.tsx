@@ -2,8 +2,9 @@
 
 import React, { useEffect } from "react";
 import Image from "next/image";
-import { X, Users, CheckCircle2, Clock } from "lucide-react";
+import { X, Clock } from "lucide-react";
 import { PollItem } from "@/actions/broadcast";
+import { ModalPortal } from "./modal-portal";
 
 export interface PollVotersModalProps {
   isOpen: boolean;
@@ -21,12 +22,10 @@ export function PollVotersModal({ isOpen, onClose, poll, question }: PollVotersM
     };
 
     if (isOpen) {
-      document.body.style.overflow = "hidden";
       window.addEventListener("keydown", handleKeyDown);
     }
 
     return () => {
-      document.body.style.overflow = "";
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen, onClose]);
@@ -36,36 +35,36 @@ export function PollVotersModal({ isOpen, onClose, poll, question }: PollVotersM
   const votersByOption = poll.votersByOption || {};
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-xs animate-fadeIn"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
-        }
-      }}
-    >
-      <div className="bg-white rounded-3xl border border-stone-200/90 shadow-2xl max-w-lg w-full overflow-hidden animate-scaleIn transition-all flex flex-col max-h-[85vh]">
+    <ModalPortal>
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            onClose();
+          }
+        }}
+      >
+      <div
+        className="alma-backdrop-fade fixed inset-0 bg-deep/35 backdrop-blur-md"
+        aria-hidden="true"
+      />
+      <div className="alma-pop-in relative z-10 bg-white rounded-2xl border border-[#E6DDD0] shadow-[0_24px_60px_-15px_rgba(34,20,43,0.24)] max-w-lg w-full overflow-hidden flex flex-col max-h-[85vh]">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 pt-6 pb-3 border-b border-stone-100">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0 shadow-2xs">
-              <Users className="w-5 h-5 text-amber-600" />
-            </div>
-            <div>
-              <span className="uppercase tracking-widest text-[10px] font-semibold text-amber-700 font-mono">
-                POLL RESULTS &amp; VOTERS
-              </span>
-              <h2 className="text-base font-bold font-serif text-stone-900 leading-snug truncate max-w-xs sm:max-w-sm">
-                {question}
-              </h2>
-            </div>
+        <div className="flex items-start justify-between px-6 pt-6 pb-4 border-b border-[#E6DDD0]">
+          <div className="min-w-0 pr-4">
+            <span className="text-xs font-medium text-primary-700 block">
+              Poll results
+            </span>
+            <h2 className="text-lg font-medium font-serif text-deep leading-snug truncate mt-0.5">
+              {question}
+            </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full border border-stone-200 hover:bg-stone-100 flex items-center justify-center text-stone-400 hover:text-stone-700 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full border border-[#E6DDD0] hover:bg-[#FAF6F0] flex items-center justify-center text-muted hover:text-deep transition-colors cursor-pointer shrink-0"
             aria-label="Close modal"
           >
             <X className="w-4 h-4" />
@@ -90,10 +89,9 @@ export function PollVotersModal({ isOpen, onClose, poll, question }: PollVotersM
                 <div key={opt.id} className="rounded-2xl border border-stone-200 overflow-hidden bg-stone-50/40">
                   {/* Option Heading Strip */}
                   <div className="px-4 py-2.5 bg-white border-b border-stone-200 flex items-center justify-between">
-                    <div className="flex items-center gap-2 min-w-0 pr-2">
-                      <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0" />
-                      <span className="text-xs font-bold text-stone-900 truncate">{opt.text}</span>
-                    </div>
+                    <span className="text-xs font-semibold text-deep truncate pr-2">
+                      {opt.text}
+                    </span>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="text-xs font-mono font-bold text-amber-700 bg-amber-50 border border-amber-200/70 px-2 py-0.5 rounded-lg">
                         {opt.votePercentage}%
@@ -148,16 +146,17 @@ export function PollVotersModal({ isOpen, onClose, poll, question }: PollVotersM
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 border-t border-stone-100 bg-stone-50/60 flex items-center justify-end">
+        <div className="px-6 py-3.5 border-t border-[#EFE7DA] bg-[#FCF9F4] flex items-center justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold transition-colors cursor-pointer"
+            className="px-5 py-2 rounded-full bg-deep hover:bg-plum text-white text-xs font-medium transition-colors cursor-pointer"
           >
             Done
           </button>
         </div>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   );
 }

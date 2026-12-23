@@ -16,6 +16,7 @@ import {
   Mail,
 } from "lucide-react";
 import { toggleMentorAcceptance } from "@/actions/officer";
+import { ModalPortal } from "@/components/shared/modal-portal";
 
 export interface MentorCapacityItem {
   id: string;
@@ -426,45 +427,50 @@ export function CapacityWatchdog({ initialMentors }: CapacityWatchdogProps) {
 
       {/* Officer Pause Reason Modal */}
       {pauseModalMentor && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/50 backdrop-blur-[2px]"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="pause-intake-modal-title"
-          onClick={closePauseModal}
-        >
+        <ModalPortal>
           <div
-            className="w-full max-w-lg rounded-3xl bg-white border border-stone-200 shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pause-intake-modal-title"
+            onClick={closePauseModal}
           >
-            <div className="px-6 py-5 border-b border-stone-100 flex items-start justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
-                  <PauseCircle className="w-5 h-5" />
+            <div
+              className="alma-backdrop-fade fixed inset-0 bg-deep/35 backdrop-blur-md"
+              aria-hidden="true"
+            />
+            <div
+              className="alma-pop-in relative z-10 w-full max-w-lg rounded-2xl bg-white border border-[#E6DDD0] shadow-[0_24px_60px_-15px_rgba(34,20,43,0.24)] overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-6 py-5 border-b border-[#EFE7DA] flex items-start justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                    <PauseCircle className="w-4.5 h-4.5" />
+                  </div>
+                  <div>
+                    <h3
+                      id="pause-intake-modal-title"
+                      className="text-lg font-semibold font-serif text-deep"
+                    >
+                      Pause Mentor Intake
+                    </h3>
+                    <p className="text-xs text-muted mt-0.5">
+                      {pauseModalMentor.name} &bull; {pauseModalMentor.jobTitle} at{" "}
+                      {pauseModalMentor.company}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h3
-                    id="pause-intake-modal-title"
-                    className="text-base font-bold font-serif text-stone-900"
-                  >
-                    Pause Mentor Intake
-                  </h3>
-                  <p className="text-xs text-stone-500 mt-0.5">
-                    {pauseModalMentor.name} &bull; {pauseModalMentor.jobTitle} at{" "}
-                    {pauseModalMentor.company}
-                  </p>
-                </div>
+                <button
+                  type="button"
+                  onClick={closePauseModal}
+                  disabled={Boolean(togglingId)}
+                  className="p-1.5 rounded-full text-muted hover:text-deep hover:bg-[#FAF6F0] transition-colors disabled:opacity-50 cursor-pointer"
+                  aria-label="Close modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={closePauseModal}
-                disabled={Boolean(togglingId)}
-                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition-colors disabled:opacity-50"
-                aria-label="Close modal"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
             <form onSubmit={handleConfirmPause} className="p-6 space-y-4">
               {pauseModalError && (
@@ -518,14 +524,14 @@ export function CapacityWatchdog({ initialMentors }: CapacityWatchdogProps) {
                   type="button"
                   onClick={closePauseModal}
                   disabled={Boolean(togglingId)}
-                  className="px-4 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 transition-colors disabled:opacity-50"
+                  className="px-4 py-2 rounded-full border border-[#E6DDD0] bg-white hover:bg-[#FAF6F0] text-xs font-medium text-deep transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={Boolean(togglingId) || pauseReason.trim().length < 5}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-2xs transition-all flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  className="px-5 py-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium transition-all flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {togglingId === pauseModalMentor.mentorId ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -536,8 +542,9 @@ export function CapacityWatchdog({ initialMentors }: CapacityWatchdogProps) {
                 </button>
               </div>
             </form>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

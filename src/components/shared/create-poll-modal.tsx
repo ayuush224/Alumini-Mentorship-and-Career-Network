@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { X, Plus, Trash2, BarChart2, Loader2, AlertCircle, Check } from "lucide-react";
+import { X, Plus, Trash2, Loader2, AlertCircle, Check } from "lucide-react";
 import { createBroadcastAction, BroadcastItem } from "@/actions/broadcast";
+import { ModalPortal } from "./modal-portal";
 
 export interface CreatePollModalProps {
   isOpen: boolean;
@@ -53,11 +54,9 @@ export function CreatePollModal({ isOpen, onClose, onSuccess }: CreatePollModalP
       }
     };
 
-    document.body.style.overflow = "hidden";
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
-      document.body.style.overflow = "";
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen]);
@@ -128,37 +127,37 @@ export function CreatePollModal({ isOpen, onClose, onSuccess }: CreatePollModalP
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-xs animate-fadeIn"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !isSubmitting) {
-          onClose();
-        }
-      }}
-    >
-      <div className="bg-white rounded-3xl border border-stone-200/90 shadow-2xl max-w-lg w-full overflow-hidden animate-scaleIn transition-all flex flex-col max-h-[90vh]">
+    <ModalPortal>
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        onClick={(e) => {
+          if (e.target === e.currentTarget && !isSubmitting) {
+            onClose();
+          }
+        }}
+      >
+      <div
+        className="alma-backdrop-fade fixed inset-0 bg-deep/35 backdrop-blur-md"
+        aria-hidden="true"
+      />
+      <div className="alma-pop-in relative z-10 bg-white rounded-2xl border border-[#E6DDD0] shadow-[0_24px_60px_-15px_rgba(34,20,43,0.24)] max-w-lg w-full overflow-hidden flex flex-col max-h-[90vh]">
         {/* Modal Top Bar */}
-        <div className="flex items-center justify-between px-6 pt-6 pb-3 border-b border-stone-100">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0 shadow-2xs">
-              <BarChart2 className="w-5 h-5 text-amber-600" />
-            </div>
-            <div>
-              <span className="uppercase tracking-widest text-[10px] font-semibold text-amber-700 font-mono">
-                MENTOR BROADCAST
-              </span>
-              <h2 className="text-lg font-bold font-serif text-stone-900 leading-snug">
-                Create Poll
-              </h2>
-            </div>
+        <div className="flex items-start justify-between px-6 pt-6 pb-4 border-b border-[#E6DDD0]">
+          <div>
+            <span className="text-xs font-medium text-primary-700 block">
+              Cohort poll
+            </span>
+            <h2 className="text-xl font-medium font-serif text-deep leading-snug mt-0.5">
+              Create poll
+            </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="w-8 h-8 rounded-full border border-stone-200 hover:bg-stone-100 flex items-center justify-center text-stone-400 hover:text-stone-700 transition-colors disabled:opacity-50 cursor-pointer"
+            className="w-8 h-8 rounded-full border border-[#E6DDD0] hover:bg-[#FAF6F0] flex items-center justify-center text-muted hover:text-deep transition-colors disabled:opacity-50 cursor-pointer shrink-0"
             aria-label="Close modal"
           >
             <X className="w-4 h-4" />
@@ -305,7 +304,7 @@ export function CreatePollModal({ isOpen, onClose, onSuccess }: CreatePollModalP
             <button
               type="submit"
               disabled={isSubmitting || !question.trim() || options.filter((o) => o.trim()).length < 2}
-              className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-xs hover:shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-full bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {isSubmitting ? (
                 <>
@@ -322,6 +321,7 @@ export function CreatePollModal({ isOpen, onClose, onSuccess }: CreatePollModalP
           </div>
         </form>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   );
 }

@@ -92,6 +92,11 @@ export interface MentorPublicProfileViewData {
   };
   totalMentees?: number;
   sessionsCompleted?: number;
+  yearsOfExperience?: number;
+  preferredSessionFrequency?: string;
+  availabilitySummary?: string;
+  topicsCanMentor?: string[];
+  skillsCanTeach?: string[];
 }
 
 export function mapStudentProfileViewData({
@@ -274,6 +279,45 @@ export function mapMentorProfileViewData({
   const company =
     (st.company as string) || (emb.company as string) || "Alumni Organization";
   const industry = (st.industry as string) || (emb.industry as string) || "Technology";
+  const yearsOfExperience =
+    typeof st.yearsOfExperience === "number"
+      ? st.yearsOfExperience
+      : typeof emb.yearsOfExperience === "number"
+      ? emb.yearsOfExperience
+      : undefined;
+  const preferredSessionFrequency =
+    (typeof st.preferredSessionFrequency === "string" && st.preferredSessionFrequency.trim()) ||
+    (typeof emb.preferredSessionFrequency === "string" && emb.preferredSessionFrequency.trim()) ||
+    undefined;
+
+  const weekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const rawSchedule = Array.isArray(st.availabilitySchedule)
+    ? st.availabilitySchedule
+    : Array.isArray(emb.availabilitySchedule)
+    ? emb.availabilitySchedule
+    : [];
+  const availabilitySummary =
+    rawSchedule.length > 0
+      ? rawSchedule
+          .slice(0, 3)
+          .map((slot) => {
+            const s = slot as { dayOfWeek?: number; startTime?: string; endTime?: string };
+            const day = weekdayNames[Number(s.dayOfWeek) % 7] || "Flexible";
+            return s.startTime && s.endTime ? `${day} ${s.startTime}–${s.endTime}` : day;
+          })
+          .join(", ")
+      : undefined;
+
+  const topicsCanMentor = Array.isArray(st.topicsCanMentor)
+    ? (st.topicsCanMentor as unknown[]).map(String).filter(Boolean)
+    : Array.isArray(emb.topicsCanMentor)
+    ? (emb.topicsCanMentor as unknown[]).map(String).filter(Boolean)
+    : undefined;
+  const skillsCanTeach = Array.isArray(st.skillsCanTeach)
+    ? (st.skillsCanTeach as unknown[]).map(String).filter(Boolean)
+    : Array.isArray(emb.skillsCanTeach)
+    ? (emb.skillsCanTeach as unknown[]).map(String).filter(Boolean)
+    : undefined;
 
   return {
     mentorId,
@@ -309,5 +353,10 @@ export function mapMentorProfileViewData({
     },
     totalMentees: impactStats.totalMentees,
     sessionsCompleted: impactStats.sessionsCompleted,
+    yearsOfExperience,
+    preferredSessionFrequency,
+    availabilitySummary,
+    topicsCanMentor,
+    skillsCanTeach,
   };
 }

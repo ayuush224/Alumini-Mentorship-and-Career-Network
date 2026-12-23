@@ -316,11 +316,15 @@ export default async function StudentMentorsPage() {
         availability: "open",
       }));
 
+      const avatarByMentorId = new Map(
+        eligibleBaseMentors.map((a) => [a.mentorId, a.avatarUrl])
+      );
       const scored = await matchMentors(studentMatchInput, matchInputs);
       baseScoredMentors = scored.map((m) => ({
         id: m.mentorId,
         mentorId: m.mentorId,
         name: m.name || "Alumni Mentor",
+        avatarUrl: avatarByMentorId.get(m.mentorId),
         company: m.company || "Independent",
         jobTitle: m.jobTitle || "Mentor",
         industry: m.industry || "Technology",
@@ -381,23 +385,7 @@ export default async function StudentMentorsPage() {
   mentors.sort((a, b) => b.matchScore - a.matchScore);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <span className="uppercase tracking-widest text-[10px] font-semibold text-primary-600 font-mono">
-            VERIFIED ALUMNI DIRECTORY
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-bold font-serif text-stone-900 mt-1">
-            Discover Mentors
-          </h1>
-          <p className="text-xs sm:text-sm text-stone-500 mt-1">
-            Find trusted alumni who align with your goals, interests, and career trajectory. Every recommendation is explainable with visible capacity limits.
-          </p>
-        </div>
-      </div>
-
-      {/* Interactive Directory with Search, Filter & Modals */}
+    <div className="max-w-[1440px] mx-auto">
       <StudentMentorsDirectory
         initialMentors={mentors}
         studentFocusIndustry={studentTargets[0]}

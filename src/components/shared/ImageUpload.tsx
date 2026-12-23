@@ -17,6 +17,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { uploadCroppedProfileImageAction } from "@/actions/profile";
+import { ModalPortal } from "./modal-portal";
 
 export interface ImageUploadProps {
   variant: "avatar" | "banner";
@@ -283,179 +284,185 @@ export function ImageUpload({
           )}
 
           {/* Hover Camera Overlay */}
-          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white p-2 text-center">
+          <div className="absolute inset-0 bg-deep/55 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex flex-col items-center justify-center text-white p-2 text-center gap-1">
             {isUploading ? (
-              <Loader2 className="w-6 h-6 animate-spin text-white" />
+              <Loader2 className="w-5 h-5 animate-spin text-white" />
             ) : (
               <>
-                <Camera className="w-6 h-6 mb-1 text-white" />
-                <span className="text-[10px] font-medium">Change Photo</span>
+                <Camera className="w-5 h-5 text-white" />
+                <span className="text-[10px] font-medium leading-tight">Change photo</span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowUrlModal(true);
+                  }}
+                  className="mt-0.5 text-[10px] text-white/85 hover:text-white underline underline-offset-2 cursor-pointer"
+                >
+                  Paste link
+                </button>
               </>
             )}
           </div>
         </div>
 
-        {/* Small fallback link to enter URL directly */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setShowUrlModal(true);
-          }}
-          className="mt-1 text-[10px] text-slate-400 hover:text-blue-600 transition-colors block text-center w-full"
-        >
-          or paste link
-        </button>
-
         {/* ===================================================================
             CLIENT-SIDE CROP MODAL (AVATAR)
         ==================================================================== */}
         {showCropModal && imageSrc && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
-            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <CropIcon className="w-4 h-4 text-blue-600" />
-                  <h3 className="text-sm font-bold text-slate-900">Crop Profile Picture</h3>
+          <ModalPortal>
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+              <div
+                className="alma-backdrop-fade fixed inset-0 bg-deep/40 backdrop-blur-md"
+                onClick={() => !isUploading && setShowCropModal(false)}
+                aria-hidden="true"
+              />
+              <div className="alma-pop-in relative z-10 bg-white rounded-2xl max-w-md w-full p-6 shadow-[0_24px_60px_-15px_rgba(34,20,43,0.24)] border border-[#E6DDD0] space-y-4">
+                <div className="flex items-center justify-between border-b border-[#EFE7DA] pb-3">
+                  <div className="flex items-center gap-2">
+                    <CropIcon className="w-4 h-4 text-primary-600" aria-hidden="true" />
+                    <h3 className="font-serif text-base font-medium text-deep">Crop Profile Picture</h3>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isUploading}
+                    onClick={() => setShowCropModal(false)}
+                    className="p-1.5 rounded-full text-muted hover:text-deep hover:bg-[#FAF6F0] cursor-pointer"
+                    aria-label="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  disabled={isUploading}
-                  onClick={() => setShowCropModal(false)}
-                  className="text-slate-400 hover:text-slate-600 p-1"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
 
-              {uploadError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{uploadError}</span>
+                {uploadError && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{uploadError}</span>
+                  </div>
+                )}
+
+                <p className="text-xs text-body">
+                  Drag to center your portrait inside the frame, then adjust the zoom slider.
+                </p>
+
+                {/* Crop Viewport */}
+                <div className="flex justify-center my-2">
+                  <div
+                    className="relative overflow-hidden bg-deep rounded-full select-none cursor-grab active:cursor-grabbing border-4 border-primary-600/35 shadow-inner"
+                    style={{ width: viewportWidth, height: viewportHeight }}
+                    onMouseDown={handleMouseDown}
+                    onMouseMove={handleMouseMove}
+                    onMouseUp={handleMouseUp}
+                    onMouseLeave={handleMouseUp}
+                    onTouchStart={handleTouchStart}
+                    onTouchMove={handleTouchMove}
+                    onTouchEnd={handleMouseUp}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      ref={imageRef}
+                      src={imageSrc}
+                      alt="Crop preview"
+                      draggable={false}
+                      className="absolute pointer-events-none origin-center"
+                      style={{
+                        transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
+                        maxWidth: "none",
+                        maxHeight: "none",
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "cover",
+                      }}
+                    />
+
+                    <div className="absolute inset-0 pointer-events-none rounded-full border border-white/60 shadow-[0_0_0_9999px_rgba(34,20,43,0.48)]" />
+                  </div>
                 </div>
-              )}
 
-              <p className="text-xs text-slate-500">
-                Drag the image to center your face inside the circle, then use the zoom slider.
-              </p>
-
-              {/* Crop Viewport */}
-              <div className="flex justify-center my-2">
-                <div
-                  className="relative overflow-hidden bg-slate-900 rounded-full select-none cursor-grab active:cursor-grabbing border-4 border-blue-500/30 shadow-inner"
-                  style={{ width: viewportWidth, height: viewportHeight }}
-                  onMouseDown={handleMouseDown}
-                  onMouseMove={handleMouseMove}
-                  onMouseUp={handleMouseUp}
-                  onMouseLeave={handleMouseUp}
-                  onTouchStart={handleTouchStart}
-                  onTouchMove={handleTouchMove}
-                  onTouchEnd={handleMouseUp}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    ref={imageRef}
-                    src={imageSrc}
-                    alt="Crop preview"
-                    draggable={false}
-                    className="absolute pointer-events-none origin-center"
-                    style={{
-                      transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
-                      maxWidth: "none",
-                      maxHeight: "none",
-                      width: "100%",
-                      height: "100%",
-                      objectFit: "cover",
-                    }}
+                {/* Zoom Controls */}
+                <div className="flex items-center gap-3 px-1">
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.max(1, z - 0.1))}
+                    className="text-muted hover:text-primary-700 p-1 cursor-pointer"
+                    title="Zoom Out"
+                  >
+                    <ZoomOut className="w-4 h-4" />
+                  </button>
+                  <input
+                    type="range"
+                    min="1"
+                    max="3"
+                    step="0.05"
+                    value={zoom}
+                    onChange={(e) => setZoom(parseFloat(e.target.value))}
+                    className="flex-1 accent-primary-600 h-1.5 bg-[#EFE7DA] rounded-lg cursor-pointer"
                   />
-
-                  {/* Circular Overlay Mask Guide */}
-                  <div className="absolute inset-0 pointer-events-none rounded-full border border-white/60 shadow-[0_0_0_9999px_rgba(11,31,68,0.45)]" />
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.min(3, z + 0.1))}
+                    className="text-muted hover:text-primary-700 p-1 cursor-pointer"
+                    title="Zoom In"
+                  >
+                    <ZoomIn className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setZoom(1);
+                      setOffset({ x: 0, y: 0 });
+                    }}
+                    className="text-xs text-muted hover:text-deep px-2.5 py-1 rounded-full border border-[#E6DDD0] bg-[#FAF6F0] cursor-pointer"
+                    title="Reset"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                  </button>
                 </div>
-              </div>
 
-              {/* Zoom Controls */}
-              <div className="flex items-center gap-3 px-2">
-                <button
-                  type="button"
-                  onClick={() => setZoom((z) => Math.max(1, z - 0.1))}
-                  className="text-slate-500 hover:text-blue-600 p-1"
-                  title="Zoom Out"
-                >
-                  <ZoomOut className="w-4 h-4" />
-                </button>
-                <input
-                  type="range"
-                  min="1"
-                  max="3"
-                  step="0.05"
-                  value={zoom}
-                  onChange={(e) => setZoom(parseFloat(e.target.value))}
-                  className="flex-1 accent-blue-600 h-1.5 bg-slate-200 rounded-lg cursor-pointer"
-                />
-                <button
-                  type="button"
-                  onClick={() => setZoom((z) => Math.min(3, z + 0.1))}
-                  className="text-slate-500 hover:text-blue-600 p-1"
-                  title="Zoom In"
-                >
-                  <ZoomIn className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setZoom(1);
-                    setOffset({ x: 0, y: 0 });
-                  }}
-                  className="text-xs text-slate-400 hover:text-slate-600 px-2 py-1 rounded border border-slate-200"
-                  title="Reset"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                </button>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  disabled={isUploading}
-                  onClick={() => setShowCropModal(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={isUploading}
-                  onClick={handleApplyCropAndUpload}
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs"
-                >
-                  {isUploading ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Uploading Cropped Area...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Apply Crop & Save</span>
-                    </>
-                  )}
-                </button>
+                <div className="flex justify-end gap-2 pt-3 border-t border-[#EFE7DA]">
+                  <button
+                    type="button"
+                    disabled={isUploading}
+                    onClick={() => setShowCropModal(false)}
+                    className="px-4 py-1.5 rounded-full border border-[#E6DDD0] bg-white hover:bg-[#FAF6F0] text-xs font-medium text-deep cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isUploading}
+                    onClick={handleApplyCropAndUpload}
+                    className="px-5 py-1.5 rounded-full bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {isUploading ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Uploading...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Apply Crop & Save</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          </ModalPortal>
         )}
 
         {/* Fallback URL Modal */}
         {showUrlModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in">
-            <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-xl border border-slate-100 space-y-4">
+          <ModalPortal>
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-deep/35 backdrop-blur-md p-4">
+            <div className="alma-pop-in bg-white rounded-2xl max-w-sm w-full p-6 shadow-[0_24px_60px_-15px_rgba(34,20,43,0.24)] border border-[#E6DDD0] space-y-4">
               <div className="flex items-center justify-between">
-                <h4 className="text-sm font-bold text-slate-900">Set Photo from URL</h4>
+                <h4 className="font-serif text-base font-medium text-deep">Set photo from URL</h4>
                 <button
                   type="button"
                   onClick={() => setShowUrlModal(false)}
-                  className="text-slate-400 hover:text-slate-600"
+                  className="p-1.5 rounded-full text-muted hover:text-deep hover:bg-[#FAF6F0] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -465,14 +472,14 @@ export function ImageUpload({
                 placeholder="https://images.unsplash.com/..."
                 value={manualUrl}
                 onChange={(e) => setManualUrl(e.target.value)}
-                className="w-full p-2.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                className="w-full px-3.5 py-2.5 text-xs bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-deep placeholder:text-muted focus:bg-white focus:outline-none focus:border-primary-600"
                 autoFocus
               />
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowUrlModal(false)}
-                  className="px-3.5 py-1.5 text-xs text-slate-500 hover:text-slate-700"
+                  className="px-4 py-1.5 rounded-full border border-[#E6DDD0] bg-white hover:bg-[#FAF6F0] text-xs font-medium text-deep cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -480,13 +487,14 @@ export function ImageUpload({
                   type="button"
                   onClick={handleManualUrlSave}
                   disabled={!manualUrl.trim() || isUploading}
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl"
+                  className="px-4 py-1.5 text-xs font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-full cursor-pointer disabled:opacity-50"
                 >
-                  Save Photo
+                  Save photo
                 </button>
               </div>
             </div>
           </div>
+          </ModalPortal>
         )}
       </div>
     );
@@ -553,29 +561,29 @@ export function ImageUpload({
         )}
 
         {/* Floating Action Button on Top-Right */}
-        <div className="absolute top-4 right-4 z-10 flex items-center gap-2">
+        <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               setShowUrlModal(true);
             }}
-            className="px-2.5 py-1.5 rounded-lg bg-slate-900/60 hover:bg-slate-900 text-white text-xs font-medium backdrop-blur-md flex items-center gap-1 shadow-sm transition-all"
-            title="Paste image URL"
+            className="min-h-[34px] px-2.5 py-1.5 rounded-full bg-white/95 hover:bg-white text-deep text-xs font-medium backdrop-blur-md flex items-center gap-1 border border-[#E6DDD0] cursor-pointer"
+            title="Paste banner URL"
           >
-            <LinkIcon className="w-3.5 h-3.5" />
+            <LinkIcon className="w-3.5 h-3.5 text-muted" />
           </button>
 
-          <span className="px-3.5 py-1.5 rounded-full bg-white/95 hover:bg-white text-stone-700 text-xs font-medium backdrop-blur-md flex items-center gap-1.5 transition-all shadow-xs border border-stone-200">
+          <span className="min-h-[34px] px-3.5 py-1.5 rounded-full bg-white/95 hover:bg-white text-deep text-xs font-medium backdrop-blur-md flex items-center gap-1.5 border border-[#E6DDD0]">
             {isUploading ? (
               <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-primary-600" />
                 <span>Saving...</span>
               </>
             ) : (
               <>
-                <ImageIcon className="w-3.5 h-3.5 text-stone-600" />
-                <span>{previewUrl ? "Change Banner" : "Upload Banner"}</span>
+                <ImageIcon className="w-3.5 h-3.5 text-primary-700" />
+                <span>{previewUrl ? "Change banner" : "Upload banner"}</span>
               </>
             )}
           </span>
@@ -586,180 +594,196 @@ export function ImageUpload({
           CLIENT-SIDE CROP MODAL (BANNER)
       ====================================================================== */}
       {showCropModal && imageSrc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <CropIcon className="w-4 h-4 text-blue-600" />
-                <h3 className="text-sm font-bold text-slate-900">Crop Cover Banner (3:1)</h3>
+        <ModalPortal>
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="alma-backdrop-fade fixed inset-0 bg-deep/40 backdrop-blur-md"
+              onClick={() => !isUploading && setShowCropModal(false)}
+              aria-hidden="true"
+            />
+            <div className="alma-pop-in relative z-10 bg-white rounded-2xl max-w-lg w-full p-6 shadow-[0_24px_60px_-15px_rgba(34,20,43,0.24)] border border-[#E6DDD0] space-y-4">
+              <div className="flex items-center justify-between border-b border-[#EFE7DA] pb-3">
+                <div className="flex items-center gap-2">
+                  <CropIcon className="w-4 h-4 text-primary-600" aria-hidden="true" />
+                  <h3 className="font-serif text-base font-medium text-deep">Crop Cover Banner (3:1)</h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={isUploading}
+                  onClick={() => setShowCropModal(false)}
+                  className="p-1.5 rounded-full text-muted hover:text-deep hover:bg-[#FAF6F0] cursor-pointer"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                disabled={isUploading}
-                onClick={() => setShowCropModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            {uploadError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{uploadError}</span>
+              {uploadError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{uploadError}</span>
+                </div>
+              )}
+
+              <p className="text-xs text-body">
+                Drag to reposition your banner and adjust the zoom slider to fit the landscape frame.
+              </p>
+
+              {/* Banner Viewport */}
+              <div className="flex justify-center my-2">
+                <div
+                  className="relative overflow-hidden bg-deep rounded-2xl select-none cursor-grab active:cursor-grabbing border-2 border-primary-600/35 shadow-inner"
+                  style={{ width: viewportWidth, height: viewportHeight }}
+                  onMouseDown={handleMouseDown}
+                  onMouseMove={handleMouseMove}
+                  onMouseUp={handleMouseUp}
+                  onMouseLeave={handleMouseUp}
+                  onTouchStart={handleTouchStart}
+                  onTouchMove={handleTouchMove}
+                  onTouchEnd={handleMouseUp}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    ref={imageRef}
+                    src={imageSrc}
+                    alt="Crop preview"
+                    draggable={false}
+                    className="absolute pointer-events-none origin-center"
+                    style={{
+                      transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
+                      maxWidth: "none",
+                      maxHeight: "none",
+                      width: "100%",
+                      height: "100%",
+                      objectFit: "cover",
+                    }}
+                  />
+                  <div className="absolute inset-0 pointer-events-none rounded-2xl border border-white/60 shadow-[0_0_0_9999px_rgba(34,20,43,0.48)]" />
+                </div>
               </div>
-            )}
 
-            <p className="text-xs text-slate-500">
-              Drag to reposition your banner and adjust the zoom slider to fit the landscape frame.
-            </p>
-
-            {/* Banner Viewport */}
-            <div className="flex justify-center my-2">
-              <div
-                className="relative overflow-hidden bg-slate-900 rounded-2xl select-none cursor-grab active:cursor-grabbing border-2 border-blue-500/40 shadow-inner"
-                style={{ width: viewportWidth, height: viewportHeight }}
-                onMouseDown={handleMouseDown}
-                onMouseMove={handleMouseMove}
-                onMouseUp={handleMouseUp}
-                onMouseLeave={handleMouseUp}
-                onTouchStart={handleTouchStart}
-                onTouchMove={handleTouchMove}
-                onTouchEnd={handleMouseUp}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  ref={imageRef}
-                  src={imageSrc}
-                  alt="Crop preview"
-                  draggable={false}
-                  className="absolute pointer-events-none origin-center"
-                  style={{
-                    transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
-                    maxWidth: "none",
-                    maxHeight: "none",
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "cover",
-                  }}
+              {/* Zoom Controls */}
+              <div className="flex items-center gap-3 px-1">
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.max(1, z - 0.1))}
+                  className="text-muted hover:text-primary-700 p-1 cursor-pointer"
+                  title="Zoom Out"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
+                <input
+                  type="range"
+                  min="1"
+                  max="3"
+                  step="0.05"
+                  value={zoom}
+                  onChange={(e) => setZoom(parseFloat(e.target.value))}
+                  className="flex-1 accent-primary-600 h-1.5 bg-[#EFE7DA] rounded-lg cursor-pointer"
                 />
-                <div className="absolute inset-0 pointer-events-none rounded-2xl border border-white/60 shadow-[0_0_0_9999px_rgba(11,31,68,0.45)]" />
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.min(3, z + 0.1))}
+                  className="text-muted hover:text-primary-700 p-1 cursor-pointer"
+                  title="Zoom In"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoom(1);
+                    setOffset({ x: 0, y: 0 });
+                  }}
+                  className="text-xs text-muted hover:text-deep px-2.5 py-1 rounded-full border border-[#E6DDD0] bg-[#FAF6F0] cursor-pointer"
+                  title="Reset"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                </button>
               </div>
-            </div>
 
-            {/* Zoom Controls */}
-            <div className="flex items-center gap-3 px-2">
-              <button
-                type="button"
-                onClick={() => setZoom((z) => Math.max(1, z - 0.1))}
-                className="text-slate-500 hover:text-blue-600 p-1"
-                title="Zoom Out"
-              >
-                <ZoomOut className="w-4 h-4" />
-              </button>
-              <input
-                type="range"
-                min="1"
-                max="3"
-                step="0.05"
-                value={zoom}
-                onChange={(e) => setZoom(parseFloat(e.target.value))}
-                className="flex-1 accent-blue-600 h-1.5 bg-slate-200 rounded-lg cursor-pointer"
-              />
-              <button
-                type="button"
-                onClick={() => setZoom((z) => Math.min(3, z + 0.1))}
-                className="text-slate-500 hover:text-blue-600 p-1"
-                title="Zoom In"
-              >
-                <ZoomIn className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setZoom(1);
-                  setOffset({ x: 0, y: 0 });
-                }}
-                className="text-xs text-slate-400 hover:text-slate-600 px-2 py-1 rounded border border-slate-200"
-                title="Reset"
-              >
-                <RotateCcw className="w-3 h-3" />
-              </button>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                disabled={isUploading}
-                onClick={() => setShowCropModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isUploading}
-                onClick={handleApplyCropAndUpload}
-                className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs"
-              >
-                {isUploading ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Uploading Cropped Area...</span>
-                  </>
-                ) : (
-                  <>
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Apply Crop & Save</span>
-                  </>
-                )}
-              </button>
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#EFE7DA]">
+                <button
+                  type="button"
+                  disabled={isUploading}
+                  onClick={() => setShowCropModal(false)}
+                  className="px-4 py-1.5 rounded-full border border-[#E6DDD0] bg-white hover:bg-[#FAF6F0] text-xs font-medium text-deep cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isUploading}
+                  onClick={handleApplyCropAndUpload}
+                  className="px-5 py-1.5 rounded-full bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {isUploading ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Uploading...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Apply Crop & Save</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Fallback URL Modal */}
       {showUrlModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-xl border border-slate-100 space-y-4">
-            <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold text-slate-900">Set Cover Banner from URL</h4>
-              <button
-                type="button"
-                onClick={() => setShowUrlModal(false)}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <input
-              type="url"
-              placeholder="https://images.unsplash.com/photo-..."
-              value={manualUrl}
-              onChange={(e) => setManualUrl(e.target.value)}
-              className="w-full p-2.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-              autoFocus
+        <ModalPortal>
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="alma-backdrop-fade fixed inset-0 bg-deep/35 backdrop-blur-md"
+              onClick={() => setShowUrlModal(false)}
+              aria-hidden="true"
             />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowUrlModal(false)}
-                className="px-3.5 py-1.5 text-xs text-slate-500 hover:text-slate-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleManualUrlSave}
-                disabled={!manualUrl.trim() || isUploading}
-                className="px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl"
-              >
-                Save Banner
-              </button>
+            <div className="alma-pop-in relative z-10 bg-white rounded-2xl max-w-md w-full p-6 shadow-[0_24px_60px_-15px_rgba(34,20,43,0.24)] border border-[#E6DDD0] space-y-4">
+              <div className="flex items-center justify-between">
+                <h4 className="font-serif text-base font-medium text-deep">Set cover banner from URL</h4>
+                <button
+                  type="button"
+                  onClick={() => setShowUrlModal(false)}
+                  className="p-1.5 rounded-full text-muted hover:text-deep hover:bg-[#FAF6F0] cursor-pointer"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <input
+                type="url"
+                placeholder="https://images.unsplash.com/photo-..."
+                value={manualUrl}
+                onChange={(e) => setManualUrl(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-xs bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-deep placeholder:text-muted focus:bg-white focus:outline-none focus:border-primary-600"
+                autoFocus
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowUrlModal(false)}
+                  className="px-4 py-1.5 rounded-full border border-[#E6DDD0] bg-white hover:bg-[#FAF6F0] text-xs font-medium text-deep cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleManualUrlSave}
+                  disabled={!manualUrl.trim() || isUploading}
+                  className="px-4 py-1.5 text-xs font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-full cursor-pointer disabled:opacity-50"
+                >
+                  Save Banner
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

@@ -134,7 +134,7 @@ export default async function StudentProfilePage() {
   }
 
   return (
-    <div className="min-h-screen bg-background pb-16">
+    <div className="pb-16">
       <StudentProfileEditor initialData={profileData} upcomingSessions={upcomingSessions} />
     </div>
   );

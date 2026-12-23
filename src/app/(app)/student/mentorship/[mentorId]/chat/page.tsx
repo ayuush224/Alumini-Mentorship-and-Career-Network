@@ -91,7 +91,7 @@ export default async function StudentChatPage({ params }: StudentChatPageProps) 
   }));
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
+    <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
       <StudentChatView
         mentorshipId={String(mentorship._id)}
         mentor={mentorDetails}

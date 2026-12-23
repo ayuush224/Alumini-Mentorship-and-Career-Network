@@ -22,6 +22,7 @@ import { getPusherClient } from "@/lib/pusher-client";
 import { CreatePollModal } from "@/components/shared/create-poll-modal";
 import { BroadcastPollCard } from "@/components/shared/broadcast-poll-card";
 import { areBroadcastListsEqual } from "@/lib/utils/realtime-sync";
+import { useToast } from "@/components/shared/toast-provider";
 
 export interface MentorBroadcastFeedProps {
   mentorId: string;
@@ -29,12 +30,12 @@ export interface MentorBroadcastFeedProps {
 }
 
 export function MentorBroadcastFeed({ mentorId, activeMenteesCount }: MentorBroadcastFeedProps) {
+  const { showToast } = useToast();
   const [broadcasts, setBroadcasts] = useState<BroadcastItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [announcementText, setAnnouncementText] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [showPollModal, setShowPollModal] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
 
   const feedBottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -132,18 +133,18 @@ export function MentorBroadcastFeed({ mentorId, activeMenteesCount }: MentorBroa
     if (!trimmed || isSending) return;
 
     setIsSending(true);
-    setActionError(null);
 
     try {
       const res = await createBroadcastAction({ content: trimmed });
       if (!res.success || !res.broadcast) {
-        setActionError(res.error || "Failed to publish announcement.");
+        showToast({ variant: "error", message: res.error || "Failed to publish announcement." });
       } else {
         setAnnouncementText("");
         setBroadcasts((prev) => [res.broadcast!, ...prev.filter((b) => b.id !== res.broadcast!.id)]);
+        showToast({ variant: "success", message: "Announcement published to mentees." });
       }
     } catch {
-      setActionError("Network error while publishing announcement.");
+      showToast({ variant: "error", message: "Network error while publishing announcement." });
     } finally {
       setIsSending(false);
     }
@@ -155,32 +156,33 @@ export function MentorBroadcastFeed({ mentorId, activeMenteesCount }: MentorBroa
       const res = await deleteBroadcastAction(broadcastId);
       if (res.success) {
         setBroadcasts((prev) => prev.filter((b) => b.id !== broadcastId));
+        showToast({ variant: "success", message: "Broadcast removed." });
       } else {
-        alert(res.error || "Failed to delete broadcast.");
+        showToast({ variant: "error", message: res.error || "Failed to delete broadcast." });
       }
     } catch {
-      alert("Network error deleting broadcast.");
+      showToast({ variant: "error", message: "Network error deleting broadcast." });
     }
   };
 
   return (
     <div className="flex-1 flex flex-col bg-white overflow-hidden h-full">
       {/* Broadcast Header */}
-      <div className="p-4 sm:p-5 border-b border-stone-200/80 bg-white flex items-center justify-between gap-4">
+      <div className="p-4 sm:p-5 border-b border-[#E6DDD0] bg-white flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0 shadow-2xs">
-            <Volume2 className="w-5 h-5 text-amber-700" />
+          <div className="w-10 h-10 rounded-xl bg-[#FAF4EC] border border-[#E6DDD0] text-primary-600 flex items-center justify-center shrink-0">
+            <Volume2 className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h2 className="text-sm sm:text-base font-bold text-stone-900 truncate">
+              <h2 className="text-base font-semibold font-serif text-deep truncate">
                 All Mentees Broadcast Channel
               </h2>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+              <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#FAF4EC] text-deep border border-[#E6DDD0] shrink-0">
                 1-Way Announcements
               </span>
             </div>
-            <p className="text-xs text-stone-500 truncate mt-0.5">
+            <p className="text-xs text-muted truncate mt-0.5">
               Messages and polls published here reach all your {activeMenteesCount} active {activeMenteesCount === 1 ? "mentee" : "mentees"} simultaneously.
             </p>
           </div>
@@ -190,22 +192,22 @@ export function MentorBroadcastFeed({ mentorId, activeMenteesCount }: MentorBroa
           <button
             type="button"
             onClick={() => setShowPollModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FAF4EC] hover:bg-[#F3E9DA] text-deep border border-[#E6DDD0] text-xs font-semibold transition-colors cursor-pointer"
           >
-            <BarChart2 className="w-4 h-4 text-amber-700" />
+            <BarChart2 className="w-4 h-4 text-primary-600" />
             <span>Create Poll</span>
           </button>
         </div>
       </div>
 
       {/* Broadcast Feed Timeline */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 bg-stone-50/50">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-[#FAF6F0]/70">
         {activeMenteesCount === 0 && (
-          <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
-            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="p-4 rounded-xl bg-[#FAF4EC] border border-[#E6DDD0] text-deep text-xs flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 text-primary-600 shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold">You currently have 0 active mentees</p>
-              <p className="text-amber-800/90 mt-0.5">
+              <p className="text-body mt-0.5">
                 When students are accepted into your mentorship, they will automatically gain access to this broadcast stream.
               </p>
             </div>
@@ -213,116 +215,121 @@ export function MentorBroadcastFeed({ mentorId, activeMenteesCount }: MentorBroa
         )}
 
         {isLoading ? (
-          <div className="h-64 flex flex-col items-center justify-center text-stone-400 gap-2">
-            <Loader2 className="w-6 h-6 animate-spin text-amber-600" />
+          <div className="h-64 flex flex-col items-center justify-center text-muted gap-2">
+            <Loader2 className="w-6 h-6 animate-spin text-primary-600" />
             <span className="text-xs">Loading broadcasts &amp; active polls...</span>
           </div>
         ) : broadcasts.length === 0 ? (
-          <div className="h-64 flex flex-col items-center justify-center text-center p-6 bg-white rounded-3xl border border-stone-200/80 shadow-2xs space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center">
-              <Megaphone className="w-6 h-6 text-amber-600" />
+          <div className="h-64 flex flex-col items-center justify-center text-center p-6 bg-white rounded-2xl border border-[#E6DDD0] space-y-3">
+            <div className="w-12 h-12 rounded-xl bg-[#FAF4EC] border border-[#E6DDD0] text-primary-600 flex items-center justify-center">
+              <Megaphone className="w-6 h-6" />
             </div>
             <div className="max-w-sm space-y-1">
-              <h3 className="text-sm font-bold text-stone-900">No broadcasts published yet</h3>
-              <p className="text-xs text-stone-500 leading-relaxed">
+              <h3 className="text-base font-semibold font-serif text-deep">No broadcasts published yet</h3>
+              <p className="text-xs text-body leading-relaxed">
                 Use the input below to share updates, workshop resources, or create an interactive poll for your mentees.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setShowPollModal(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold transition-colors cursor-pointer"
             >
               <BarChart2 className="w-4 h-4" />
               <span>Launch First Poll</span>
             </button>
           </div>
         ) : (
-          broadcasts.map((b) => (
-            <div
-              key={b.id}
-              className="bg-white rounded-2xl border border-stone-200/90 p-4 sm:p-5 shadow-2xs space-y-3"
-            >
-              {/* Broadcast Item Header */}
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-stone-100 border border-stone-200 overflow-hidden shrink-0 flex items-center justify-center text-xs font-bold text-stone-700">
-                    {b.mentorAvatarUrl ? (
-                      <Image
-                        src={b.mentorAvatarUrl}
-                        alt={b.mentorName}
-                        width={32}
-                        height={32}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      b.mentorName.slice(0, 2).toUpperCase()
-                    )}
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
-                      <span>{b.mentorName}</span>
-                      <span className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200/70 px-1.5 py-0.2 rounded font-mono font-medium">
-                        Mentor
+          broadcasts.map((b) => {
+            const kindLabel = b.poll ? "Cohort poll" : "Announcement";
+            return (
+              <article
+                key={b.id}
+                className="alma-step-enter bg-white rounded-2xl border border-[#E6DDD0] shadow-[0_2px_10px_-6px_rgba(34,20,43,0.07)] hover:border-deep/25 transition-colors overflow-hidden"
+              >
+                {/* Warm Editorial Header Band */}
+                <div className="px-5 py-3 bg-[#FCF9F4] border-b border-[#EFE7DA] flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-[#EFE7DA] border border-[#E6DDD0] overflow-hidden shrink-0 flex items-center justify-center text-xs font-serif font-medium text-deep">
+                      {b.mentorAvatarUrl ? (
+                        <Image
+                          src={b.mentorAvatarUrl}
+                          alt={b.mentorName}
+                          width={32}
+                          height={32}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        b.mentorName.slice(0, 2).toUpperCase()
+                      )}
+                    </div>
+                    <div className="min-w-0 flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium text-deep truncate">
+                        {b.mentorName}
                       </span>
-                    </p>
-                    <p className="text-[10px] text-stone-400 font-mono">
-                      {new Date(b.createdAt).toLocaleString(undefined, {
+                      <span className="px-2 py-0.5 rounded-full bg-[#FAF4EC] border border-[#E6DDD0] text-[11px] font-medium text-primary-700 shrink-0">
+                        {kindLabel}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <time className="text-xs text-muted tabular-nums">
+                      {new Date(b.createdAt).toLocaleString("en-US", {
                         month: "short",
                         day: "numeric",
-                        hour: "2-digit",
+                        hour: "numeric",
                         minute: "2-digit",
                       })}
-                    </p>
+                    </time>
+
+                    {!b.poll && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteBroadcast(b.id)}
+                        className="p-1.5 rounded-full border border-transparent hover:border-rose-200 hover:bg-rose-50 text-muted hover:text-rose-600 transition-colors cursor-pointer"
+                        title="Delete announcement"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                {!b.poll && (
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteBroadcast(b.id)}
-                    className="p-1.5 rounded-lg border border-transparent hover:border-rose-200 hover:bg-rose-50 text-stone-400 hover:text-rose-600 transition-colors cursor-pointer"
-                    title="Delete announcement"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
+                <div className="px-5 py-4 space-y-3.5">
+                  {/* Text Announcement */}
+                  {b.content && (
+                    <p className="text-sm text-deep/90 whitespace-pre-wrap leading-[1.65]">
+                      {b.content}
+                    </p>
+                  )}
 
-              {/* Text Announcement */}
-              {b.content && (
-                <p className="text-xs sm:text-sm text-stone-800 whitespace-pre-wrap leading-relaxed">
-                  {b.content}
-                </p>
-              )}
-
-              {/* Embedded Poll Card */}
-              {b.poll && (
-                <BroadcastPollCard
-                  broadcastId={b.id}
-                  poll={b.poll}
-                  isMentor={true}
-                  onPollUpdated={(updatedPoll) => {
-                    setBroadcasts((prev) =>
-                      prev.map((item) => (item.id === b.id ? { ...item, poll: updatedPoll } : item))
-                    );
-                  }}
-                  onBroadcastDeleted={(deletedId) => {
-                    setBroadcasts((prev) => prev.filter((item) => item.id !== deletedId));
-                  }}
-                />
-              )}
-            </div>
-          ))
+                  {/* Embedded Poll Card */}
+                  {b.poll && (
+                    <BroadcastPollCard
+                      broadcastId={b.id}
+                      poll={b.poll}
+                      isMentor={true}
+                      onPollUpdated={(updatedPoll) => {
+                        setBroadcasts((prev) =>
+                          prev.map((item) => (item.id === b.id ? { ...item, poll: updatedPoll } : item))
+                        );
+                      }}
+                      onBroadcastDeleted={(deletedId) => {
+                        setBroadcasts((prev) => prev.filter((item) => item.id !== deletedId));
+                      }}
+                    />
+                  )}
+                </div>
+              </article>
+            );
+          })
         )}
         <div ref={feedBottomRef} />
       </div>
 
       {/* Composer Input Bar */}
-      <form onSubmit={handleSendAnnouncement} className="p-3.5 sm:p-4 bg-white border-t border-stone-200 space-y-2">
-        {actionError && (
-          <p className="text-xs text-rose-600 font-medium px-1">{actionError}</p>
-        )}
+      <form onSubmit={handleSendAnnouncement} className="p-3.5 sm:p-4 bg-white border-t border-[#E6DDD0] space-y-2">
         <div className="flex items-center gap-2">
           <input
             type="text"
@@ -330,22 +337,22 @@ export function MentorBroadcastFeed({ mentorId, activeMenteesCount }: MentorBroa
             onChange={(e) => setAnnouncementText(e.target.value)}
             disabled={isSending}
             placeholder="Broadcast an announcement to all active mentees..."
-            className="flex-1 px-4 py-2.5 rounded-xl border border-stone-200 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all disabled:bg-stone-50"
+            className="flex-1 px-4 py-2.5 rounded-xl bg-[#FAF6F0] border border-[#E6DDD0] text-xs sm:text-sm text-deep placeholder:text-muted focus:outline-none focus:border-primary-600 transition-colors disabled:opacity-60"
           />
           <button
             type="button"
             onClick={() => setShowPollModal(true)}
             disabled={isSending}
-            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-stone-200 hover:bg-stone-50 text-stone-700 text-xs font-semibold transition-colors shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-[#E6DDD0] bg-[#FAF6F0] hover:bg-[#FAF4EC] text-deep text-xs font-semibold transition-colors shrink-0 cursor-pointer"
             title="Create and attach a poll"
           >
-            <BarChart2 className="w-4 h-4 text-amber-600" />
+            <BarChart2 className="w-4 h-4 text-primary-600" />
             <span className="hidden sm:inline">Poll</span>
           </button>
           <button
             type="submit"
             disabled={isSending || !announcementText.trim()}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-xs hover:shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0 cursor-pointer"
           >
             {isSending ? (
               <Loader2 className="w-4 h-4 animate-spin" />

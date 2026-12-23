@@ -2,25 +2,18 @@
 
 import React, { useState, useTransition } from "react";
 import {
-  Sparkles,
-  GraduationCap,
-  Briefcase,
-  Code2,
+  Award,
   ExternalLink,
   GitBranch,
   Plus,
   Trash2,
-  Edit3,
-  Check,
   X,
   Loader2,
-  Building,
-  Calendar,
-  Layers,
-  User as UserIcon,
-  BarChart3,
+  Check,
 } from "lucide-react";
 import { ImageUpload } from "@/components/shared/ImageUpload";
+import { ModalPortal } from "@/components/shared/modal-portal";
+import { useToast } from "@/components/shared/toast-provider";
 import { StudentLinksCard } from "./student-links-card";
 import {
   updateAvatarUrl,
@@ -94,17 +87,21 @@ export function StudentProfileEditor({
   initialData: StudentProfileData;
   upcomingSessions?: StudentProfileUpcomingSession[];
 }) {
+  const { showToast } = useToast();
   const [data, setData] = useState<StudentProfileData>(initialData);
   const [isPending, startTransition] = useTransition();
 
-  // Modal / Inline Edit States
   const [editingBio, setEditingBio] = useState(false);
   const [bioInput, setBioInput] = useState(data.bio || "");
 
   const [editingEducation, setEditingEducation] = useState(false);
   const [eduMajor, setEduMajor] = useState(data.major || "");
-  const [eduGradYear, setEduGradYear] = useState(data.graduationYear || new Date().getFullYear() + 2);
-  const [eduCgpa, setEduCgpa] = useState<number | string>(data.cgpa !== undefined ? data.cgpa : "");
+  const [eduGradYear, setEduGradYear] = useState(
+    data.graduationYear || new Date().getFullYear() + 2
+  );
+  const [eduCgpa, setEduCgpa] = useState<number | string>(
+    data.cgpa !== undefined ? data.cgpa : ""
+  );
 
   const [newSkill, setNewSkill] = useState("");
   const [showAddProjectModal, setShowAddProjectModal] = useState(false);
@@ -126,27 +123,27 @@ export function StudentProfileEditor({
     description: "",
   });
 
-  // Banner & Avatar handlers
   const handleBannerUpload = async (url: string, publicId?: string) => {
     setData((prev) => ({ ...prev, bannerUrl: url }));
     await updateBannerUrl(url, publicId);
+    showToast({ variant: "success", message: "Cover banner updated." });
   };
 
   const handleAvatarUpload = async (url: string, publicId?: string) => {
     setData((prev) => ({ ...prev, avatarUrl: url }));
     await updateAvatarUrl(url, publicId);
+    showToast({ variant: "success", message: "Profile photo updated." });
   };
 
-  // Bio handler
   const handleSaveBio = () => {
     startTransition(async () => {
       await updateStudentBio(bioInput);
       setData((prev) => ({ ...prev, bio: bioInput }));
       setEditingBio(false);
+      showToast({ variant: "success", message: "About section saved." });
     });
   };
 
-  // Education handler
   const handleSaveEducation = () => {
     startTransition(async () => {
       await updateStudentEducation({
@@ -161,19 +158,24 @@ export function StudentProfileEditor({
         cgpa: Number(eduCgpa),
       }));
       setEditingEducation(false);
+      showToast({ variant: "success", message: "Education details updated." });
     });
   };
 
-  // Skill handlers
   const handleAddSkill = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newSkill.trim();
-    if (!trimmed || data.skills.includes(trimmed)) return;
+    if (!trimmed) return;
+    if (data.skills.includes(trimmed)) {
+      showToast({ variant: "info", message: `"${trimmed}" is already on your profile.` });
+      return;
+    }
 
     startTransition(async () => {
       await addStudentSkill(trimmed);
       setData((prev) => ({ ...prev, skills: [...prev.skills, trimmed] }));
       setNewSkill("");
+      showToast({ variant: "success", message: `Added "${trimmed}".` });
     });
   };
 
@@ -184,7 +186,6 @@ export function StudentProfileEditor({
     });
   };
 
-  // Project handlers
   const handleAddProject = (e: React.FormEvent) => {
     e.preventDefault();
     if (!projectForm.title.trim()) return;
@@ -208,8 +209,15 @@ export function StudentProfileEditor({
         ...prev,
         projects: [newProj, ...prev.projects],
       }));
-      setProjectForm({ title: "", description: "", liveLink: "", githubLink: "", techStack: "" });
+      setProjectForm({
+        title: "",
+        description: "",
+        liveLink: "",
+        githubLink: "",
+        techStack: "",
+      });
       setShowAddProjectModal(false);
+      showToast({ variant: "success", message: `Project "${newProj.title}" added.` });
     });
   };
 
@@ -220,10 +228,10 @@ export function StudentProfileEditor({
         ...prev,
         projects: prev.projects.filter((p) => p.title !== title),
       }));
+      showToast({ variant: "info", message: `Removed "${title}".` });
     });
   };
 
-  // Experience handlers
   const handleAddExperience = (e: React.FormEvent) => {
     e.preventDefault();
     if (!expForm.role.trim() || !expForm.company.trim()) return;
@@ -252,6 +260,7 @@ export function StudentProfileEditor({
         description: "",
       });
       setShowAddExpModal(false);
+      showToast({ variant: "success", message: "Experience added." });
     });
   };
 
@@ -260,67 +269,66 @@ export function StudentProfileEditor({
       await deleteStudentExperience(company, role);
       setData((prev) => ({
         ...prev,
-        experience: prev.experience.filter((e) => !(e.company === company && e.role === role)),
+        experience: prev.experience.filter(
+          (e) => !(e.company === company && e.role === role)
+        ),
       }));
+      showToast({ variant: "info", message: "Experience removed." });
     });
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+    <div className="max-w-[1440px] mx-auto space-y-6">
       {/* =====================================================================
-          HEADER HERO WITH BANNER & OVERLAPPING AVATAR (MATCHING IMAGE 0)
+          HERO IDENTITY CARD
       ====================================================================== */}
-      <section className="bg-white rounded-3xl border border-blue-100/80 overflow-hidden shadow-xs">
-        {/* Banner with Cloudinary Upload */}
+      <section className="alma-enter bg-white rounded-2xl border border-[#E6DDD0] overflow-hidden">
         <div className="relative">
           <ImageUpload
             variant="banner"
             currentUrl={data.bannerUrl}
             onUploadSuccess={handleBannerUpload}
             label="Profile Banner"
-            className="rounded-none border-0 aspect-[16/9] sm:aspect-[3.6/1] max-h-60"
+            className="rounded-none border-0 aspect-[16/9] sm:aspect-[3.8/1] max-h-56"
           />
         </div>
 
-        {/* Profile Info Bar with Overlapping Avatar (Matching Image 0) */}
-        <div className="px-6 pb-6 pt-2 relative">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-14 sm:-mt-16 mb-2">
-            <div className="flex items-end gap-5">
-              {/* Circular Overlapping Avatar with Camera Icon "Add Photo" */}
+        <div className="px-6 py-5 relative">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-14 sm:-mt-16">
+            <div className="flex items-end gap-4 sm:gap-5 min-w-0">
               <div className="relative z-10 shrink-0">
                 <ImageUpload
                   variant="avatar"
                   currentUrl={data.avatarUrl}
                   onUploadSuccess={handleAvatarUpload}
                   label={data.name}
-                  className="w-28 h-28 sm:w-32 sm:h-32 border-4 border-white shadow-md bg-blue-50/80"
+                  className="w-24 h-24 sm:w-28 sm:h-28 border-4 border-white shadow-md bg-[#EFE7DA]"
                 />
               </div>
 
-              <div className="pt-2 sm:pt-0">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h1 className="text-2xl font-bold text-stone-900 tracking-tight">
-                    {data.name}
-                  </h1>
-                </div>
-                <p className="text-sm text-stone-500 mt-1 font-normal">
-                  {data.major || "Software Developer"} • Class of {data.graduationYear || 2028}
+              <div className="pb-1 min-w-0">
+                <h1 className="text-2xl sm:text-3xl font-medium font-serif text-deep tracking-tight truncate">
+                  {data.name}
+                </h1>
+                <p className="text-sm text-body mt-0.5 truncate">
+                  {data.major || "Undergraduate Student"} &middot; Class of{" "}
+                  {data.graduationYear || 2028}
                 </p>
               </div>
             </div>
 
-            {/* Right Side Stats (CGPA box matching Image 0) */}
-            <div className="flex items-center gap-3">
-              <div className="px-4 py-2 rounded-xl bg-white border border-stone-200 flex items-center gap-4 shadow-2xs">
-                <span className="text-xs font-semibold text-stone-500 tracking-wider">CGPA</span>
-                <span className="w-px h-4 bg-stone-200" />
-                <span className="text-sm font-bold text-stone-900">
-                  {data.cgpa !== undefined && data.cgpa !== null ? Number(data.cgpa).toFixed(1) : "—"}
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="px-3.5 py-1.5 rounded-full bg-[#FAF6F0] border border-[#E6DDD0] flex items-center gap-2 text-xs">
+                <span className="text-muted font-medium">CGPA</span>
+                <span className="font-semibold text-deep tabular-nums">
+                  {data.cgpa !== undefined && data.cgpa !== null
+                    ? Number(data.cgpa).toFixed(1)
+                    : "—"}
                 </span>
               </div>
               {data.totalPoints > 0 && (
-                <div className="px-3.5 py-2 rounded-xl bg-blue-50 border border-blue-200 text-center flex items-center gap-1.5 text-blue-600 font-bold text-xs">
-                  <Sparkles className="w-3.5 h-3.5" />
+                <div className="px-3.5 py-1.5 rounded-full bg-[#FAF4EC] border border-[#E6DDD0] flex items-center gap-1.5 text-deep font-medium text-xs tabular-nums">
+                  <Award className="w-3.5 h-3.5 text-primary-700" />
                   <span>{data.totalPoints} pts</span>
                 </div>
               )}
@@ -330,28 +338,22 @@ export function StudentProfileEditor({
       </section>
 
       {/* =====================================================================
-          MAIN MODULAR CARDS (2-COLUMN GRID MATCHING IMAGE 0 & IMAGE 1)
+          TWO-COLUMN EDITORIAL PROFILE BODY
       ====================================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* ===================================================================
-            LEFT COLUMN (7 COLS): ABOUT, WORK EXPERIENCE, FEATURED PROJECTS
-        ==================================================================== */}
+        {/* LEFT COLUMN (7 COLS): ABOUT, WORK EXPERIENCE, FEATURED PROJECTS */}
         <div className="lg:col-span-7 space-y-6">
-          {/* 1. ABOUT CARD (MATCHING IMAGE 0) */}
-          <div className="bg-white rounded-2xl border border-stone-200/90 p-6 shadow-xs">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-bold text-stone-900 flex items-center gap-2">
-                <UserIcon className="w-4 h-4 text-blue-600" />
-                <span>About</span>
-              </h2>
+          {/* 1. About */}
+          <section className="bg-white rounded-2xl border border-[#E6DDD0] p-6 space-y-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="font-serif text-lg font-medium text-deep">About</h2>
               {!editingBio && (
                 <button
                   type="button"
                   onClick={() => setEditingBio(true)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 transition-colors"
+                  className="text-xs font-medium text-primary-700 hover:underline underline-offset-4 cursor-pointer"
                 >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Edit</span>
+                  Edit
                 </button>
               )}
             </div>
@@ -362,8 +364,8 @@ export function StudentProfileEditor({
                   rows={4}
                   value={bioInput}
                   onChange={(e) => setBioInput(e.target.value)}
-                  placeholder="Share your academic background, passions, and what mentorship guidance you're seeking..."
-                  className="w-full p-3.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="Share your academic background, engineering interests, and what mentorship guidance you're seeking..."
+                  className="w-full p-3.5 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-sm text-deep placeholder:text-muted focus:bg-white focus:outline-none focus:border-primary-600"
                 />
                 <div className="flex items-center justify-end gap-2">
                   <button
@@ -372,7 +374,7 @@ export function StudentProfileEditor({
                       setBioInput(data.bio || "");
                       setEditingBio(false);
                     }}
-                    className="px-3.5 py-1.5 rounded-lg border border-stone-200 text-xs font-medium text-stone-600 hover:bg-stone-50"
+                    className="px-4 py-1.5 rounded-full border border-[#E6DDD0] bg-white hover:bg-[#FAF6F0] text-xs font-medium text-deep cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -380,223 +382,200 @@ export function StudentProfileEditor({
                     type="button"
                     onClick={handleSaveBio}
                     disabled={isPending}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors shadow-2xs"
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors cursor-pointer"
                   >
-                    {isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
-                    Save Bio
+                    {isPending ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Check className="w-3 h-3" />
+                    )}
+                    <span>Save</span>
                   </button>
                 </div>
               </div>
             ) : (
-              <p className="text-sm text-stone-700 leading-relaxed whitespace-pre-line">
-                {data.bio || "Exploring Backend Development"}
+              <p className="text-sm text-body leading-relaxed whitespace-pre-line">
+                {data.bio || "Add a short summary about your background and career focus."}
               </p>
             )}
-          </div>
+          </section>
 
-          {/* 2. WORK EXPERIENCE CARD (MATCHING IMAGE 0) */}
-          <div className="bg-white rounded-2xl border border-stone-200/90 p-6 shadow-xs">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-bold text-stone-900 flex items-center gap-2">
-                <Briefcase className="w-4 h-4 text-blue-600" />
-                <span>Work Experience</span>
+          {/* 2. Work Experience */}
+          <section className="bg-white rounded-2xl border border-[#E6DDD0] p-6 space-y-4">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="font-serif text-lg font-medium text-deep">
+                Work experience
               </h2>
               <button
                 type="button"
                 onClick={() => setShowAddExpModal(true)}
-                className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 transition-colors"
+                className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline underline-offset-4 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add Role</span>
+                <span>Add role</span>
               </button>
             </div>
 
             {data.experience && data.experience.length > 0 ? (
-              <div className="space-y-4 divide-y divide-stone-100">
+              <div className="divide-y divide-[#EFE7DA]">
                 {data.experience.map((exp, idx) => (
-                  <div key={idx} className={`flex items-start justify-between gap-4 ${idx > 0 ? "pt-4" : ""}`}>
-                    <div className="flex items-start gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0 text-blue-600">
-                        <Building className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-bold text-stone-900">{exp.role}</h3>
-                        <p className="text-xs text-stone-600 font-medium">{exp.company}</p>
-                        <p className="text-[11px] text-stone-400 font-mono mt-0.5">
-                          {exp.startDate ? new Date(exp.startDate).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : ""}
-                          {" — "}
+                  <div
+                    key={idx}
+                    className="py-3.5 first:pt-0 last:pb-0 flex items-start justify-between gap-4"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                        <h3 className="text-sm font-medium text-deep">{exp.role}</h3>
+                        <span className="text-xs text-muted tabular-nums">
+                          {exp.startDate
+                            ? new Date(exp.startDate).toLocaleDateString("en-US", {
+                                month: "short",
+                                year: "numeric",
+                              })
+                            : ""}
+                          {exp.startDate ? " – " : ""}
                           {exp.current
                             ? "Present"
                             : exp.endDate
-                            ? new Date(exp.endDate).toLocaleDateString("en-US", { month: "short", year: "numeric" })
-                            : "Present"}
-                        </p>
-                        {exp.description && (
-                          <p className="text-xs text-stone-600 mt-2 leading-relaxed">
-                            {exp.description}
-                          </p>
-                        )}
+                            ? new Date(exp.endDate).toLocaleDateString("en-US", {
+                                month: "short",
+                                year: "numeric",
+                              })
+                            : exp.startDate
+                            ? "Present"
+                            : ""}
+                        </span>
                       </div>
+                      <p className="text-xs font-medium text-body">{exp.company}</p>
+                      {exp.description && (
+                        <p className="text-xs sm:text-sm text-body pt-1 leading-relaxed">
+                          {exp.description}
+                        </p>
+                      )}
                     </div>
+
                     <button
                       type="button"
                       onClick={() => handleDeleteExperience(exp.company, exp.role)}
-                      className="text-stone-400 hover:text-rose-600 p-1.5 transition-colors"
+                      className="p-1.5 rounded-full text-muted hover:text-rose-700 hover:bg-rose-50 transition-colors shrink-0 cursor-pointer"
                       title="Delete experience"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 ))}
               </div>
             ) : (
-              /* Empty State Exactly Matching Image 0 */
-              <div className="border border-dashed border-stone-200 rounded-2xl p-8 text-center bg-stone-50/40">
-                <div className="w-12 h-12 rounded-2xl bg-white border border-stone-200/80 flex items-center justify-center mx-auto mb-3 text-stone-400 shadow-2xs">
-                  <Briefcase className="w-6 h-6 stroke-[1.5]" />
-                </div>
-                <h4 className="text-sm font-bold text-stone-800 mb-1">No experience added</h4>
-                <p className="text-xs text-stone-500 mb-4 max-w-sm mx-auto leading-relaxed">
-                  Add your past internships, research assistantships, campus leadership, or part-time roles.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowAddExpModal(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs font-semibold transition-colors border border-blue-100 shadow-2xs cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add Experience
-                </button>
-              </div>
+              <p className="text-xs text-muted py-2">
+                No internships or roles listed yet. Add internships, research, or campus positions.
+              </p>
             )}
-          </div>
+          </section>
 
-          {/* 3. FEATURED PROJECTS CARD (RESTRUCTURED IN BLUE THEME) */}
-          <div className="bg-white rounded-2xl border border-stone-200/90 p-6 shadow-xs">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-bold text-stone-900 flex items-center gap-2">
-                <Code2 className="w-4 h-4 text-blue-600" />
-                <span>Featured Projects</span>
+          {/* 3. Featured Projects */}
+          <section className="bg-white rounded-2xl border border-[#E6DDD0] p-6 space-y-4">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="font-serif text-lg font-medium text-deep">
+                Featured projects
               </h2>
               <button
                 type="button"
                 onClick={() => setShowAddProjectModal(true)}
-                className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 transition-colors"
+                className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline underline-offset-4 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add Project</span>
+                <span>Add project</span>
               </button>
             </div>
 
             {data.projects && data.projects.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {data.projects.map((proj, idx) => (
-                  <div
+                  <article
                     key={idx}
-                    className="p-4 rounded-xl border border-stone-200 bg-background/60 flex flex-col justify-between hover:border-blue-200 transition-colors"
+                    className="p-4 rounded-xl border border-[#E6DDD0] bg-[#FCF9F4] flex flex-col justify-between gap-3 hover:border-deep/25 transition-colors"
                   >
-                    <div>
-                      <div className="flex items-start justify-between gap-2 mb-1.5">
-                        <h3 className="text-sm font-bold text-stone-900">{proj.title}</h3>
+                    <div className="space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="font-serif text-base font-medium text-deep leading-snug">
+                          {proj.title}
+                        </h3>
                         <button
                           type="button"
                           onClick={() => handleDeleteProject(proj.title)}
-                          className="text-stone-400 hover:text-rose-600 p-1"
+                          className="p-1 rounded-full text-muted hover:text-rose-700 hover:bg-rose-50 transition-colors shrink-0 cursor-pointer"
                           title="Delete project"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                       {proj.description && (
-                        <p className="text-xs text-stone-600 line-clamp-3 mb-3 leading-relaxed">
+                        <p className="text-xs text-body line-clamp-3 leading-relaxed">
                           {proj.description}
                         </p>
                       )}
                     </div>
 
-                    <div>
-                      {/* Tech stack badges */}
+                    <div className="space-y-2.5">
                       {proj.techStack && proj.techStack.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 mb-3">
-                          {proj.techStack.map((tech, tIdx) => (
-                            <span
-                              key={tIdx}
-                              className="px-2 py-0.5 rounded-md bg-stone-100 text-[11px] font-mono text-stone-700 border border-stone-200/80"
-                            >
-                              {tech}
-                            </span>
-                          ))}
-                        </div>
+                        <p className="text-[11px] text-muted leading-relaxed">
+                          {proj.techStack.join(" · ")}
+                        </p>
                       )}
 
-                      {/* External links */}
-                      <div className="flex items-center gap-3 pt-2 border-t border-stone-200/60">
-                        {proj.liveLink && (
-                          <a
-                            href={proj.liveLink}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                            Live Demo
-                          </a>
-                        )}
-                        {proj.githubLink && (
-                          <a
-                            href={proj.githubLink}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs font-medium text-stone-600 hover:text-stone-900"
-                          >
-                            <GitBranch className="w-3.5 h-3.5" />
-                            Repository
-                          </a>
-                        )}
-                      </div>
+                      {(proj.liveLink || proj.githubLink) && (
+                        <div className="flex items-center gap-4 pt-2 border-t border-[#EFE7DA] text-xs">
+                          {proj.liveLink && (
+                            <a
+                              href={proj.liveLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-medium text-primary-700 hover:underline underline-offset-4"
+                            >
+                              <span>Live demo</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                          {proj.githubLink && (
+                            <a
+                              href={proj.githubLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-medium text-body hover:text-deep hover:underline underline-offset-4"
+                            >
+                              <GitBranch className="w-3 h-3" />
+                              <span>Repository</span>
+                            </a>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  </div>
+                  </article>
                 ))}
               </div>
             ) : (
-              <div className="border border-dashed border-stone-200 rounded-2xl p-8 text-center bg-stone-50/40">
-                <Code2 className="w-8 h-8 text-stone-300 mx-auto mb-2" />
-                <p className="text-sm font-semibold text-stone-700 mb-1">No projects added</p>
-                <p className="text-xs text-stone-400 mb-4 max-w-sm mx-auto">
-                  Showcase capstone projects, open-source work, or side builds to demonstrate your practical engineering skills.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowAddProjectModal(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs font-semibold transition-colors border border-blue-100 shadow-2xs"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add Project
-                </button>
-              </div>
+              <p className="text-xs text-muted py-2">
+                No projects showcased yet. Add capstone or personal builds to highlight your work.
+              </p>
             )}
-          </div>
+          </section>
         </div>
 
-        {/* ===================================================================
-            RIGHT COLUMN (5 COLS): EDUCATION, SKILLS, AND NEW LINKS CARD (BELOW SKILLS)
-        ==================================================================== */}
+        {/* RIGHT COLUMN (5 COLS): EDUCATION, SKILLS, LINKS */}
         <div className="lg:col-span-5 space-y-6">
-          {/* 4. EDUCATION CARD (MATCHING IMAGE 0) */}
-          <div className="bg-white rounded-2xl border border-stone-200/90 p-6 shadow-xs">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-bold text-stone-900 flex items-center gap-2">
-                <GraduationCap className="w-4 h-4 text-blue-600" />
-                <span>Education</span>
+          {/* 4. Education */}
+          <section className="bg-white rounded-2xl border border-[#E6DDD0] p-6 space-y-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="font-serif text-lg font-medium text-deep">
+                Education
               </h2>
               {!editingEducation && (
                 <button
                   type="button"
                   onClick={() => setEditingEducation(true)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 transition-colors"
+                  className="text-xs font-medium text-primary-700 hover:underline underline-offset-4 cursor-pointer"
                 >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Edit</span>
+                  Edit
                 </button>
               )}
             </div>
@@ -604,30 +583,30 @@ export function StudentProfileEditor({
             {editingEducation ? (
               <div className="space-y-3">
                 <div>
-                  <label className="block text-[11px] font-mono text-stone-500 uppercase mb-1">
-                    Major / Degree
+                  <label className="block text-xs font-medium text-deep mb-1">
+                    Major / Program
                   </label>
                   <input
                     type="text"
                     value={eduMajor}
                     onChange={(e) => setEduMajor(e.target.value)}
-                    className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-sm text-deep focus:bg-white focus:outline-none focus:border-primary-600"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-mono text-stone-500 uppercase mb-1">
-                      Grad Year
+                    <label className="block text-xs font-medium text-deep mb-1">
+                      Grad year
                     </label>
                     <input
                       type="number"
                       value={eduGradYear}
                       onChange={(e) => setEduGradYear(Number(e.target.value))}
-                      className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-sm text-deep focus:bg-white focus:outline-none focus:border-primary-600"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-mono text-stone-500 uppercase mb-1">
+                    <label className="block text-xs font-medium text-deep mb-1">
                       CGPA (10 pt)
                     </label>
                     <input
@@ -637,16 +616,16 @@ export function StudentProfileEditor({
                       max="10"
                       value={eduCgpa}
                       onChange={(e) => setEduCgpa(Number(e.target.value))}
-                      className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-sm text-deep focus:bg-white focus:outline-none focus:border-primary-600"
                     />
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end gap-2 pt-2">
+                <div className="flex items-center justify-end gap-2 pt-1">
                   <button
                     type="button"
                     onClick={() => setEditingEducation(false)}
-                    className="px-3 py-1.5 rounded-lg border border-stone-200 text-xs font-medium text-stone-600 hover:bg-stone-50"
+                    className="px-4 py-1.5 rounded-full border border-[#E6DDD0] bg-white hover:bg-[#FAF6F0] text-xs font-medium text-deep cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -654,58 +633,53 @@ export function StudentProfileEditor({
                     type="button"
                     onClick={handleSaveEducation}
                     disabled={isPending}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors"
+                    className="px-4 py-1.5 rounded-full bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors cursor-pointer"
                   >
                     Save
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-2">
                 <div>
-                  <h3 className="text-sm font-bold text-stone-900">{data.major || "Software Developer"}</h3>
-                  <p className="text-xs text-stone-500 mt-0.5">University Affiliated Institute</p>
+                  <h3 className="text-sm font-medium text-deep">
+                    {data.major || "Undergraduate Student"}
+                  </h3>
+                  <p className="text-xs text-muted mt-0.5">
+                    University Affiliated Institute
+                  </p>
                 </div>
-                <div className="flex items-center gap-4 text-xs pt-3 border-t border-stone-100 text-stone-600">
-                  <div className="flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-stone-400" />
-                    <span>Class of {data.graduationYear || 2028}</span>
-                  </div>
-                  <div className="h-3.5 w-px bg-stone-200" />
-                  <div className="flex items-center gap-1.5">
-                    <BarChart3 className="w-3.5 h-3.5 text-stone-400" />
-                    <span>CGPA: {data.cgpa !== undefined && data.cgpa !== null ? Number(data.cgpa).toFixed(1) : "—"}</span>
-                  </div>
-                </div>
+                <p className="text-xs text-body pt-2.5 border-t border-[#EFE7DA] tabular-nums">
+                  Class of {data.graduationYear || 2028} &middot; CGPA{" "}
+                  {data.cgpa !== undefined && data.cgpa !== null
+                    ? Number(data.cgpa).toFixed(1)
+                    : "—"}
+                </p>
               </div>
             )}
-          </div>
+          </section>
 
-          {/* 5. SKILLS CARD (MATCHING IMAGE 0) */}
-          <div className="bg-white rounded-2xl border border-stone-200/90 p-6 shadow-xs">
-            <h2 className="text-base font-bold text-stone-900 mb-3 flex items-center justify-between">
-              <span className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-blue-600" />
-                <span>Skills</span>
-              </span>
-              <span className="text-xs font-normal text-stone-400">
+          {/* 5. Skills */}
+          <section className="bg-white rounded-2xl border border-[#E6DDD0] p-6 space-y-3.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="font-serif text-lg font-medium text-deep">Skills</h2>
+              <span className="text-xs text-muted tabular-nums">
                 {data.skills?.length || 0} added
               </span>
-            </h2>
+            </div>
 
-            {/* Quick Add Form Matching Image 0 */}
-            <form onSubmit={handleAddSkill} className="flex gap-2 mb-3">
+            <form onSubmit={handleAddSkill} className="flex gap-2">
               <input
                 type="text"
                 placeholder="Add skill (e.g. Next.js, Go, Docker)"
                 value={newSkill}
                 onChange={(e) => setNewSkill(e.target.value)}
-                className="flex-1 px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                className="flex-1 px-3.5 py-2 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-xs text-deep placeholder:text-muted focus:bg-white focus:outline-none focus:border-primary-600 transition-colors"
               />
               <button
                 type="submit"
                 disabled={!newSkill.trim() || isPending}
-                className="px-4 py-2 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 text-blue-600 rounded-xl text-xs font-semibold transition-colors border border-blue-100 shadow-2xs"
+                className="px-4 py-2 rounded-full border border-[#E6DDD0] bg-[#FAF4EC] hover:bg-[#F3E9DA] disabled:opacity-50 text-primary-700 text-xs font-medium transition-colors cursor-pointer shrink-0"
               >
                 Add
               </button>
@@ -716,14 +690,14 @@ export function StudentProfileEditor({
                 {data.skills.map((skill, idx) => (
                   <span
                     key={idx}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-100 text-stone-800 text-xs font-medium group hover:bg-stone-200/80 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FCF9F4] border border-[#E6DDD0] text-deep text-xs font-medium"
                   >
                     <span>{skill}</span>
                     <button
                       type="button"
                       onClick={() => handleRemoveSkill(skill)}
-                      className="text-stone-400 hover:text-stone-700 transition-colors"
-                      title="Remove skill"
+                      className="text-muted hover:text-deep transition-colors cursor-pointer"
+                      title={`Remove ${skill}`}
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -731,16 +705,13 @@ export function StudentProfileEditor({
                 ))}
               </div>
             ) : (
-              <div className="border border-dashed border-stone-200 rounded-xl p-6 text-center bg-stone-50/60">
-                <p className="text-xs text-stone-500 mb-1">No skills added</p>
-                <p className="text-[11px] text-stone-400">
-                  Type a skill above to highlight your core engineering competencies.
-                </p>
-              </div>
+              <p className="text-xs text-muted">
+                No skills added yet. Add skills to improve mentor recommendations.
+              </p>
             )}
-          </div>
+          </section>
 
-          {/* 6. CODING PROFILES, SOCIAL LINKS & OTHER LINKS (ONE BOX BELOW SKILLS MATCHING IMAGE 1) */}
+          {/* 6. Coding Profiles & Links */}
           <StudentLinksCard
             initialCodingProfiles={data.codingProfiles}
             initialSocialLinks={data.socialLinks}
@@ -749,227 +720,265 @@ export function StudentProfileEditor({
         </div>
       </div>
 
-      {/* =====================================================================
-          ADD PROJECT MODAL
-      ====================================================================== */}
+      {/* ADD PROJECT MODAL */}
       {showAddProjectModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl border border-stone-200 max-w-lg w-full p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-              <h3 className="text-base font-bold text-stone-900">Add Featured Project</h3>
-              <button
-                type="button"
-                onClick={() => setShowAddProjectModal(false)}
-                className="text-stone-400 hover:text-stone-600"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddProject} className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-stone-700 mb-1">
-                  Project Title *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Distributed Task Queue"
-                  value={projectForm.title}
-                  onChange={(e) => setProjectForm({ ...projectForm, title: e.target.value })}
-                  className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-stone-700 mb-1">
-                  Description
-                </label>
-                <textarea
-                  rows={3}
-                  placeholder="Briefly describe what the project accomplishes and key architecture decisions..."
-                  value={projectForm.description}
-                  onChange={(e) => setProjectForm({ ...projectForm, description: e.target.value })}
-                  className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-stone-700 mb-1">
-                    Live Demo Link
-                  </label>
-                  <input
-                    type="url"
-                    placeholder="https://..."
-                    value={projectForm.liveLink}
-                    onChange={(e) => setProjectForm({ ...projectForm, liveLink: e.target.value })}
-                    className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-stone-700 mb-1">
-                    GitHub URL
-                  </label>
-                  <input
-                    type="url"
-                    placeholder="https://github.com/..."
-                    value={projectForm.githubLink}
-                    onChange={(e) => setProjectForm({ ...projectForm, githubLink: e.target.value })}
-                    className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-stone-700 mb-1">
-                  Tech Stack (comma-separated)
-                </label>
-                <input
-                  type="text"
-                  placeholder="TypeScript, Next.js, Redis, Docker"
-                  value={projectForm.techStack}
-                  onChange={(e) => setProjectForm({ ...projectForm, techStack: e.target.value })}
-                  className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-stone-100">
+        <ModalPortal>
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="alma-backdrop-fade fixed inset-0 bg-deep/35 backdrop-blur-md cursor-pointer"
+              onClick={() => setShowAddProjectModal(false)}
+              aria-hidden="true"
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Add featured project"
+              className="alma-pop-in relative z-10 bg-white rounded-2xl border border-[#E6DDD0] max-w-lg w-full p-6 shadow-[0_24px_60px_-15px_rgba(34,20,43,0.24)] space-y-4"
+            >
+              <div className="flex items-center justify-between border-b border-[#EFE7DA] pb-3">
+                <h3 className="font-serif text-lg font-medium text-deep">
+                  Add featured project
+                </h3>
                 <button
                   type="button"
                   onClick={() => setShowAddProjectModal(false)}
-                  className="px-4 py-2 rounded-lg border border-stone-200 text-xs font-medium text-stone-600 hover:bg-stone-50"
+                  className="p-1.5 rounded-full text-muted hover:text-deep hover:bg-[#FAF6F0] cursor-pointer"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isPending}
-                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors shadow-2xs"
-                >
-                  Save Project
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            </form>
+
+              <form onSubmit={handleAddProject} className="space-y-3.5">
+                <div>
+                  <label className="block text-xs font-medium text-deep mb-1.5">
+                    Project title *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Distributed Task Queue"
+                    value={projectForm.title}
+                    onChange={(e) =>
+                      setProjectForm({ ...projectForm, title: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2.5 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-sm text-deep placeholder:text-muted focus:bg-white focus:outline-none focus:border-primary-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-deep mb-1.5">
+                    Description
+                  </label>
+                  <textarea
+                    rows={3}
+                    placeholder="Briefly describe what the project builds and key architecture decisions..."
+                    value={projectForm.description}
+                    onChange={(e) =>
+                      setProjectForm({ ...projectForm, description: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2.5 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-sm text-deep placeholder:text-muted focus:bg-white focus:outline-none focus:border-primary-600"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-deep mb-1.5">
+                      Live demo link
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="https://..."
+                      value={projectForm.liveLink}
+                      onChange={(e) =>
+                        setProjectForm({ ...projectForm, liveLink: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-sm text-deep placeholder:text-muted focus:bg-white focus:outline-none focus:border-primary-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-deep mb-1.5">
+                      GitHub URL
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="https://github.com/..."
+                      value={projectForm.githubLink}
+                      onChange={(e) =>
+                        setProjectForm({ ...projectForm, githubLink: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-sm text-deep placeholder:text-muted focus:bg-white focus:outline-none focus:border-primary-600"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-deep mb-1.5">
+                    Tech stack (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="TypeScript, Next.js, Redis, Docker"
+                    value={projectForm.techStack}
+                    onChange={(e) =>
+                      setProjectForm({ ...projectForm, techStack: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2.5 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-sm text-deep placeholder:text-muted focus:bg-white focus:outline-none focus:border-primary-600"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#EFE7DA]">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddProjectModal(false)}
+                    className="px-4 py-1.5 rounded-full border border-[#E6DDD0] bg-white hover:bg-[#FAF6F0] text-xs font-medium text-deep cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isPending}
+                    className="px-4 py-1.5 rounded-full bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    Save project
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
-      {/* =====================================================================
-          ADD WORK EXPERIENCE MODAL
-      ====================================================================== */}
+      {/* ADD WORK EXPERIENCE MODAL */}
       {showAddExpModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl border border-stone-200 max-w-lg w-full p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-              <h3 className="text-base font-bold text-stone-900">Add Work Experience</h3>
-              <button
-                type="button"
-                onClick={() => setShowAddExpModal(false)}
-                className="text-stone-400 hover:text-stone-600"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddExperience} className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-stone-700 mb-1">
-                    Role / Title *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Frontend Intern"
-                    value={expForm.role}
-                    onChange={(e) => setExpForm({ ...expForm, role: e.target.value })}
-                    className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-stone-700 mb-1">
-                    Company / Org *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Acme Corp"
-                    value={expForm.company}
-                    onChange={(e) => setExpForm({ ...expForm, company: e.target.value })}
-                    className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-stone-700 mb-1">
-                    Start Date
-                  </label>
-                  <input
-                    type="date"
-                    value={expForm.startDate}
-                    onChange={(e) => setExpForm({ ...expForm, startDate: e.target.value })}
-                    className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-stone-700 mb-1">
-                    End Date
-                  </label>
-                  <input
-                    type="date"
-                    disabled={expForm.current}
-                    value={expForm.endDate}
-                    onChange={(e) => setExpForm({ ...expForm, endDate: e.target.value })}
-                    className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-
-              <label className="flex items-center gap-2 cursor-pointer text-xs text-stone-700">
-                <input
-                  type="checkbox"
-                  checked={expForm.current}
-                  onChange={(e) => setExpForm({ ...expForm, current: e.target.checked })}
-                  className="rounded border-stone-300 text-blue-600 focus:ring-blue-500"
-                />
-                <span>I currently work here</span>
-              </label>
-
-              <div>
-                <label className="block text-xs font-medium text-stone-700 mb-1">
-                  Description / Responsibilities
-                </label>
-                <textarea
-                  rows={3}
-                  placeholder="Key accomplishments, tools used, metrics improved..."
-                  value={expForm.description}
-                  onChange={(e) => setExpForm({ ...expForm, description: e.target.value })}
-                  className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-stone-100">
+        <ModalPortal>
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="alma-backdrop-fade fixed inset-0 bg-deep/35 backdrop-blur-md cursor-pointer"
+              onClick={() => setShowAddExpModal(false)}
+              aria-hidden="true"
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Add work experience"
+              className="alma-pop-in relative z-10 bg-white rounded-2xl border border-[#E6DDD0] max-w-lg w-full p-6 shadow-[0_24px_60px_-15px_rgba(34,20,43,0.24)] space-y-4"
+            >
+              <div className="flex items-center justify-between border-b border-[#EFE7DA] pb-3">
+                <h3 className="font-serif text-lg font-medium text-deep">
+                  Add work experience
+                </h3>
                 <button
                   type="button"
                   onClick={() => setShowAddExpModal(false)}
-                  className="px-4 py-2 rounded-lg border border-stone-200 text-xs font-medium text-stone-600 hover:bg-stone-50"
+                  className="p-1.5 rounded-full text-muted hover:text-deep hover:bg-[#FAF6F0] cursor-pointer"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isPending}
-                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors shadow-2xs"
-                >
-                  Save Role
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            </form>
+
+              <form onSubmit={handleAddExperience} className="space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-deep mb-1.5">
+                      Role / Title *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Software Intern"
+                      value={expForm.role}
+                      onChange={(e) => setExpForm({ ...expForm, role: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-sm text-deep placeholder:text-muted focus:bg-white focus:outline-none focus:border-primary-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-deep mb-1.5">
+                      Company / Organization *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Infosys"
+                      value={expForm.company}
+                      onChange={(e) => setExpForm({ ...expForm, company: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-sm text-deep placeholder:text-muted focus:bg-white focus:outline-none focus:border-primary-600"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-deep mb-1.5">
+                      Start date
+                    </label>
+                    <input
+                      type="date"
+                      value={expForm.startDate}
+                      onChange={(e) =>
+                        setExpForm({ ...expForm, startDate: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-xs text-deep focus:bg-white focus:outline-none focus:border-primary-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-deep mb-1.5">
+                      End date
+                    </label>
+                    <input
+                      type="date"
+                      disabled={expForm.current}
+                      value={expForm.endDate}
+                      onChange={(e) => setExpForm({ ...expForm, endDate: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-xs text-deep disabled:opacity-50 focus:bg-white focus:outline-none focus:border-primary-600"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 cursor-pointer text-xs text-body">
+                  <input
+                    type="checkbox"
+                    checked={expForm.current}
+                    onChange={(e) => setExpForm({ ...expForm, current: e.target.checked })}
+                    className="rounded border-[#CBBBA4] text-primary-600 focus:ring-primary-600"
+                  />
+                  <span>I currently work here</span>
+                </label>
+
+                <div>
+                  <label className="block text-xs font-medium text-deep mb-1.5">
+                    Summary
+                  </label>
+                  <textarea
+                    rows={3}
+                    placeholder="Key accomplishments, systems built, or technologies used..."
+                    value={expForm.description}
+                    onChange={(e) =>
+                      setExpForm({ ...expForm, description: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2.5 bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl text-sm text-deep placeholder:text-muted focus:bg-white focus:outline-none focus:border-primary-600"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#EFE7DA]">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddExpModal(false)}
+                    className="px-4 py-1.5 rounded-full border border-[#E6DDD0] bg-white hover:bg-[#FAF6F0] text-xs font-medium text-deep cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isPending}
+                    className="px-4 py-1.5 rounded-full bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    Save role
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );
