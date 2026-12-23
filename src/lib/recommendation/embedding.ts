@@ -12,7 +12,7 @@ export const EMBEDDING_DIMENSION = 384;
 export const BGE_MODEL_NAME = "BAAI/bge-small-en-v1.5";
 export const BGE_QUERY_INSTRUCTION = "Represent this sentence for searching relevant passages: ";
 
-export const RENDER_ML_SERVICE_NAME = "alma-ml-recommendations";
+export const RENDER_ML_SERVICE_NAME = "alumini-mentorship-and-career-network-ml";
 const RENDER_ML_SERVICE_URL = `https://${RENDER_ML_SERVICE_NAME}.onrender.com`;
 const LOCAL_ML_SERVICE_URL = "http://127.0.0.1:8000";
 const ML_SEARCH_TIMEOUT_MS = Number(process.env.ALMA_ML_SEARCH_TIMEOUT_MS) || 2500;
