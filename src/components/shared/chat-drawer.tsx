@@ -191,8 +191,10 @@ export function ChatDrawerProvider({
         ) || drawerData.mentorships[0]
       : null;
 
-  const fullScreenHref =
-    drawerData?.role === "mentor"
+  const fullScreenHref: string | null =
+    !drawerData
+      ? null
+      : drawerData.role === "mentor"
       ? target.menteeId || target.mentorshipId
         ? `/mentor/chat?${new URLSearchParams({
             ...(target.menteeId ? { menteeId: target.menteeId } : {}),
@@ -352,15 +354,18 @@ export function ChatDrawerProvider({
                     )}
                   </button>
 
-                  <Link
-                    href={fullScreenHref}
-                    onClick={closeChat}
-                    className="px-3 py-1.5 rounded-full border border-[#E6DDD0] bg-[#FAF6F0] hover:bg-white text-xs font-medium text-deep inline-flex items-center gap-1.5 transition-colors"
-                    title="Open dedicated chat route"
-                  >
-                    <ExternalLink className="w-3 h-3 text-muted" />
-                    <span className="hidden sm:inline">Full page</span>
-                  </Link>
+                  {fullScreenHref && (
+                    <Link
+                      href={fullScreenHref}
+                      prefetch={false}
+                      onClick={closeChat}
+                      className="px-3 py-1.5 rounded-full border border-[#E6DDD0] bg-[#FAF6F0] hover:bg-white text-xs font-medium text-deep inline-flex items-center gap-1.5 transition-colors"
+                      title="Open dedicated chat route"
+                    >
+                      <ExternalLink className="w-3 h-3 text-muted" />
+                      <span className="hidden sm:inline">Full page</span>
+                    </Link>
+                  )}
 
                   <button
                     type="button"
