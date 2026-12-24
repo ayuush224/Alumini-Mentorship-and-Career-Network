@@ -95,7 +95,7 @@ Whenever making ANY change to this repository, update the affected sections of `
 - **M3 — Student Career Profile:** Major, CGPA, target roles/industries, skills, projects, experience, coding/social links.
 - **M4 — Discovery & Matching:** 4-stage pipeline / 9-factor BGE semantic engine (`BAAI/bge-small-en-v1.5`, `384`-d ONNX).
 - **M5 — Requests & Acceptance:** Throttled outgoing requests (`MAX_PENDING_REQUESTS_PER_STUDENT`), atomic acceptance, decline/termination.
-- **M6 — Scheduling & Sessions:** `15–240` min 1-on-1 & cohort sessions, 5-min `MentorSessionSlot` overlap guard, 15-min meeting-link gate, 1-hr post-session material edit window.
+- **M6 — Scheduling & Sessions:** `15–240` min 1-on-1 & cohort sessions (presets + custom whole-minute input in `CircularClockPicker`), 5-min `MentorSessionSlot` overlap guard (`Math.ceil(duration / 5)` buckets), 15-min meeting-link gate, 1-hr post-session material edit window.
 - **M7 — Goals, Actions & Feedback:** Daily Planner (`ongoing` / `completed` / `missed`), `+20` points, 24-hr post-session rating window.
 - **M8 — Engagement Monitoring:** Momentum status (`thriving` / `healthy` / `at_risk` / `stalled` ≥14d), officer nudges (`7d` cooldown).
 - **M9 — Scoped Messaging & Broadcasts:** Pusher `private-chat-${mentorshipId}`, Cloudinary attachments (`≤10MB`), editable/deletable within 15m, mentor broadcasts & live polls.
@@ -113,7 +113,7 @@ root/
 ├── .env.example, .prettierrc.json, eslint.config.mjs, next.config.ts, package.json,
 │   pnpm-workspace.yaml, postcss.config.mjs, render.yaml, tsconfig.json, vercel.json
 ├── AGENTS.md (this file), CLAUDE.md (@AGENTS.md), README.md
-├── docs/                                # 16 synchronized docs (last synced at 4bf1b98)
+├── docs/                                # 16 top-level docs + docs/mentor/ (9 files)
 ├── scripts/                             # dev.mjs, loadtest.mjs, vercel-ignore-build.sh
 ├── tests/                               # 6 TS tests (node:test + 2 standalone recommendation scripts)
 │   ├── auth-api-logging.test.ts         # recordAuthEvent, secret redaction, withApiErrorLogging
@@ -380,7 +380,7 @@ Connection (`src/lib/db.ts`): cached on `global.mongooseCache`; `maxPoolSize: 25
   - `memoryRateLimits` map (`src/lib/redis.ts`)
   - `src/actions/admin-performance.ts` (no route renders it)
   - Unused props/queries: `upcomingSessions` on `StudentProfileEditor` (`student/profile/page.tsx`) & `initialOfficerBroadcasts` on `StudentMentorshipHubView` (`student/dashboard/page.tsx`)
-  - `src/app/(app)/mentor/README.md` & `src/app/(app)/admin/README.md` contain stale claims (e.g., `middleware.ts`, TOTP QR code, `admin/layout.tsx` using `getAdminContext`).
+  - `src/app/(app)/admin/README.md` contains stale claims (e.g., `middleware.ts`, TOTP QR code, `admin/layout.tsx` using `getAdminContext`).
 
 ---
 
@@ -438,4 +438,7 @@ cd backend && pytest                         # Requires pytest + httpx (not in r
 | `2026-12-19` | `b52b153` (`ayush`) | Restored mentor `avatarUrl` in discovery cards (`dal.ts` cache bumped `v2 -> v3`, `student/mentors/page.tsx`, `MentorCard` with initials fallback on missing/failed image, `api/v1/mentors/discovery`, and cache invalidation in `profile.ts:updateAvatarUrl`). |
 | `2026-12-23` | `2863e6d` (`main`) | Updated the production ML service fallback URL to `https://alumini-mentorship-and-career-network-ml.onrender.com` and synchronized the health probe expectation and deployment documentation. |
 | `2026-12-24` | `c9b039e` (`main`) | Refreshed `AGENTS.md` from full delta audit of `100` files changed/added since `b52b153` (`447` tracked files, `14` Server Actions incl. `notifications.ts`, `25` shared components incl. `alma-skeleton`/`nav-notifications`/`page-transition-stage`/`toast-provider`/`workspace-main-shell`, `20` `loading.tsx`, `src/lib/nav-direction.ts`); recorded `notifications.ts` query bugs, `dal.ts` regressions from `f83c0e2`, and undefined `--color-muted` token in §11. Added mandatory rule to §0 requiring future changes to be reflected in affected `docs/` and `README.md` files as well; normalized §11 numbering and `b52b153` refs in §13. |
-| `2026-12-24` | working tree (`main`) | Removed decorative `===...===` comment banners across `34` source/doc files (preserving section titles, runtime strings in `config.ts`, and test `console.log` lines). |
+| `2026-12-24` | `0644d03` (`ayush`) | Removed decorative `===...===` comment banners across `34` source/doc files (preserving section titles, runtime strings in `config.ts`, and test `console.log` lines). |
+| `2026-12-24` | working tree (`ayush`) | Added custom duration input (`15–240` whole minutes) to `CircularClockPicker` & `ScheduleSessionModal`, validated `durationMinutes` in `scheduleMentorshipSession`, switched `generate5MinSlots()` to `Math.ceil(duration / 5)`, and synced `docs/SRS.md` and `README.md`. |
+| `2026-12-24` | working tree (`ayush`) | Added editable Position (`jobTitle`) and Company (`company`) fields (`1–100` chars) to the existing header Edit form in `mentor-profile-editor.tsx` (syncing inputs on open and surfacing save errors); updated `profile.ts:updateMentorProfile` to validate/persist both fields, invalidate the mentor directory cache on any header/profile field update, and revalidate `/profile/[id]`. |
+| `2026-12-24` | working tree (`ayush`) | Created `docs/mentor/` documentation suite (`README.md` + `8` per-folder guides covering `_components`, `chat`, `dashboard`, `jobs`, `mentees`, `profile`, `requests`, `sessions`) grounded in live source reads; indexed in `docs/README.md`. Removed stale `src/app/(app)/mentor/README.md` and cleaned up references in `docs/mentor/README.md` and `AGENTS.md`. |

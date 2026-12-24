@@ -101,7 +101,7 @@ export function roundToFiveMinutes(date: Date): Date {
 export function generate5MinSlots(startTime: Date, durationMinutes: number): Date[] {
   const slots: Date[] = [];
   const startMs = startTime.getTime();
-  const totalSlots = Math.round(durationMinutes / 5);
+  const totalSlots = Math.ceil(durationMinutes / 5);
 
   for (let i = 0; i < totalSlots; i++) {
     slots.push(new Date(startMs + i * FIVE_MINUTES_MS));

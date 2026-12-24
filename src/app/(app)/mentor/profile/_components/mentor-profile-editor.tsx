@@ -107,10 +107,13 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
     setData(initialData);
   }, [initialData]);
 
-  // Editing headline / bio
+  // Editing position, company, headline & bio
   const [editingHeader, setEditingHeader] = useState(false);
+  const [jobTitleInput, setJobTitleInput] = useState(data.jobTitle || "");
+  const [companyInput, setCompanyInput] = useState(data.company || "");
   const [headlineInput, setHeadlineInput] = useState(data.headline || "");
   const [bioInput, setBioInput] = useState(data.bio || "");
+  const [headerError, setHeaderError] = useState<string | null>(null);
 
   // Editing capacity max limit
   const [editingCapacity, setEditingCapacity] = useState(false);
@@ -182,19 +185,53 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
     });
   };
 
-  // Save headline & bio
+  const handleOpenHeaderEdit = () => {
+    setJobTitleInput(data.jobTitle || "");
+    setCompanyInput(data.company || "");
+    setHeadlineInput(data.headline || "");
+    setBioInput(data.bio || "");
+    setHeaderError(null);
+    setProfileNotice(null);
+    setEditingHeader(true);
+  };
+
+  // Save position, company, headline & bio
   const handleSaveHeader = () => {
+    const cleanJobTitle = jobTitleInput.trim();
+    const cleanCompany = companyInput.trim();
+    const cleanHeadline = headlineInput.trim();
+    const cleanBio = bioInput.trim();
+
+    if (!cleanJobTitle || !cleanCompany) {
+      setHeaderError("Position and company cannot be empty.");
+      return;
+    }
+    if (cleanJobTitle.length > 100 || cleanCompany.length > 100) {
+      setHeaderError("Position and company must be 100 characters or fewer.");
+      return;
+    }
+
+    setHeaderError(null);
+    setProfileNotice(null);
     startTransition(async () => {
-      await updateMentorProfile({
-        headline: headlineInput,
-        bio: bioInput,
+      const res = await updateMentorProfile({
+        jobTitle: cleanJobTitle,
+        company: cleanCompany,
+        headline: cleanHeadline,
+        bio: cleanBio,
       });
-      setData((prev) => ({
-        ...prev,
-        headline: headlineInput,
-        bio: bioInput,
-      }));
-      setEditingHeader(false);
+      if (res?.success) {
+        setData((prev) => ({
+          ...prev,
+          jobTitle: cleanJobTitle,
+          company: cleanCompany,
+          headline: cleanHeadline,
+          bio: cleanBio,
+        }));
+        setEditingHeader(false);
+      } else {
+        setHeaderError(res?.error || "Failed to update mentor profile.");
+      }
     });
   };
 
@@ -493,6 +530,40 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
           <div className="pt-2 border-t border-stone-100">
             {editingHeader ? (
               <div className="space-y-3 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-mono text-stone-500 uppercase mb-1">
+                      Position
+                    </label>
+                    <input
+                      type="text"
+                      value={jobTitleInput}
+                      onChange={(e) => {
+                        setJobTitleInput(e.target.value);
+                        if (headerError) setHeaderError(null);
+                      }}
+                      maxLength={100}
+                      placeholder="e.g. SDE III, Staff Software Engineer"
+                      className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-mono text-stone-500 uppercase mb-1">
+                      Company
+                    </label>
+                    <input
+                      type="text"
+                      value={companyInput}
+                      onChange={(e) => {
+                        setCompanyInput(e.target.value);
+                        if (headerError) setHeaderError(null);
+                      }}
+                      maxLength={100}
+                      placeholder="e.g. Google, Independent"
+                      className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900"
+                    />
+                  </div>
+                </div>
                 <div>
                   <label className="block text-[11px] font-mono text-stone-500 uppercase mb-1">
                     Professional Headline
@@ -517,11 +588,20 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
                     className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900"
                   />
                 </div>
+                {headerError && (
+                  <p className="text-xs text-rose-700 font-medium" role="alert">
+                    {headerError}
+                  </p>
+                )}
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => setEditingHeader(false)}
-                    className="px-3 py-1.5 rounded-lg border border-stone-200 text-xs font-medium text-stone-600"
+                    onClick={() => {
+                      setHeaderError(null);
+                      setEditingHeader(false);
+                    }}
+                    disabled={isPending}
+                    className="px-3 py-1.5 rounded-lg border border-stone-200 text-xs font-medium text-stone-600 disabled:opacity-50"
                   >
                     Cancel
                   </button>
@@ -529,7 +609,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
                     type="button"
                     onClick={handleSaveHeader}
                     disabled={isPending}
-                    className="px-4 py-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium"
+                    className="px-4 py-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium disabled:opacity-50"
                   >
                     Save Changes
                   </button>
@@ -551,7 +631,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
                 </div>
                 <button
                   type="button"
-                  onClick={() => setEditingHeader(true)}
+                  onClick={handleOpenHeaderEdit}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 hover:text-primary-700 shrink-0"
                 >
                   <Edit3 className="w-3.5 h-3.5" />

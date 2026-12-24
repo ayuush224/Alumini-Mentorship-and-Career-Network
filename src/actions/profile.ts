@@ -421,6 +421,8 @@ export async function deleteStudentExperience(company: string, role: string) {
 // MENTOR PROFILE MUTATIONS
 
 export async function updateMentorProfile(data: {
+  jobTitle?: string;
+  company?: string;
   headline?: string;
   bio?: string;
   availability?: "open" | "waitlist" | "stopped";
@@ -466,9 +468,43 @@ export async function updateMentorProfile(data: {
       }
     }
 
+    let cleanJobTitle: string | undefined;
+    if (data.jobTitle !== undefined) {
+      if (typeof data.jobTitle !== "string") {
+        return { success: false, error: "Invalid position value." };
+      }
+      cleanJobTitle = data.jobTitle.trim();
+      if (!cleanJobTitle || cleanJobTitle.length > 100) {
+        return {
+          success: false,
+          error: "Position must be between 1 and 100 characters.",
+        };
+      }
+    }
+
+    let cleanCompany: string | undefined;
+    if (data.company !== undefined) {
+      if (typeof data.company !== "string") {
+        return { success: false, error: "Invalid company value." };
+      }
+      cleanCompany = data.company.trim();
+      if (!cleanCompany || cleanCompany.length > 100) {
+        return {
+          success: false,
+          error: "Company must be between 1 and 100 characters.",
+        };
+      }
+    }
+
     const effectiveAvailability = isOfficerLocked ? "stopped" : data.availability;
 
     const updateFields: Record<string, unknown> = {};
+    if (cleanJobTitle !== undefined) {
+      updateFields["mentorProfile.jobTitle"] = cleanJobTitle;
+    }
+    if (cleanCompany !== undefined) {
+      updateFields["mentorProfile.company"] = cleanCompany;
+    }
     if (data.headline !== undefined) {
       updateFields["mentorProfile.headline"] = data.headline.trim();
     }
@@ -486,6 +522,8 @@ export async function updateMentorProfile(data: {
           { userId },
           {
             $set: {
+              ...(cleanJobTitle !== undefined && { jobTitle: cleanJobTitle }),
+              ...(cleanCompany !== undefined && { company: cleanCompany }),
               ...(data.headline !== undefined && { headline: data.headline.trim() }),
               ...(data.bio !== undefined && { bio: data.bio.trim() }),
               ...(effectiveAvailability !== undefined && { availability: effectiveAvailability }),
@@ -549,7 +587,13 @@ export async function updateMentorProfile(data: {
         },
         { upsert: true, new: true }
       );
+    }
 
+    if (
+      Object.keys(updateFields).length > 0 ||
+      data.maxMentees !== undefined ||
+      effectiveAvailability !== undefined
+    ) {
       // Invalidate discovery directory cache (non-fatal post-write)
       await invalidateMentorDirectoryCache(userRecord.institutionId).catch(() => {});
     }
@@ -558,6 +602,7 @@ export async function updateMentorProfile(data: {
     revalidatePath("/mentor/profile");
     revalidatePath("/mentor/dashboard");
     revalidatePath("/student/mentors");
+    revalidatePath(`/profile/${userId}`);
     return { success: true };
   } catch (err) {
     console.error("updateMentorProfile error:", err);
