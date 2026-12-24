@@ -11,7 +11,6 @@ import {
   Pencil,
   Trash2,
   X,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -45,7 +44,6 @@ import {
   MentorMenteesView,
   ActiveMenteeItem,
 } from "../../mentees/_components/mentor-mentees-view";
-import { AddMenteeTaskModal } from "../../mentees/_components/add-mentee-task-modal";
 import {
   MentorRequestsList,
   PendingRequestItem,
@@ -55,7 +53,6 @@ import {
   MentorSessionsView,
   MentorSessionItem,
 } from "../../sessions/_components/mentor-sessions-view";
-import { useChatDrawer } from "@/components/shared/chat-drawer";
 import { MultiStepModal } from "@/components/shared/multi-step-modal";
 import { SessionPrepChecklist } from "@/components/shared/session-prep-checklist";
 import { ModalPortal } from "@/components/shared/modal-portal";
@@ -206,7 +203,6 @@ export function MentorDashboardView({
   pendingRequests = [],
   sessions = [],
 }: MentorDashboardViewProps) {
-  const chatDrawer = useChatDrawer();
   const { showToast } = useToast();
   const [workspaceTab, setWorkspaceTab] = useState<MentorWorkspaceTab>(initialTab);
   const [tasks, setTasks] = useState<MentorAdminTask[]>(initialTasks);
@@ -220,9 +216,6 @@ export function MentorDashboardView({
   const [copiedInviteUrl, setCopiedInviteUrl] = useState(false);
 
   // Interactive Overview states
-  const [expandedMenteeId, setExpandedMenteeId] = useState<string | null>(null);
-  const [taskModalMentee, setTaskModalMentee] = useState<ActiveMenteeItem | null>(null);
-  const [dossierMentee, setDossierMentee] = useState<ActiveMenteeItem | null>(null);
   const [inspectingRequest, setInspectingRequest] = useState<PendingRequestItem | null>(null);
   const [processingRequestId, setProcessingRequestId] = useState<string | null>(null);
   const [checkedPrereqs, setCheckedPrereqs] = useState<Record<string, boolean>>({});
@@ -683,12 +676,6 @@ export function MentorDashboardView({
 
   const openSeats = Math.max(0, maxMenteesLimit - liveActiveCount);
   const livePendingCount = Math.min(pendingRequestsCount, requestsList.length) || requestsList.length;
-  const seatSummaryText =
-    openSeats === 0
-      ? "Full"
-      : openSeats === 1
-      ? "1 seat available"
-      : `${openSeats} seats available`;
 
   const sessionDateObj = currentSession ? new Date(currentSession.date) : null;
   const sessionMonth = sessionDateObj
@@ -1044,189 +1031,7 @@ export function MentorDashboardView({
                   )}
                 </section>
 
-              {/* 2. ACTIVE MENTEES & CAPACITY */}
-              <section
-                aria-labelledby="mentor-active-mentees-heading"
-                className="bg-white rounded-2xl border border-[#E6DDD0] p-5 sm:p-6 shadow-[0_1px_2px_rgba(34,20,43,0.03)] space-y-3"
-              >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-baseline gap-2.5">
-                      <h2
-                        id="mentor-active-mentees-heading"
-                        className="text-lg font-semibold font-serif text-deep"
-                      >
-                        Active mentees
-                      </h2>
-                      <span className="text-xs text-muted tabular-nums">
-                        {liveActiveCount}/{maxMenteesLimit}{" "}
-                        {maxMenteesLimit === 1 ? "seat" : "seats"} &middot; {seatSummaryText}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-4">
-                      {/* {openSeats > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCopiedInviteUrl(false);
-                            setIsInviteModalOpen(true);
-                          }}
-                          className={ACTION_LINK_CLASS}
-                        >
-                          Invite or find mentee
-                        </button>
-                      )} */}
-                      <button
-                        type="button"
-                        onClick={() => switchWorkspaceTab("mentees")}
-                        className={ACTION_LINK_CLASS}
-                      >
-                        Manage
-                      </button>
-                    </div>
-                  </div>
-
-                  {menteesList.length > 0 ? (
-                    <div className="divide-y divide-[#EFE7DA]">
-                      {menteesList.slice(0, 4).map((mentee) => {
-                        const initials = (mentee.name || "Mentee")
-                          .split(" ")
-                          .map((n: string) => n[0])
-                          .join("")
-                          .slice(0, 2)
-                          .toUpperCase();
-                        const isExpanded = expandedMenteeId === mentee.mentorshipId;
-
-                        return (
-                          <div key={mentee.mentorshipId} className="py-1.5 first:pt-0 last:pb-0">
-                            <div
-                              className={`flex items-center justify-between gap-2 px-3 py-1 -mx-3 rounded-xl transition-colors ${
-                                isExpanded
-                                  ? "bg-[#FAF6F0]"
-                                  : "hover:bg-[#FAF6F0]/75"
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                aria-expanded={isExpanded}
-                                onClick={() =>
-                                  setExpandedMenteeId(isExpanded ? null : mentee.mentorshipId)
-                                }
-                                className="min-h-[44px] flex-1 min-w-0 flex items-center gap-3 py-1 text-left rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 cursor-pointer group"
-                              >
-                                <div className="w-9 h-9 rounded-lg overflow-hidden bg-[#EFE7DA] border border-[#E6DDD0] relative shrink-0 flex items-center justify-center">
-                                  {mentee.avatarUrl ? (
-                                    <Image
-                                      src={mentee.avatarUrl}
-                                      alt={mentee.name}
-                                      fill
-                                      sizes="36px"
-                                      className="object-cover"
-                                    />
-                                  ) : (
-                                    <span className="font-serif font-semibold text-xs text-deep">
-                                      {initials}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-1.5">
-                                    <p className="text-sm font-medium text-deep truncate">
-                                      {mentee.name}
-                                    </p>
-                                    <ChevronDown
-                                      className={`w-3.5 h-3.5 text-muted transition-transform duration-150 shrink-0 ${
-                                        isExpanded ? "rotate-180 text-deep" : "group-hover:text-deep"
-                                      }`}
-                                      aria-hidden="true"
-                                    />
-                                  </div>
-                                  <p className="text-xs text-muted truncate">
-                                    {mentee.major || "Student"}
-                                    {mentee.graduationYear
-                                      ? ` · '${String(mentee.graduationYear).slice(-2)}`
-                                      : ""}
-                                  </p>
-                                </div>
-                              </button>
-
-                              <Link
-                                href={`/mentor/chat?menteeId=${mentee.id}&mentorshipId=${mentee.mentorshipId}`}
-                                onClick={(e) => {
-                                  if (
-                                    chatDrawer &&
-                                    !e.metaKey &&
-                                    !e.ctrlKey &&
-                                    !e.shiftKey &&
-                                    !e.altKey
-                                  ) {
-                                    e.preventDefault();
-                                    chatDrawer.openChat({
-                                      menteeId: mentee.id,
-                                      mentorshipId: mentee.mentorshipId,
-                                    });
-                                  }
-                                }}
-                                className={`${ACTION_LINK_CLASS} px-2 rounded-lg hover:bg-white/80`}
-                              >
-                                Chat
-                              </Link>
-                            </div>
-
-                            {isExpanded && (
-                              <div className="alma-step-enter mt-2 mb-1 p-3.5 rounded-xl bg-[#FAF6F0]/80 border border-[#E6DDD0] space-y-3">
-                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-body">
-                                  <span className="tabular-nums">
-                                    {mentee.report.completedTasks}/{mentee.report.totalTasks} milestones &middot;{" "}
-                                    {mentee.report.completedSessions} completed sessions
-                                  </span>
-                                  <span className="font-medium text-deep tabular-nums">
-                                    {mentee.report.completionRate}% pace
-                                  </span>
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setScheduleTargetMenteeId(mentee.id);
-                                      setIsCreateModalOpen(true);
-                                    }}
-                                    className="min-h-[40px] px-3.5 py-1.5 rounded-full bg-white border border-[#E6DDD0] hover:bg-[#FAF4EC] text-xs font-medium text-deep cursor-pointer transition-colors"
-                                  >
-                                    Schedule 1:1
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setTaskModalMentee(mentee)}
-                                    className="min-h-[40px] px-3.5 py-1.5 rounded-full bg-white border border-[#E6DDD0] hover:bg-[#FAF4EC] text-xs font-medium text-deep cursor-pointer transition-colors"
-                                  >
-                                    Assign task
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setDossierMentee(mentee)}
-                                    className="min-h-[40px] px-3 py-1.5 rounded-full bg-white border border-[#E6DDD0] hover:bg-[#FAF4EC] text-xs font-medium text-primary-700 hover:text-deep cursor-pointer transition-colors"
-                                  >
-                                    Career dossier
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <p className="text-sm text-body">
-                        No active mentees yet. Review incoming requests or share your mentor profile link.
-                      </p>
-                    </div>
-                  )}
-                </section>
-
-              {/* 3. COMPACT RECENT SESSIONS */}
+              {/* 2. COMPACT RECENT SESSIONS */}
               {sessions.length > 0 && (
                 <section
                   aria-labelledby="mentor-toolkit-heading"
@@ -2040,35 +1845,6 @@ export function MentorDashboardView({
         initialMenteeId={scheduleTargetMenteeId}
         onSuccess={() => window.location.reload()}
       />
-
-      {/* Quick Assign Mentee Milestone Task */}
-      <AddMenteeTaskModal
-        isOpen={Boolean(taskModalMentee)}
-        onClose={() => setTaskModalMentee(null)}
-        mentee={
-          taskModalMentee
-            ? {
-                id: taskModalMentee.id,
-                name: taskModalMentee.name,
-                mentorshipId: taskModalMentee.mentorshipId,
-              }
-            : null
-        }
-        onSuccess={(assignedTitle) => {
-          if (taskModalMentee) {
-            showNotice(`Assigned "${assignedTitle}" to ${taskModalMentee.name}.`);
-          }
-        }}
-      />
-
-      {/* Active Mentee Dossier Preview */}
-      {dossierMentee && (
-        <StudentCareerProfileModal
-          isOpen={Boolean(dossierMentee)}
-          onClose={() => setDossierMentee(null)}
-          profile={dossierMentee.careerProfile}
-        />
-      )}
 
       {/* Pending Request Inline Inspection Modal */}
       {inspectingRequest && (
