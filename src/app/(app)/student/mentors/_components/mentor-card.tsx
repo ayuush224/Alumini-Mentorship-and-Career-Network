@@ -28,6 +28,7 @@ export interface Mentor {
   matchScore: number;
   matchRationale: string;
   hasPendingRequest?: boolean;
+  hasActiveMentorship?: boolean;
 }
 
 /**
@@ -66,6 +67,7 @@ export function MentorCard({
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [isSent, setIsSent] = useState(mentor.hasPendingRequest || false);
+  const isConnected = Boolean(mentor.hasActiveMentorship);
 
   const displayName = maskName(mentor.name);
   const initials = getInitials(mentor.name);
@@ -287,7 +289,12 @@ export function MentorCard({
               <div />
             )}
 
-            {isSent ? (
+            {isConnected ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-deep">
+                <Check className="w-3.5 h-3.5 text-primary-700" />
+                <span>Connected</span>
+              </span>
+            ) : isSent ? (
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-deep">
                 <Check className="w-3.5 h-3.5 text-primary-700" />
                 <span>Request sent</span>

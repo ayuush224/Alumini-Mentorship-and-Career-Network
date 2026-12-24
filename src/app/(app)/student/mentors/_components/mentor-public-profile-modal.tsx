@@ -154,6 +154,7 @@ export function MentorPublicProfileModal({
   const remainingSpots =
     profile?.capacity?.remainingSpots ?? mentor.capacity?.remainingSpots ?? 1;
   const isAtCapacity = remainingSpots <= 0;
+  const isConnected = Boolean(mentor.hasActiveMentorship);
   const fitPercent = Math.round(
     mentor.matchScore <= 1 ? mentor.matchScore * 100 : mentor.matchScore
   );
@@ -614,7 +615,7 @@ export function MentorPublicProfileModal({
                       <section className="bg-white rounded-2xl border border-[#E6DDD0] p-5 sm:p-6 space-y-3.5">
                         <div className="flex items-baseline justify-between gap-2">
                           <h3 className="font-serif text-base font-medium text-deep">
-                            Request introduction
+                            {isConnected ? "Connected" : "Request introduction"}
                           </h3>
                           <span className="text-xs text-muted tabular-nums">
                             {isAtCapacity
@@ -623,7 +624,17 @@ export function MentorPublicProfileModal({
                           </span>
                         </div>
 
-                        {isSent ? (
+                        {isConnected ? (
+                          <div className="py-4 px-3 rounded-xl bg-[#FAF4EC] border border-[#E6DDD0] text-center space-y-1">
+                            <Check className="w-4 h-4 text-primary-700 mx-auto" />
+                            <p className="text-xs font-medium text-deep">
+                              Connected
+                            </p>
+                            <p className="text-[11px] text-muted">
+                              You are actively paired with this mentor.
+                            </p>
+                          </div>
+                        ) : isSent ? (
                           <div className="py-4 px-3 rounded-xl bg-[#FAF4EC] border border-[#E6DDD0] text-center space-y-1">
                             <Check className="w-4 h-4 text-primary-700 mx-auto" />
                             <p className="text-xs font-medium text-deep">
