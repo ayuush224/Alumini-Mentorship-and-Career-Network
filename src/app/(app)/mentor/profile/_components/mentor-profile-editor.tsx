@@ -565,9 +565,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
         </div>
       </section>
 
-      {/* =====================================================================
-          READ-ONLY STATS ROW (CAPACITY, SESSIONS, AVERAGE RATING)
-      ====================================================================== */}
+      {/*READ-ONLY STATS ROW (CAPACITY, SESSIONS, AVERAGE RATING)*/}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {/* Active Mentees / Capacity */}
         <div className="bg-white rounded-2xl border border-[#E6DDD0] p-5 flex flex-col justify-between">
@@ -691,18 +689,13 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
         </div>
       </section>
 
-      {/* =====================================================================
-          EXPERIENCE TIMELINE WITH CIRCULAR NODES & DYNAMIC DURATION
-      ====================================================================== */}
+      {/*EXPERIENCE TIMELINE WITH CIRCULAR NODES & DYNAMIC DURATION*/}
       <section className="bg-white rounded-2xl border border-[#E6DDD0] p-6">
         <div className="flex items-center justify-between mb-6">
           <div>
             <h2 className="text-lg font-semibold font-serif text-deep">
               Career Experience
             </h2>
-            <p className="text-xs text-muted mt-0.5">
-              Chronological track record with calculated durations
-            </p>
           </div>
           <button
             type="button"
@@ -795,9 +788,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
         )}
       </section>
 
-      {/* =====================================================================
-          MANAGEMENT CARDS: SKILLS, MENTORSHIP AREAS & FEATURED WORK
-      ====================================================================== */}
+      {/*MANAGEMENT CARDS: SKILLS, MENTORSHIP AREAS & FEATURED WORK*/}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* 1. MENTORSHIP AREAS CARD */}
         <div className="bg-white rounded-2xl border border-[#E6DDD0] p-6">
@@ -981,9 +972,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
         )}
       </section>
 
-      {/* =====================================================================
-          MODALS: ADD AREA, ADD EXPERIENCE, ADD WORK
-      ====================================================================== */}
+      {/*MODALS: ADD AREA, ADD EXPERIENCE, ADD WORK*/}
       {showAddAreaModal && (
         <ModalPortal>
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-xs">

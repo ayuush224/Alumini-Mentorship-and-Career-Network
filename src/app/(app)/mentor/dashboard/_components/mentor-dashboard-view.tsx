@@ -733,9 +733,7 @@ export function MentorDashboardView({
 
   return (
     <div className="space-y-6">
-      {/* =====================================================================
-          EDITORIAL WORKSPACE HEADER
-      ====================================================================== */}
+      {/* EDITORIAL WORKSPACE HEADER */}
       <header className="alma-enter pb-5 border-b border-[#E6DDD0]">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-1 min-w-0">
@@ -784,9 +782,7 @@ export function MentorDashboardView({
         </div>
       </header>
 
-      {/* =====================================================================
-          WORKSPACE RAIL: VERTICAL BOOKMARKS + ACTIVE WORKSPACE PANEL
-      ====================================================================== */}
+      {/* WORKSPACE RAIL: VERTICAL BOOKMARKS + ACTIVE WORKSPACE PANEL*/}
       <div className="grid grid-cols-1 lg:grid-cols-[212px_minmax(0,1fr)] gap-6 items-start">
         <aside aria-label="Workspace navigation">
           <WorkspaceBookmarks
@@ -820,9 +816,7 @@ export function MentorDashboardView({
         </div>
       )}
 
-      {/* =====================================================================
-          TAB 1: OVERVIEW
-      ====================================================================== */}
+      {/*TAB 1: OVERVIEW*/}
       {workspaceTab === "overview" && (
         <div key="overview" className="alma-step-enter">
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -995,7 +989,7 @@ export function MentorDashboardView({
                     </div>
 
                     <div className="flex items-center gap-4">
-                      {openSeats > 0 && (
+                      {/* {openSeats > 0 && (
                         <button
                           type="button"
                           onClick={() => {
@@ -1006,7 +1000,7 @@ export function MentorDashboardView({
                         >
                           Invite or find mentee
                         </button>
-                      )}
+                      )} */}
                       <button
                         type="button"
                         onClick={() => switchWorkspaceTab("mentees")}
@@ -1592,9 +1586,7 @@ export function MentorDashboardView({
         </div>
       )}
 
-      {/* =====================================================================
-          TAB 2: MENTEES WORKSPACE (MERGED)
-      ====================================================================== */}
+      {/*TAB 2: MENTEES WORKSPACE*/}
       {workspaceTab === "mentees" && (
         <div key="mentees" className="alma-step-enter">
           <MentorMenteesView
@@ -1605,9 +1597,7 @@ export function MentorDashboardView({
         </div>
       )}
 
-      {/* =====================================================================
-          TAB 3: REQUESTS QUEUE (MERGED)
-      ====================================================================== */}
+      {/*TAB 3: REQUESTS QUEUE*/}
       {workspaceTab === "requests" && (
         <div key="requests" className="alma-step-enter space-y-5">
           <div>
@@ -1628,9 +1618,7 @@ export function MentorDashboardView({
         </div>
       )}
 
-      {/* =====================================================================
-          TAB 4: SESSIONS MANAGER (MERGED)
-      ====================================================================== */}
+      {/*TAB 4: SESSIONS MANAGER*/}
       {workspaceTab === "sessions" && (
         <div key="sessions" className="alma-step-enter">
           <MentorSessionsView

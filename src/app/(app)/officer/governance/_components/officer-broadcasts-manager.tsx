@@ -165,10 +165,9 @@ export function OfficerBroadcastsManager({
             </span>
             <div>
               <h2 className="text-base font-bold text-stone-900">
-                Publish In-App Institutional Broadcast
+                Send Institutional information
               </h2>
               <p className="text-xs text-stone-500">
-                Appears directly inside targeted Mentee &amp; Mentor Dashboards and Broadcast feeds (no bulk email sent).
               </p>
             </div>
           </div>
