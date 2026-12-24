@@ -84,6 +84,7 @@ export function ScheduleSessionModal({
   const [date, setDate] = useState(tomorrow);
   const [time, setTime] = useState("15:00");
   const [durationMinutes, setDurationMinutes] = useState<number>(45);
+  const [isDurationValid, setIsDurationValid] = useState(true);
   const [location, setLocation] = useState(generateRoomLink);
 
   const [showNotesSection, setShowNotesSection] = useState(false);
@@ -99,6 +100,7 @@ export function ScheduleSessionModal({
     if (isOpen) {
       setStep(0);
       setFormError(null);
+      setIsDurationValid(true);
       const matched =
         initialMenteeId === "all"
           ? "all"
@@ -126,9 +128,20 @@ export function ScheduleSessionModal({
           return;
         }
       }
-      if (step === 1 && !date) {
-        setFormError("Choose a session date to continue.");
-        return;
+      if (step === 1) {
+        if (!date) {
+          setFormError("Choose a session date to continue.");
+          return;
+        }
+        if (
+          !isDurationValid ||
+          !Number.isInteger(durationMinutes) ||
+          durationMinutes < 15 ||
+          durationMinutes > 240
+        ) {
+          setFormError("Enter a session duration between 15 and 240 minutes.");
+          return;
+        }
       }
     }
     setStep(nextStep);
@@ -142,6 +155,15 @@ export function ScheduleSessionModal({
     }
     if (!title.trim() || !date || !time.trim() || !location.trim()) {
       setFormError("Please complete the topic, date, time, and room URL.");
+      return;
+    }
+    if (
+      !isDurationValid ||
+      !Number.isInteger(durationMinutes) ||
+      durationMinutes < 15 ||
+      durationMinutes > 240
+    ) {
+      setFormError("Enter a session duration between 15 and 240 minutes.");
       return;
     }
 
@@ -396,6 +418,7 @@ export function ScheduleSessionModal({
             onChange={setTime}
             durationMinutes={durationMinutes}
             onDurationChange={setDurationMinutes}
+            onDurationValidityChange={setIsDurationValid}
           />
         </div>
       )}

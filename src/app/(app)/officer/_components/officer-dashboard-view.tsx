@@ -274,9 +274,7 @@ export function OfficerDashboardView({
         </Link>
       </section>
 
-      {/* =====================================================================
-          2. PRIORITY ACTION QUEUES (IMMEDIATE OFFICER INTERVENTION)
-      ====================================================================== */}
+      {/* 2. PRIORITY ACTION QUEUES (IMMEDIATE OFFICER INTERVENTION) */}
       <section className="alma-enter grid grid-cols-1 lg:grid-cols-2 gap-5" style={{ "--stagger": "70ms" } as React.CSSProperties}>
         {/* Left Action Box: Priority Pending Verifications */}
         <div className="bg-white rounded-2xl border border-[#E6DDD0] p-4 sm:p-5 shadow-[0_1px_2px_rgba(34,20,43,0.04)] space-y-3.5">
@@ -436,9 +434,7 @@ export function OfficerDashboardView({
         </div>
       </section>
 
-      {/* =====================================================================
-          3. COMPACT PROGRAM HEALTH & CAPACITY CHARTS
-      ====================================================================== */}
+      {/* 3. COMPACT PROGRAM HEALTH & CAPACITY CHARTS */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Diagrammatic Report 1: Relationship Momentum Health */}
         <div className="bg-white rounded-2xl border border-[#E6DDD0] p-4 sm:p-5 shadow-[0_1px_2px_rgba(34,20,43,0.04)] flex flex-col justify-between gap-3">
@@ -593,9 +589,7 @@ export function OfficerDashboardView({
         </div>
       </section>
 
-      {/* =====================================================================
-          4. CAPACITY CEILING & RECENT AUDIT LOGS
-      ====================================================================== */}
+      {/* 4. CAPACITY CEILING & RECENT AUDIT LOGS */}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Saturated Mentors Warning Card */}
         <div className="bg-white rounded-2xl border border-stone-200/90 p-4 sm:p-5 shadow-2xs space-y-3">

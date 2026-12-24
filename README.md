@@ -321,7 +321,7 @@ sequenceDiagram
 ```
 
 ### 3. Dynamic Session Scheduling & Overlap Prevention
-Sessions support arbitrary durations (15 to 240 mins) for 1-on-1 consultations or entire mentee cohorts. Overlaps are blocked without distributed transactions by partitioning booking times into 5-minute atomic indices.
+Sessions support preset (`15`, `30`, `45`, `60`, `90` mins) or custom whole-minute durations (`15` to `240` mins) for 1-on-1 consultations or entire mentee cohorts. Overlaps are blocked without distributed transactions by partitioning booking times into 5-minute atomic indices (rounding up via `Math.ceil(duration / 5)` for non-multiples of 5).
 
 ```mermaid
 sequenceDiagram
@@ -633,10 +633,8 @@ Ensure the following tools and accounts are available before starting local setu
 ### Full .env.example Template
 
 ```env
-# ==============================================================================
 # ALMA ENVIRONMENT CONFIGURATION (TEMPLATE)
 # Copy this file to .env or .env.local and replace with your actual values.
-# ==============================================================================
 
 # 1. CORE APPLICATION & DATABASE
 BETTER_AUTH_URL=http://localhost:3000

@@ -1,8 +1,6 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
 
-// ============================================================================
 // EXPERTISE TAG MODEL & INTERFACE (M1 Controlled Taxonomy)
-// ============================================================================
 
 export interface IExpertiseTag extends Document {
   institutionId?: string;
@@ -48,9 +46,7 @@ export const ExpertiseTag: Model<IExpertiseTag> =
   mongoose.models.ExpertiseTag ||
   mongoose.model<IExpertiseTag>("ExpertiseTag", ExpertiseTagSchema);
 
-// ============================================================================
 // VERIFICATION DOCUMENT MODEL & INTERFACE (M1 Quarantined Evidence)
-// ============================================================================
 
 export interface IVerificationDocument extends Document {
   institutionId?: string;
@@ -150,9 +146,7 @@ export const VerificationDocument: Model<IVerificationDocument> =
   mongoose.models.VerificationDocument ||
   mongoose.model<IVerificationDocument>("VerificationDocument", VerificationDocumentSchema);
 
-// ============================================================================
 // VERIFICATION REQUEST MODEL & INTERFACE (M1 Workflow)
-// ============================================================================
 
 export interface IVerificationRequest extends Document {
   institutionId?: string;

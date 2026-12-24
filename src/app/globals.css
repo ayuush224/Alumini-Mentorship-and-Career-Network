@@ -718,9 +718,7 @@ dialog.alma-dialog:modal .alma-scroll {
   }
 }
 
-/* ============================================================================
- * Alma Synchronized Skeleton Loading System (Modern Web Guidance compliant)
- * ========================================================================== */
+/* Alma Synchronized Skeleton Loading System (Modern Web Guidance compliant) */
 
 .alma-skeleton-root {
   --skeleton-tone: #ece3d5;
@@ -785,9 +783,7 @@ dialog.alma-dialog:modal .alma-scroll {
   }
 }
 
-/* ============================================================================
- * 3D Perspective Page Transitions (Next.js App Router + React ViewTransition)
- * ========================================================================== */
+/* 3D Perspective Page Transitions (Next.js App Router + React ViewTransition) */
 
 ::view-transition {
   pointer-events: none;

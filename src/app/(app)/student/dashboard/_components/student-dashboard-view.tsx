@@ -617,9 +617,7 @@ export function StudentDashboardView({
 
   return (
     <div className="space-y-6">
-      {/* =====================================================================
-          EDITORIAL WORKSPACE HEADER
-      ====================================================================== */}
+      {/* EDITORIAL WORKSPACE HEADER */}
       <header className="alma-enter pb-5 border-b border-[#E6DDD0]">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-1">
@@ -640,9 +638,7 @@ export function StudentDashboardView({
         </div>
       </header>
 
-      {/* =====================================================================
-          WORKSPACE RAIL: VERTICAL BOOKMARKS + ACTIVE WORKSPACE PANEL
-      ====================================================================== */}
+      {/* WORKSPACE RAIL: VERTICAL BOOKMARKS + ACTIVE WORKSPACE PANEL */}
       <div className="grid grid-cols-1 lg:grid-cols-[212px_minmax(0,1fr)] gap-6 items-start">
         <aside aria-label="Workspace navigation">
           <WorkspaceBookmarks
@@ -655,9 +651,7 @@ export function StudentDashboardView({
         </aside>
 
         <div className="min-w-0 space-y-6">
-          {/* =====================================================================
-          TAB 1: OVERVIEW
-      ====================================================================== */}
+          {/* TAB 1: OVERVIEW */}
       {workspaceTab === "overview" && (
         <div key="overview" className="alma-step-enter">
           {/* Balanced Two-Column Desk: Left Sheet (Next session + Connections) / Right Sheet (Tasks) */}
@@ -1346,9 +1340,7 @@ export function StudentDashboardView({
         </div>
       )}
 
-      {/* =====================================================================
-          TAB 2: MY MENTORSHIP (MERGED)
-      ====================================================================== */}
+      {/* TAB 2: MY MENTORSHIP (MERGED) */}
       {workspaceTab === "mentorship" && (
         <div key="mentorship" className="alma-step-enter space-y-6">
           {activeMentorships.length > 0 ? (
@@ -1480,9 +1472,7 @@ export function StudentDashboardView({
         </div>
       )}
 
-      {/* =====================================================================
-          TAB 3: PERFORMANCE & ANALYTICS (MERGED)
-      ====================================================================== */}
+      {/* TAB 3: PERFORMANCE & ANALYTICS (MERGED) */}
       {workspaceTab === "analytics" && (
         <div key="analytics" className="alma-step-enter">
           <StudentAnalyticsView

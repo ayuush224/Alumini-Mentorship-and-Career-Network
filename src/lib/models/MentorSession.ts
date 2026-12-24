@@ -1,8 +1,6 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
 
-// ============================================================================
 // MENTOR SESSION DATA MODEL
-// ============================================================================
 
 export interface IMentorSession extends Document {
   mentorId: mongoose.Types.ObjectId;
@@ -89,9 +87,7 @@ MentorSessionSchema.index(
   }
 );
 
-// ============================================================================
 // MENTOR SESSION SLOT (Overlap Guard Collection)
-// ============================================================================
 
 export interface IMentorSessionSlot extends Document {
   mentorId: mongoose.Types.ObjectId;

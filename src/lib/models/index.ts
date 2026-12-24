@@ -1,6 +1,4 @@
-// ============================================================================
 // CANONICAL ENTITY INVENTORY (Aligned with docs/Database_Design.md & System_Architecture.md)
-// ============================================================================
 
 // Core Identity & Multi-Tenancy
 export * from "./Institution";

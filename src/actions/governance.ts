@@ -713,9 +713,7 @@ export async function submitOneTimeTerminationAppeal(
   }
 }
 
-// ============================================================================
 // OFFICER IN-APP BROADCASTS (Alumni Only / Mentees Only / Both)
-// ============================================================================
 
 export interface OfficerBroadcastItem {
   id: string;
@@ -1077,9 +1075,7 @@ export async function markOfficerBroadcastsRead(
   }
 }
 
-// ============================================================================
 // FORMAL GRIEVANCES (1 Active Ticket at a Time, 1 Initial + 2 Replies Limit)
-// ============================================================================
 
 const MAX_USER_MESSAGES_PER_GRIEVANCE = 3;
 

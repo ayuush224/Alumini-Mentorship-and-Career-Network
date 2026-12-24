@@ -8,11 +8,14 @@ interface CircularClockPickerProps {
   onChange: (hhmm: string) => void;
   durationMinutes: number;
   onDurationChange: (minutes: number) => void;
+  onDurationValidityChange?: (isValid: boolean) => void;
 }
 
 const CLOCK_HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const CLOCK_MINUTES_MAJOR = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
 const DURATION_OPTIONS = [15, 30, 45, 60, 90];
+const MIN_DURATION_MINUTES = 15;
+const MAX_DURATION_MINUTES = 240;
 
 const DIAL_SIZE = 232;
 const CENTER = DIAL_SIZE / 2;
@@ -55,10 +58,65 @@ export function CircularClockPicker({
   onChange,
   durationMinutes,
   onDurationChange,
+  onDurationValidityChange,
 }: CircularClockPickerProps) {
   const [mode, setMode] = useState<"hour" | "minute">("hour");
   const [isDragging, setIsDragging] = useState(false);
+  const [isCustomOpen, setIsCustomOpen] = useState(
+    () => !DURATION_OPTIONS.includes(durationMinutes)
+  );
+  const [customDraft, setCustomDraft] = useState(() => String(durationMinutes));
+  const [customError, setCustomError] = useState<string | null>(null);
   const dialRef = useRef<HTMLDivElement>(null);
+  const customInputRef = useRef<HTMLInputElement>(null);
+
+  const isPresetSelected = !isCustomOpen && DURATION_OPTIONS.includes(durationMinutes);
+
+  const handleSelectPreset = (mins: number) => {
+    setIsCustomOpen(false);
+    setCustomDraft(String(mins));
+    setCustomError(null);
+    onDurationValidityChange?.(true);
+    onDurationChange(mins);
+  };
+
+  const handleOpenCustom = () => {
+    setIsCustomOpen(true);
+    setCustomDraft(String(durationMinutes));
+    setCustomError(null);
+    onDurationValidityChange?.(
+      Number.isInteger(durationMinutes) &&
+        durationMinutes >= MIN_DURATION_MINUTES &&
+        durationMinutes <= MAX_DURATION_MINUTES
+    );
+    window.requestAnimationFrame(() => {
+      customInputRef.current?.focus();
+      customInputRef.current?.select();
+    });
+  };
+
+  const handleCustomInputChange = (raw: string) => {
+    setCustomDraft(raw);
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setCustomError(`Enter ${MIN_DURATION_MINUTES}–${MAX_DURATION_MINUTES} min.`);
+      onDurationValidityChange?.(false);
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (
+      !Number.isInteger(parsed) ||
+      parsed < MIN_DURATION_MINUTES ||
+      parsed > MAX_DURATION_MINUTES
+    ) {
+      setCustomError(`Enter a whole number between ${MIN_DURATION_MINUTES} and ${MAX_DURATION_MINUTES} min.`);
+      onDurationValidityChange?.(false);
+      return;
+    }
+    setCustomError(null);
+    onDurationValidityChange?.(true);
+    onDurationChange(parsed);
+  };
 
   const { hour12, minute, period } = parseTime24(value);
 
@@ -299,12 +357,12 @@ export function CircularClockPicker({
           <span className="text-xs font-medium text-deep block">Duration</span>
           <div className="flex flex-wrap gap-1.5">
             {DURATION_OPTIONS.map((mins) => {
-              const active = durationMinutes === mins;
+              const active = isPresetSelected && durationMinutes === mins;
               return (
                 <button
                   key={mins}
                   type="button"
-                  onClick={() => onDurationChange(mins)}
+                  onClick={() => handleSelectPreset(mins)}
                   className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-colors cursor-pointer tabular-nums ${
                     active
                       ? "bg-deep text-parchment border-deep"
@@ -315,7 +373,48 @@ export function CircularClockPicker({
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={handleOpenCustom}
+              className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-colors cursor-pointer ${
+                isCustomOpen || !DURATION_OPTIONS.includes(durationMinutes)
+                  ? "bg-deep text-parchment border-deep"
+                  : "bg-[#FAF6F0] border-[#E6DDD0] text-body hover:text-deep hover:bg-white"
+              }`}
+            >
+              Custom
+            </button>
           </div>
+
+          {(isCustomOpen || !DURATION_OPTIONS.includes(durationMinutes)) && (
+            <div className="pt-1 space-y-1">
+              <div className="flex items-center gap-2">
+                <input
+                  ref={customInputRef}
+                  type="number"
+                  inputMode="numeric"
+                  min={MIN_DURATION_MINUTES}
+                  max={MAX_DURATION_MINUTES}
+                  step={1}
+                  value={customDraft}
+                  onChange={(e) => handleCustomInputChange(e.target.value)}
+                  aria-label="Custom duration in minutes"
+                  placeholder="e.g. 75"
+                  className={`w-24 px-3 py-1.5 rounded-xl bg-[#FAF6F0] border text-xs font-mono text-deep tabular-nums focus:outline-none focus:bg-white ${
+                    customError
+                      ? "border-rose-400 focus:border-rose-600"
+                      : "border-[#E6DDD0] focus:border-deep"
+                  }`}
+                />
+                <span className="text-xs text-body">
+                  min ({MIN_DURATION_MINUTES}–{MAX_DURATION_MINUTES})
+                </span>
+              </div>
+              {customError && (
+                <p className="text-[11px] text-rose-700">{customError}</p>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

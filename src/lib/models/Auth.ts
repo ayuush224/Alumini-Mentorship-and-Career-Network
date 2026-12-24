@@ -1,8 +1,6 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
 
-// ============================================================================
 // REFRESH TOKEN MODEL & INTERFACE
-// ============================================================================
 
 export interface IAuthRefreshToken extends Document {
   tokenHash: string;
@@ -44,9 +42,7 @@ export const AuthRefreshTokenSchema = new Schema<IAuthRefreshToken>({
   },
 });
 
-// ============================================================================
 // RATE LIMIT MODEL & INTERFACE
-// ============================================================================
 
 export interface IAuthRateLimit extends Document {
   key: string;
@@ -72,9 +68,7 @@ export const AuthRateLimitSchema = new Schema<IAuthRateLimit>({
   },
 });
 
-// ============================================================================
 // EMAIL OTP MODEL & INTERFACE
-// ============================================================================
 
 export interface IAuthEmailOtp extends Document {
   email: string;
@@ -117,9 +111,7 @@ export const AuthEmailOtpSchema = new Schema<IAuthEmailOtp>({
   },
 });
 
-// ============================================================================
 // MODEL EXPORTS
-// ============================================================================
 
 export const AuthRefreshToken: Model<IAuthRefreshToken> =
   mongoose.models.AuthRefreshToken ||

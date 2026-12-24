@@ -20,6 +20,7 @@ Welcome to the **`docs/`** directory for **Alma** (*Verified Alumni Mentorship &
 | [`Observability.md`](./Observability.md) | Structured logging (`system_logs`), Grafana Cloud Loki forwarding, health checks (`/api/admin/health`), and error capture |
 | [`Caching_Redis_LocalStorage_and_Cookies_Guide.md`](./Caching_Redis_LocalStorage_and_Cookies_Guide.md) | Detailed code-level guide for Upstash Redis, Next.js/in-memory caches, HTTP cookies, and `localStorage` |
 | [`Student_Directory_Guide.md`](./Student_Directory_Guide.md) | Complete breakdown of all 23 files inside `src/app/(app)/student/` |
+| [`mentor/README.md`](./mentor/README.md) | Complete Mentor Portal architecture, data flow, and per-folder guides (`docs/mentor/` — `9` files) covering `src/app/(app)/mentor/` |
 | [`alumni_relation_officer_plan.md`](./alumni_relation_officer_plan.md) | Alumni Relations Officer & Placement Officer governance, verification, and monitoring workflows |
 | [`PROJECT_SUMMARY_FOR_PPT.md`](./PROJECT_SUMMARY_FOR_PPT.md) | Presentation-ready architecture, security, and feature summary |
 | [`P11_Project_Source.md`](./P11_Project_Source.md) | Original EduRev Project 11 baseline context (with implementation alignment note) |

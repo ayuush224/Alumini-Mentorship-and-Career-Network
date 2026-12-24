@@ -124,9 +124,7 @@ export function PublicMentorView({
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6">
-      {/* =====================================================================
-          HEADER HERO
-      ====================================================================== */}
+      {/* HEADER HERO */}
       <section className="alma-enter bg-white rounded-2xl border border-[#E6DDD0] overflow-hidden shadow-[0_1px_2px_rgba(34,20,43,0.04)]">
         {/* Banner */}
         <div className="h-44 sm:h-56 w-full relative bg-gradient-to-r from-[#22142B] via-[#3A2248] to-[#E56A13]">
@@ -241,9 +239,7 @@ export function PublicMentorView({
         </div>
       </section>
 
-      {/* =====================================================================
-          STATS ROW (CAPACITY, SESSIONS, REVIEWS)
-      ====================================================================== */}
+      {/* STATS ROW (CAPACITY, SESSIONS, REVIEWS) */}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl border border-[#E6DDD0] p-5 flex items-center justify-between">
           <div>
@@ -303,9 +299,7 @@ export function PublicMentorView({
         </div>
       </section>
 
-      {/* =====================================================================
-          CAREER EXPERIENCE TIMELINE WITH CIRCULAR NODES & DURATION
-      ====================================================================== */}
+      {/* CAREER EXPERIENCE TIMELINE WITH CIRCULAR NODES & DURATION */}
       <section className="bg-white rounded-2xl border border-[#E6DDD0] p-6">
         <div className="mb-6">
           <h2 className="text-lg font-semibold font-serif text-deep">
@@ -380,9 +374,7 @@ export function PublicMentorView({
         )}
       </section>
 
-      {/* =====================================================================
-          MENTORSHIP AREAS & SKILLS
-      ====================================================================== */}
+      {/* MENTORSHIP AREAS & SKILLS */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Mentorship Areas */}
         <section className="bg-white rounded-2xl border border-[#E6DDD0] p-6">
@@ -442,9 +434,7 @@ export function PublicMentorView({
         </section>
       </div>
 
-      {/* =====================================================================
-          FEATURED WORK & REVIEWS
-      ====================================================================== */}
+      {/* FEATURED WORK & REVIEWS */}
       {mentor.featuredWork && mentor.featuredWork.length > 0 && (
         <section className="bg-white rounded-2xl border border-[#E6DDD0] p-6">
           <h2 className="text-lg font-semibold font-serif text-deep mb-4">
@@ -526,9 +516,7 @@ export function PublicMentorView({
         </section>
       )}
 
-      {/* =====================================================================
-          REQUEST MENTORSHIP MODAL
-      ====================================================================== */}
+      {/* REQUEST MENTORSHIP MODAL */}
       {showRequestModal && (
         <ModalPortal>
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">

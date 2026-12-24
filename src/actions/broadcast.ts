@@ -12,9 +12,7 @@ import { broadcastToMentorChannel } from "@/lib/pusher-server";
 import { isMentorRole, isStudentRole } from "@/lib/token-verify";
 import { acquireMentorLock, releaseMentorLock } from "@/lib/redis";
 
-// ============================================================================
 // SERIALIZED DATA INTERFACES
-// ============================================================================
 
 export interface PollOptionItem {
   id: string;
@@ -204,9 +202,7 @@ async function serializeBroadcast(
   };
 }
 
-// ============================================================================
 // SERVER ACTIONS
-// ============================================================================
 
 /**
  * Publishes a new broadcast message or poll to all active mentees of the mentor.

@@ -144,10 +144,8 @@ export async function POST(request: NextRequest) {
     }
     const menteeObjectIds = menteeIds.map((id) => new mongoose.Types.ObjectId(id));
 
-    // =========================================================================
     // ACTIVE MENTEE ELIGIBILITY VERIFICATION
     // Mentee is eligible if an active, non-deleted Mentorship exists with this mentor.
-    // =========================================================================
     const activeMentorships = await Mentorship.find({
       mentorId: dbAuth.userId,
       studentId: { $in: menteeObjectIds },
@@ -172,11 +170,9 @@ export async function POST(request: NextRequest) {
     // Calculate endTime
     const endTime = new Date(startTime.getTime() + durationMinutes * 60 * 1000);
 
-    // =========================================================================
     // LAYER 1: FRIENDLY PRE-CHECK OVERLAP DETECTION
     // Formula: newStart < existingEnd AND newEnd > existingStart
     // Status must be "scheduled"
-    // =========================================================================
     const conflictingSession = await MentorSession.findOne({
       mentorId: dbAuth.userId,
       status: "scheduled",
@@ -219,10 +215,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // =========================================================================
     // LAYER 2: RACE-CONDITION SAFETY VIA MentorSessionSlot (Standalone MongoDB)
     // Inserts 5-minute slot documents with unique index on { mentorId, slot }.
-    // =========================================================================
     const sessionId = new mongoose.Types.ObjectId();
     const slotDates = generate5MinSlots(startTime, durationMinutes);
     const slotDocs = slotDates.map((slot) => ({

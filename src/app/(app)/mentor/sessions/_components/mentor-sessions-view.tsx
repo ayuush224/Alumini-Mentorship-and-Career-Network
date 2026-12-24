@@ -260,9 +260,7 @@ export function MentorSessionsView({
 
   return (
     <div className={embedded ? "space-y-6" : "max-w-[1440px] mx-auto space-y-8"}>
-      {/* =====================================================================
-          HEADER BAR & ACTIONS
-      ====================================================================== */}
+      {/* HEADER BAR & ACTIONS */}
       {!embedded && (
         <div className="alma-enter flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E6DDD0]">
           <div>
@@ -355,9 +353,7 @@ export function MentorSessionsView({
         </div>
       </div>
 
-      {/* =====================================================================
-          SESSIONS LIST (Unified Editorial Surface)
-      ====================================================================== */}
+      {/* SESSIONS LIST (Unified Editorial Surface) */}
       {displayedSessions.length > 0 ? (
         <div
           key={activeTab}
@@ -618,9 +614,7 @@ export function MentorSessionsView({
         }}
       />
 
-      {/* =====================================================================
-          MANAGE SESSION MATERIALS & PREPARATION NOTES MODAL
-      ====================================================================== */}
+      {/* MANAGE SESSION MATERIALS & PREPARATION NOTES MODAL */}
       {editingSession && (
         <ModalPortal>
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-deep/35 backdrop-blur-sm">

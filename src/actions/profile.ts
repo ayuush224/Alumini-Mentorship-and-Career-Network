@@ -62,9 +62,7 @@ async function getAuthenticatedMentorId(): Promise<string | null> {
   return caller.userId;
 }
 
-// ============================================================================
 // AVATAR & BANNER MUTATIONS (With Cloudinary Purge Optimization)
-// ============================================================================
 
 export async function updateAvatarUrl(url: string, newPublicId?: string) {
   try {
@@ -177,9 +175,7 @@ export async function updateBannerUrl(url: string, newPublicId?: string) {
   }
 }
 
-// ============================================================================
 // STUDENT PROFILE MUTATIONS
-// ============================================================================
 
 export async function updateStudentBio(bio: string) {
   try {
@@ -422,11 +418,11 @@ export async function deleteStudentExperience(company: string, role: string) {
   }
 }
 
-// ============================================================================
 // MENTOR PROFILE MUTATIONS
-// ============================================================================
 
 export async function updateMentorProfile(data: {
+  jobTitle?: string;
+  company?: string;
   headline?: string;
   bio?: string;
   availability?: "open" | "waitlist" | "stopped";
@@ -472,9 +468,43 @@ export async function updateMentorProfile(data: {
       }
     }
 
+    let cleanJobTitle: string | undefined;
+    if (data.jobTitle !== undefined) {
+      if (typeof data.jobTitle !== "string") {
+        return { success: false, error: "Invalid position value." };
+      }
+      cleanJobTitle = data.jobTitle.trim();
+      if (!cleanJobTitle || cleanJobTitle.length > 100) {
+        return {
+          success: false,
+          error: "Position must be between 1 and 100 characters.",
+        };
+      }
+    }
+
+    let cleanCompany: string | undefined;
+    if (data.company !== undefined) {
+      if (typeof data.company !== "string") {
+        return { success: false, error: "Invalid company value." };
+      }
+      cleanCompany = data.company.trim();
+      if (!cleanCompany || cleanCompany.length > 100) {
+        return {
+          success: false,
+          error: "Company must be between 1 and 100 characters.",
+        };
+      }
+    }
+
     const effectiveAvailability = isOfficerLocked ? "stopped" : data.availability;
 
     const updateFields: Record<string, unknown> = {};
+    if (cleanJobTitle !== undefined) {
+      updateFields["mentorProfile.jobTitle"] = cleanJobTitle;
+    }
+    if (cleanCompany !== undefined) {
+      updateFields["mentorProfile.company"] = cleanCompany;
+    }
     if (data.headline !== undefined) {
       updateFields["mentorProfile.headline"] = data.headline.trim();
     }
@@ -492,6 +522,8 @@ export async function updateMentorProfile(data: {
           { userId },
           {
             $set: {
+              ...(cleanJobTitle !== undefined && { jobTitle: cleanJobTitle }),
+              ...(cleanCompany !== undefined && { company: cleanCompany }),
               ...(data.headline !== undefined && { headline: data.headline.trim() }),
               ...(data.bio !== undefined && { bio: data.bio.trim() }),
               ...(effectiveAvailability !== undefined && { availability: effectiveAvailability }),
@@ -555,7 +587,13 @@ export async function updateMentorProfile(data: {
         },
         { upsert: true, new: true }
       );
+    }
 
+    if (
+      Object.keys(updateFields).length > 0 ||
+      data.maxMentees !== undefined ||
+      effectiveAvailability !== undefined
+    ) {
       // Invalidate discovery directory cache (non-fatal post-write)
       await invalidateMentorDirectoryCache(userRecord.institutionId).catch(() => {});
     }
@@ -564,6 +602,7 @@ export async function updateMentorProfile(data: {
     revalidatePath("/mentor/profile");
     revalidatePath("/mentor/dashboard");
     revalidatePath("/student/mentors");
+    revalidatePath(`/profile/${userId}`);
     return { success: true };
   } catch (err) {
     console.error("updateMentorProfile error:", err);
@@ -906,7 +945,6 @@ export async function getStudentCareerProfile(
 }
 
 
-// ============================================================================
 const DEMO_MENTOR_PROFILES: Record<string, MentorPublicProfileViewData> = {
   "m-priya-nair": {
     mentorId: "m-priya-nair",
@@ -1414,7 +1452,6 @@ export async function getMentorPublicProfile(
 }
 
 // STUDENT LINKS & CODING PROFILES MUTATIONS
-// ============================================================================
 
 export async function updateStudentCodingProfiles(
   codingProfiles: Array<{ platform: string; username?: string; url?: string; synced?: boolean }>
@@ -1543,9 +1580,7 @@ export async function removeStudentOtherLink(url: string) {
   }
 }
 
-// ============================================================================
 // CLIENT-SIDE CROPPED IMAGE UPLOAD ACTION (USER-SIDE CROP -> CLOUDINARY)
-// ============================================================================
 
 export async function uploadCroppedProfileImageAction(formData: FormData): Promise<{
   success: boolean;

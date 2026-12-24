@@ -1,8 +1,6 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
 
-// ============================================================================
 // FEEDBACK MODEL & INTERFACE (M7 Bidirectional Feedback)
-// ============================================================================
 
 export interface IFeedback extends Document {
   institutionId?: string;

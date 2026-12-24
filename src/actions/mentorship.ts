@@ -251,9 +251,7 @@ export async function requestMentorship(
   }
 }
 
-// ============================================================================
 // STEP 2: DISCOVERY & SCORING SERVER ACTION (BATCH / INFINITE SCROLL)
-// ============================================================================
 
 export interface ScoredMentorCardItem {
   id: string;
@@ -774,9 +772,7 @@ export async function fetchScoredMentorsAction({
   }
 }
 
-// ============================================================================
 // STEP 3: MENTOR REQUESTS ACCEPT & DECLINE MUTATIONS (MONGOOSE TRANSACTION)
-// ============================================================================
 
 export async function acceptMentorshipRequest(requestId: string): Promise<{
   success: boolean;
@@ -1389,7 +1385,15 @@ export async function scheduleMentorshipSession(data: {
       return { success: false, error: "Session time is required." };
     }
 
-    const durationMinutes = data.durationMinutes || 45;
+    const rawDuration =
+      data.durationMinutes === undefined ? 45 : Number(data.durationMinutes);
+    if (!Number.isInteger(rawDuration) || rawDuration < 15 || rawDuration > 240) {
+      return {
+        success: false,
+        error: "Session duration must be a whole number between 15 and 240 minutes.",
+      };
+    }
+    const durationMinutes = rawDuration;
 
     // Verify authorized participant with strict DB role
     const isAllMentees = data.menteeId === "all";

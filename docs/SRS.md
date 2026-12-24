@@ -741,7 +741,7 @@ mentoring session.
 
 ### FR-M6-08 --- Dynamic Session Duration
 
-Mentors shall be able to configure session durations (`15` to `240` minutes in both `Session` and `MentorSession`, in 5-minute increments for validated slot bookings), and start time plus duration shall render visibly in student and mentor dashboards.
+Mentors shall be able to configure session durations (`15` to `240` minutes via preset pills or custom whole-minute input in `ScheduleSessionModal`/`scheduleMentorshipSession`, reserved into 5-minute `MentorSessionSlot` buckets using `Math.ceil(duration / 5)`; REST `POST /api/sessions` requires 5-minute increments), and start time plus duration shall render visibly in student and mentor dashboards.
 
 ### FR-M6-09 --- Group / Cohort Scheduling
 
