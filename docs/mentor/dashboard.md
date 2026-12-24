@@ -34,7 +34,7 @@ Executed via `Promise.all` to avoid N+1 waterfalls:
 
 ### Workspace Tab Shell
 Uses shared `WorkspaceBookmarks` to switch between `4` tabs without full-page reloads (syncs `?tab=` via `window.history.replaceState`):
-- **`overview`:** Greeting, capacity status, officer intake-lock notice (when applicable), quick actions (`ScheduleSessionModal`, invite link modal), next upcoming session card (`SessionPrepChecklist` + copy link + join gating), quick pending request inspection (`acceptMentorshipRequest` / `declineMentorshipRequest`), expandable active mentee preview cards, and the **Daily Planner** (ongoing / completed / missed ledgers using `categorizeTasks()` from `src/lib/utils/tasks.ts` + inline quick-add, add modal, edit modal, delete, and toggle completion).
+- **`overview`:** Greeting, capacity status, officer intake-lock notice (when applicable), quick actions (`ScheduleSessionModal`, invite link modal), next upcoming session card (with top-left `<` `>` navigation, `SessionPrepChecklist`, copy link, and join gating), quick pending request inspection (`acceptMentorshipRequest` / `declineMentorshipRequest`), recent sessions preview, and the **Daily Planner** (ongoing / completed / missed ledgers using `categorizeTasks()` from `src/lib/utils/tasks.ts` + inline quick-add, add modal, edit modal, delete, and toggle completion).
 - **`mentees`:** Embeds `<MentorMenteesView embedded />` (see [`mentees.md`](./mentees.md)).
 - **`requests`:** Embeds `<MentorRequestsList />` (see [`requests.md`](./requests.md)).
 - **`sessions`:** Embeds `<MentorSessionsView embedded />` (see [`sessions.md`](./sessions.md)).
@@ -49,4 +49,4 @@ Uses shared `WorkspaceBookmarks` to switch between `4` tabs without full-page re
 ### Server Actions Called Directly
 - `src/actions/tasks.ts`: `toggleActionCompletion`, `createTaskAction`, `updateTaskAction`, `deleteTaskAction`
 - `src/actions/mentorship.ts`: `acceptMentorshipRequest`, `declineMentorshipRequest`
-- Modals opened from Overview: `ScheduleSessionModal`, `AddMenteeTaskModal`, `StudentCareerProfileModal`
+- Modals opened from Overview: `ScheduleSessionModal`, `StudentCareerProfileModal`

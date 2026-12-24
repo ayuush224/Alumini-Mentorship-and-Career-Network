@@ -18,6 +18,7 @@ This folder documents the entire **Alumni Mentor Portal** located at [`src/app/(
 | [`jobs.md`](./jobs.md) | `src/app/(app)/mentor/jobs/` (`3` files) | `/mentor/jobs` |
 | [`chat.md`](./chat.md) | `src/app/(app)/mentor/chat/` (`4` files) | `/mentor/chat` |
 | [`profile.md`](./profile.md) | `src/app/(app)/mentor/profile/` (`3` files) | `/mentor/profile` |
+| [`quick-jump.md`](./quick-jump.md) | `src/components/shared/quick-jump-palette.tsx` + header/dashboard wiring | Global `⌘K` / `Ctrl+K` command palette (`mentor`, `student`, `officer`) |
 
 ---
 
