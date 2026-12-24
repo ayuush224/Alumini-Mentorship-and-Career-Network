@@ -191,19 +191,23 @@ export function StudentDashboardView({
   }, [upcomingSessions.length, isCalendarPaused, activeSessionIndex]);
 
   const safeSessionIndex =
-    upcomingSessions.length > 0 ? activeSessionIndex % upcomingSessions.length : 0;
+    upcomingSessions.length > 0
+      ? Math.min(activeSessionIndex, upcomingSessions.length - 1)
+      : 0;
   const currentSession = upcomingSessions[safeSessionIndex] || null;
+  const isPrevSessionDisabled = safeSessionIndex <= 0;
+  const isNextSessionDisabled = safeSessionIndex >= upcomingSessions.length - 1;
 
   const handlePrevSession = () => {
-    if (upcomingSessions.length <= 1) return;
-    setActiveSessionIndex(
-      (prev) => (prev - 1 + upcomingSessions.length) % upcomingSessions.length
-    );
+    if (isPrevSessionDisabled) return;
+    setActiveSessionIndex((prev) => Math.max(0, prev - 1));
   };
 
   const handleNextSession = () => {
-    if (upcomingSessions.length <= 1) return;
-    setActiveSessionIndex((prev) => (prev + 1) % upcomingSessions.length);
+    if (isNextSessionDisabled) return;
+    setActiveSessionIndex((prev) =>
+      Math.min(upcomingSessions.length - 1, prev + 1)
+    );
   };
 
   const [showAddTask, setShowAddTask] = useState(false);
@@ -680,45 +684,47 @@ export function StudentDashboardView({
                   onBlur={() => setIsCalendarPaused(false)}
                 >
                   <div className="flex items-center justify-between gap-3">
-                    <h2
-                      id="student-next-session-heading"
-                      className="text-lg font-semibold font-serif text-deep"
-                    >
-                      Next session
-                    </h2>
-
-                    <div className="flex items-center gap-3">
-                      {upcomingSessions.length > 1 && (
+                    <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+                      <h2
+                        id="student-next-session-heading"
+                        className="text-lg font-semibold font-serif text-deep"
+                      >
+                        Next session
+                      </h2>
+                      {upcomingSessions.length > 0 && (
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="text-xs font-mono text-muted tabular-nums mr-1">
-                            {safeSessionIndex + 1}/{upcomingSessions.length}
-                          </span>
                           <button
                             type="button"
                             onClick={handlePrevSession}
+                            disabled={isPrevSessionDisabled}
                             aria-label="Previous upcoming session"
-                            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full border border-[#E6DDD0] text-muted hover:text-deep hover:bg-[#FAF6F0] transition-colors cursor-pointer"
+                            className="w-8 h-8 flex items-center justify-center rounded-full border border-[#E6DDD0] bg-white text-muted hover:text-deep hover:bg-[#FAF6F0] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-muted"
                           >
                             <ChevronLeft className="w-4 h-4" />
                           </button>
                           <button
                             type="button"
                             onClick={handleNextSession}
+                            disabled={isNextSessionDisabled}
                             aria-label="Next upcoming session"
-                            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full border border-[#E6DDD0] text-muted hover:text-deep hover:bg-[#FAF6F0] transition-colors cursor-pointer"
+                            className="w-8 h-8 flex items-center justify-center rounded-full border border-[#E6DDD0] bg-white text-muted hover:text-deep hover:bg-[#FAF6F0] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-muted"
                           >
                             <ChevronRight className="w-4 h-4" />
                           </button>
+                          <span className="text-xs font-mono text-muted tabular-nums ml-0.5">
+                            {safeSessionIndex + 1}/{upcomingSessions.length}
+                          </span>
                         </div>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => switchWorkspaceTab("mentorship")}
-                        className={ACTION_LINK_CLASS}
-                      >
-                        Mentorship hub
-                      </button>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => switchWorkspaceTab("mentorship")}
+                      className={ACTION_LINK_CLASS}
+                    >
+                      Mentorship hub
+                    </button>
                   </div>
 
                   {currentSession ? (

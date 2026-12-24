@@ -14,7 +14,7 @@ import {
 import { MentorSession } from "@/lib/models/MentorSession";
 import { JobPost, JobReferralRequest } from "@/lib/models/JobPost";
 import { Action } from "@/lib/models/Tasks";
-import { isSessionUpcoming } from "@/lib/utils/session-time";
+import { isSessionUpcoming, parseSessionInterval } from "@/lib/utils/session-time";
 
 export type NavNotificationKind =
   | "request"
@@ -137,55 +137,25 @@ export async function getNavNotificationsAction(): Promise<NavNotificationsRespo
       }
 
       const seenSessionIds = new Set<string>();
-      const seenLinkTimeKeys = new Set<string>();
-
-      for (const s of upcomingRaw) {
-        const upcoming = isSessionUpcoming({
-          status: s.status,
-          date: s.date ? new Date(s.date).toISOString() : "",
-          time: s.time,
-          durationMinutes: s.durationMinutes,
-        });
-        if (!upcoming) continue;
-
-        const idStr = String(s._id);
-        seenSessionIds.add(idStr);
-        if (s.location && s.date) {
-          seenLinkTimeKeys.add(`${s.location}::${new Date(s.date).toISOString().slice(0, 10)}::${s.time || ""}`);
-        }
-
-        const dateLabel = s.date
-          ? new Date(s.date).toLocaleDateString("en-US", {
-              month: "short",
-              day: "numeric",
-            })
-          : "Upcoming";
-        items.push({
-          id: `sess:${idStr}`,
-          kind: "session",
-          title: s.title || "Mentorship session",
-          detail: `${dateLabel} at ${s.time}`,
-          href: "/mentor/dashboard?tab=sessions",
-          timestamp: s.createdAt
-            ? new Date(s.createdAt).toISOString()
-            : new Date().toISOString(),
-          unread: false,
-        });
-      }
+      const seenLinkMinuteKeys = new Set<string>();
 
       for (const ms of upcomingMentorSessions) {
         const idStr = String(ms._id);
-        if (seenSessionIds.has(idStr)) continue;
         const startDate = new Date(ms.startTime);
         if (Number.isNaN(startDate.getTime())) continue;
+
+        seenSessionIds.add(idStr);
+        if (ms.meetingLink) {
+          seenLinkMinuteKeys.add(
+            `${ms.meetingLink}::${Math.round(startDate.getTime() / 60_000)}`
+          );
+        }
+
         const timeLabel = startDate.toLocaleTimeString("en-US", {
           hour: "numeric",
           minute: "2-digit",
           hour12: true,
         });
-        const key = `${ms.meetingLink || ""}::${startDate.toISOString().slice(0, 10)}::${timeLabel}`;
-        if (ms.meetingLink && seenLinkTimeKeys.has(key)) continue;
-
         const dateLabel = startDate.toLocaleDateString("en-US", {
           month: "short",
           day: "numeric",
@@ -198,6 +168,53 @@ export async function getNavNotificationsAction(): Promise<NavNotificationsRespo
           href: "/mentor/dashboard?tab=sessions",
           timestamp: ms.createdAt
             ? new Date(ms.createdAt).toISOString()
+            : new Date().toISOString(),
+          unread: false,
+        });
+      }
+
+      for (const s of upcomingRaw) {
+        const idStr = String(s._id);
+        if (seenSessionIds.has(idStr)) continue;
+
+        const upcoming = isSessionUpcoming({
+          status: s.status,
+          date: s.date ? new Date(s.date).toISOString() : "",
+          time: s.time,
+          durationMinutes: s.durationMinutes,
+        });
+        if (!upcoming) continue;
+
+        const { start: parsedStart } = parseSessionInterval(
+          s.date,
+          s.time,
+          s.durationMinutes || 45
+        );
+        const key = `${s.location || ""}::${Math.round(parsedStart.getTime() / 60_000)}`;
+        if (s.location && seenLinkMinuteKeys.has(key)) continue;
+
+        seenSessionIds.add(idStr);
+        if (s.location) seenLinkMinuteKeys.add(key);
+
+        const dateLabel = s.date
+          ? parsedStart.toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+            })
+          : "Upcoming";
+        const timeLabel = parsedStart.toLocaleTimeString("en-US", {
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true,
+        });
+        items.push({
+          id: `sess:${idStr}`,
+          kind: "session",
+          title: s.title || "Mentorship session",
+          detail: `${dateLabel} at ${timeLabel}`,
+          href: "/mentor/dashboard?tab=sessions",
+          timestamp: s.createdAt
+            ? new Date(s.createdAt).toISOString()
             : new Date().toISOString(),
           unread: false,
         });
@@ -280,56 +297,25 @@ export async function getNavNotificationsAction(): Promise<NavNotificationsRespo
       ]);
 
       const seenSessionIds = new Set<string>();
-      const seenLinkTimeKeys = new Set<string>();
-
-      for (const s of upcomingRaw) {
-        const upcoming = isSessionUpcoming({
-          status: s.status,
-          date: s.date ? new Date(s.date).toISOString() : "",
-          time: s.time,
-          durationMinutes: s.durationMinutes,
-        });
-        if (!upcoming) continue;
-
-        const idStr = String(s._id);
-        seenSessionIds.add(idStr);
-        if (s.location && s.date) {
-          seenLinkTimeKeys.add(`${s.location}::${new Date(s.date).toISOString().slice(0, 10)}::${s.time || ""}`);
-        }
-
-        const dateLabel = s.date
-          ? new Date(s.date).toLocaleDateString("en-US", {
-              month: "short",
-              day: "numeric",
-            })
-          : "Upcoming";
-
-        items.push({
-          id: `sess:${idStr}`,
-          kind: "session",
-          title: s.title || "Upcoming mentorship session",
-          detail: `${dateLabel} at ${s.time}`,
-          href: "/student/dashboard?tab=mentorship",
-          timestamp: s.createdAt
-            ? new Date(s.createdAt).toISOString()
-            : new Date().toISOString(),
-          unread: true,
-        });
-      }
+      const seenLinkMinuteKeys = new Set<string>();
 
       for (const ms of upcomingMentorSessions) {
         const idStr = String(ms._id);
-        if (seenSessionIds.has(idStr)) continue;
         const startDate = new Date(ms.startTime);
         if (Number.isNaN(startDate.getTime())) continue;
+
+        seenSessionIds.add(idStr);
+        if (ms.meetingLink) {
+          seenLinkMinuteKeys.add(
+            `${ms.meetingLink}::${Math.round(startDate.getTime() / 60_000)}`
+          );
+        }
+
         const timeLabel = startDate.toLocaleTimeString("en-US", {
           hour: "numeric",
           minute: "2-digit",
           hour12: true,
         });
-        const key = `${ms.meetingLink || ""}::${startDate.toISOString().slice(0, 10)}::${timeLabel}`;
-        if (ms.meetingLink && seenLinkTimeKeys.has(key)) continue;
-
         const dateLabel = startDate.toLocaleDateString("en-US", {
           month: "short",
           day: "numeric",
@@ -343,6 +329,54 @@ export async function getNavNotificationsAction(): Promise<NavNotificationsRespo
           href: "/student/dashboard?tab=mentorship",
           timestamp: ms.createdAt
             ? new Date(ms.createdAt).toISOString()
+            : new Date().toISOString(),
+          unread: true,
+        });
+      }
+
+      for (const s of upcomingRaw) {
+        const idStr = String(s._id);
+        if (seenSessionIds.has(idStr)) continue;
+
+        const upcoming = isSessionUpcoming({
+          status: s.status,
+          date: s.date ? new Date(s.date).toISOString() : "",
+          time: s.time,
+          durationMinutes: s.durationMinutes,
+        });
+        if (!upcoming) continue;
+
+        const { start: parsedStart } = parseSessionInterval(
+          s.date,
+          s.time,
+          s.durationMinutes || 45
+        );
+        const key = `${s.location || ""}::${Math.round(parsedStart.getTime() / 60_000)}`;
+        if (s.location && seenLinkMinuteKeys.has(key)) continue;
+
+        seenSessionIds.add(idStr);
+        if (s.location) seenLinkMinuteKeys.add(key);
+
+        const dateLabel = s.date
+          ? parsedStart.toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+            })
+          : "Upcoming";
+        const timeLabel = parsedStart.toLocaleTimeString("en-US", {
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true,
+        });
+
+        items.push({
+          id: `sess:${idStr}`,
+          kind: "session",
+          title: s.title || "Upcoming mentorship session",
+          detail: `${dateLabel} at ${timeLabel}`,
+          href: "/student/dashboard?tab=mentorship",
+          timestamp: s.createdAt
+            ? new Date(s.createdAt).toISOString()
             : new Date().toISOString(),
           unread: true,
         });

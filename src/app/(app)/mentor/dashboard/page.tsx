@@ -65,6 +65,7 @@ export default async function MentorDashboardPage({
         pendingRequestsCount={workspaceData.pendingRequestsCount}
         intakeLock={workspaceData.intakeLock}
         upcomingSession={workspaceData.upcomingSession}
+        upcomingSessions={workspaceData.upcomingSessions}
         initialTasks={workspaceData.tasks}
         activeMentees={workspaceData.activeMenteeOptions}
         menteesList={workspaceData.menteesList}
