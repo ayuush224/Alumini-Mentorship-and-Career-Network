@@ -21,6 +21,7 @@
   --page-bg: #faf6f0;
   --surface: #ffffff;
   --body-text: #5a4e66;
+  --muted-text: #70647c;
   --border: #e6ddd0;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -36,6 +37,7 @@
   --color-background: var(--page-bg);
   --color-foreground: var(--lpu-ink);
   --color-body: var(--body-text);
+  --color-muted: var(--muted-text);
 
   --color-primary-50: var(--lpu-orange-50);
   --color-primary-100: var(--lpu-orange-100);

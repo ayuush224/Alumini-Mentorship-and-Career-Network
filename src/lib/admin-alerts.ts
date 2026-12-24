@@ -112,34 +112,40 @@ export async function raiseSystemAlert(input: {
 }) {
   try {
     await connectDB();
-    const existing = await SystemAlert.findOne({
+    const updatePayload = {
+      $set: {
+        severity: input.severity,
+        category: input.category,
+        title: input.title,
+        message: input.message,
+        ...(input.metadata ? { metadata: input.metadata } : {}),
+      },
+      $setOnInsert: {
+        fingerprint: input.fingerprint,
+        status: "open" as const,
+      },
+    };
+    const activeFilter = {
       fingerprint: input.fingerprint,
-      status: { $in: ["open", "acknowledged"] },
-    });
+      status: { $in: ["open", "acknowledged"] as Array<"open" | "acknowledged"> },
+    };
 
-    const alert = existing
-      ? await SystemAlert.findOneAndUpdate(
-          { _id: existing._id },
-          {
-            $set: {
-              severity: input.severity,
-              category: input.category,
-              title: input.title,
-              message: input.message,
-              ...(input.metadata ? { metadata: input.metadata } : {}),
-            },
-          },
-          { new: true }
-        )
-      : await SystemAlert.create({
-          fingerprint: input.fingerprint,
-          severity: input.severity,
-          category: input.category,
-          title: input.title,
-          message: input.message,
-          status: "open",
-          metadata: input.metadata,
+    let alert: Awaited<ReturnType<typeof SystemAlert.findOne>> = null;
+    try {
+      alert = await SystemAlert.findOneAndUpdate(activeFilter, updatePayload, {
+        upsert: true,
+        returnDocument: "after",
+      });
+    } catch (err) {
+      const mongoErr = err as { code?: number };
+      if (mongoErr?.code === 11000) {
+        alert = await SystemAlert.findOneAndUpdate(activeFilter, updatePayload, {
+          returnDocument: "after",
         });
+      } else {
+        throw err;
+      }
+    }
 
     if (!alert) return null;
 

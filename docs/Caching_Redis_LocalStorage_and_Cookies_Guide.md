@@ -33,7 +33,7 @@ flowchart TB
 2. **Prevents Over-Booking Race Conditions:** Redis single-threaded `SET NX EX` locks serialize concurrent mentorship requests and acceptances before MongoDB writes occur, enforcing **Invariant 1 (Mentor Capacity Never Exceeded)**.
 3. **Eliminates Auth Database Lookups on Edge Routing:** `access_token` JWT cookies paired with `verifiedTokenCache` let [`src/proxy.ts`](../src/proxy.ts) enforce 4-portal isolation (`student`, `mentor`, `officer`, `admin`) at the request boundary without querying MongoDB. *(Layout components and protected endpoints also perform live MongoDB checks via `verifySessionUser()` / `requireAuthenticatedDbUser()`.)*
 4. **Zero-Latency Perceived UX:** Client router caching (`staleTimes: { dynamic: 180, static: 300 }`) makes tab switching instant, while `localStorage` protects unsent intro notes, chat drafts, and recently viewed mentors without server roundtrips.
-5. **Graceful Fault Tolerance:** Every Redis helper in [`src/lib/redis.ts`](../src/lib/redis.ts) enforces a `1200ms` default `REDIS_NETWORK_TIMEOUT_MS` timeout, a `2`-failure / `300s` circuit breaker, and automatic fallback to local in-memory maps and MongoDB.
+5. **Graceful Fault Tolerance:** Every Redis helper in [`src/lib/redis.ts`](../src/lib/redis.ts) enforces a `1200ms` default `REDIS_NETWORK_TIMEOUT_MS` timeout, a `2`-failure / `60s` circuit breaker, and automatic fallback to local in-memory maps and MongoDB.
 
 ---
 
@@ -44,7 +44,7 @@ Alma uses the stateless HTTP/REST `@upstash/redis` client initialized in [`src/l
 ### 2.1 Resilience: Timeout, Circuit Breaker & In-Memory Fallback
 Inside [`src/lib/redis.ts`](../src/lib/redis.ts):
 - **Fail-Fast Timeout (`REDIS_NETWORK_TIMEOUT_MS = 1200` default):** `withTimeout()` races every Redis call against the configured timeout (`Number(process.env.REDIS_NETWORK_TIMEOUT_MS) || 1200`) so a slow or unreachable Redis endpoint never stalls user requests.
-- **Circuit Breaker (`CIRCUIT_BREAKER_RESET_MS = 300_000`):** After `2` consecutive failures (`recordFailure()`), Redis calls pause for **5 minutes**, logging a warning and routing reads/writes to process-local `memoryStore`, `memoryRateLimits`, and `memoryLocks` until the half-open probe succeeds.
+- **Circuit Breaker (`CIRCUIT_BREAKER_RESET_MS = 60_000`):** After `2` consecutive failures (`recordFailure()`), Redis calls pause for **1 minute**, logging a warning and routing reads/writes to process-local `memoryStore`, `memoryRateLimits`, and `memoryLocks` until the half-open probe succeeds.
 - **Fallback Mirroring:** `setCached()` writes to both `memoryStore` (bounded at `2000` entries) and Upstash Redis, while `getCached()` prefers Upstash Redis when available and reads `memoryStore` only when Redis is unconfigured, circuit-open, or failing (preventing cross-instance stale reads).
 
 ---

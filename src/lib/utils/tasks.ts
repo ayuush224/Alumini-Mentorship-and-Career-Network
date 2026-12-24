@@ -22,14 +22,13 @@ export function isTaskExpired(dueDateInput: string | Date): boolean {
     const year = parseInt(parts[0], 10);
     const month = parseInt(parts[1], 10) - 1;
     const day = parseInt(parts[2], 10);
-    const endOfDueDay = new Date(year, month, day, 23, 59, 59, 999);
-    const now = new Date();
-    return now.getTime() > endOfDueDay.getTime();
+    const endOfDueDayUtc = Date.UTC(year, month, day, 23, 59, 59, 999);
+    return Date.now() > endOfDueDayUtc;
   }
   const d = new Date(dueDateStr);
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  return d.getTime() < startOfToday.getTime();
+  const now = new Date();
+  const startOfTodayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return d.getTime() < startOfTodayUtc;
 }
 
 /**

@@ -74,6 +74,7 @@ export interface UpcomingSessionData {
   isCohort?: boolean;
   location?: string | null;
   linkNotice?: string;
+  mentorId?: string;
   mentorName: string;
   mentorAvatarUrl?: string;
   mentorCompany?: string;
@@ -236,18 +237,15 @@ export function StudentDashboardView({
 
   const handleToggle = (task: DashboardTaskItem) => {
     const nextCompleted = !task.completed;
-    const pointsDelta = nextCompleted ? 20 : -20;
+    const earnsPoints = task.addedBy === "mentor";
+    const pointsDelta = earnsPoints ? (nextCompleted ? 20 : -20) : 0;
 
     setTasks((prev) =>
       prev.map((t) => (t.id === task.id ? { ...t, completed: nextCompleted } : t))
     );
 
-    setPoints((prev) => Math.max(0, prev + pointsDelta));
-    if (nextCompleted) {
-      showToast({
-        variant: "success",
-        message: "+20 reputation points earned",
-      });
+    if (pointsDelta !== 0) {
+      setPoints((prev) => Math.max(0, prev + pointsDelta));
     }
 
     startTransition(async () => {
@@ -257,16 +255,24 @@ export function StudentDashboardView({
           if (res.totalPoints !== undefined) {
             setPoints(res.totalPoints);
           }
+          if (nextCompleted && (res.pointsAwardedThisToggle ?? 0) > 0) {
+            showToast({
+              variant: "success",
+              message: `+${res.pointsAwardedThisToggle} reputation points earned`,
+            });
+          }
         } else {
           setTasks((prev) =>
             prev.map((t) =>
               t.id === task.id ? { ...t, completed: task.completed } : t
             )
           );
-          setPoints((prev) => Math.max(0, prev - pointsDelta));
+          if (pointsDelta !== 0) {
+            setPoints((prev) => Math.max(0, prev - pointsDelta));
+          }
           showToast({
             variant: "error",
-            message: "Failed to update task. Please try again.",
+            message: res.error || "Failed to update task. Please try again.",
           });
         }
       } catch {
@@ -275,7 +281,9 @@ export function StudentDashboardView({
             t.id === task.id ? { ...t, completed: task.completed } : t
           )
         );
-        setPoints((prev) => Math.max(0, prev - pointsDelta));
+        if (pointsDelta !== 0) {
+          setPoints((prev) => Math.max(0, prev - pointsDelta));
+        }
         showToast({
           variant: "error",
           message: "Network error. Please try again.",
@@ -576,7 +584,11 @@ export function StudentDashboardView({
   const currentSessionMentor = useMemo(
     () =>
       currentSession
-        ? activeMentorships.find((m) => m.mentorName === currentSession.mentorName)
+        ? activeMentorships.find((m) =>
+            currentSession.mentorId
+              ? m.mentorId === currentSession.mentorId
+              : m.mentorName === currentSession.mentorName
+          )
         : undefined,
     [activeMentorships, currentSession]
   );

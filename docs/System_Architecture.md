@@ -673,7 +673,7 @@ Scheduling collisions can occur when two requests attempt to book overlapping in
 
 ### 2. 15-Minute Privacy Meeting Link Gating
 To prevent early unsolicited contact or out-of-band communication:
-- Validated session scheduling (`POST /api/sessions`, `src/lib/session-service.ts`) strictly enforces `ALLOWED_MEETING_HOSTS` (`meet.google.com`, `zoom.us`, `meet.jit.si`, `8x8.vc`) via `validateMeetingLink()`. *(Note: Legacy mentor modal `ScheduleSessionModal` and `src/actions/mentorship.ts` still auto-generate a `https://meet.alma.edu/session/...` placeholder when booking via the `Session` action path.)*
+- Validated session scheduling (`POST /api/sessions` and `scheduleMentorshipSession`, `src/lib/session-service.ts`) strictly enforces `ALLOWED_MEETING_HOSTS` (`meet.google.com`, `zoom.us`, `meet.jit.si`, `8x8.vc`, `meet.alma.edu`) via `validateMeetingLink()`.
 - Mentors can view and edit the meeting link at all times.
 - For students, `serializeSession()` redacts `meetingLink: null` and injects a notice (`linkNotice`) until 15 minutes before `startTime`.
 - Direct personal phone numbers and emails are never returned in session payloads.
@@ -875,7 +875,7 @@ When file attachments (PDFs, resumes, images, spreadsheets, text, archives) are 
 
 ## 16.1 Upstash Redis Responsibilities
 
-Upstash Redis (`src/lib/redis.ts`, `1200ms` default `REDIS_NETWORK_TIMEOUT_MS`, `2`-failure / `300s` circuit breaker) manages:
+Upstash Redis (`src/lib/redis.ts`, `1200ms` default `REDIS_NETWORK_TIMEOUT_MS`, `2`-failure / `60s` circuit breaker) manages:
 
 -   ephemeral OTP storage (`otp:{purpose}:{email}`, default `600s` TTL);
 -   request rate limiting (`ratelimit:{key}`) backed by `AuthRateLimit` & in-memory fallback;

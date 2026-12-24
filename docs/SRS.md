@@ -1552,7 +1552,7 @@ Google Calendar and Microsoft Outlook OAuth two-way calendar sync remains deferr
 
 ## 18.4 Video Conferencing
 
-Validated booking (`POST /api/sessions`) enforces `ALLOWED_MEETING_HOSTS` (`meet.google.com`, `zoom.us`, `meet.jit.si`, `8x8.vc`), while modal/action `Session` creation may auto-generate a `https://meet.alma.edu/session/...` placeholder.
+Both validated booking (`POST /api/sessions`) and Server Action scheduling (`scheduleMentorshipSession`) enforce `ALLOWED_MEETING_HOSTS` (`meet.google.com`, `zoom.us`, `meet.jit.si`, `8x8.vc`, `meet.alma.edu`).
 
 ---
 

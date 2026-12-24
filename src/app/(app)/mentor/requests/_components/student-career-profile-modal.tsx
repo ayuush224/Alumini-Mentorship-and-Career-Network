@@ -77,7 +77,7 @@ export function StudentCareerProfileModal({
 
   const leetCodeProfile = profile.codingProfiles?.find(
     (c) => c.platform.toLowerCase() === "leetcode"
-  ) || { platform: "LeetCode", username: "synced", synced: true };
+  );
 
   return (
     <ModalPortal>
@@ -354,14 +354,16 @@ export function StudentCareerProfileModal({
                   Profiles &amp; Links
                 </h3>
                 <div className="space-y-2 text-xs">
-                  <div className="flex items-center justify-between py-1">
-                    <span className="font-medium text-deep">LeetCode</span>
-                    <span className="text-primary-700 font-medium">
-                      {leetCodeProfile.username && leetCodeProfile.username !== "synced"
-                        ? `@${leetCodeProfile.username}`
-                        : "Synced"}
-                    </span>
-                  </div>
+                  {leetCodeProfile && (
+                    <div className="flex items-center justify-between py-1">
+                      <span className="font-medium text-deep">LeetCode</span>
+                      <span className="text-primary-700 font-medium">
+                        {leetCodeProfile.username && leetCodeProfile.username !== "synced"
+                          ? `@${leetCodeProfile.username}`
+                          : "Linked"}
+                      </span>
+                    </div>
+                  )}
                   {profile.socialLinks?.map((link, idx) => (
                     <a
                       key={`social-${idx}`}

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Activity,
   CheckCircle2,
@@ -37,6 +38,7 @@ interface RelationshipMomentumProps {
 }
 
 export function RelationshipMomentum({ initialPairings }: RelationshipMomentumProps) {
+  const router = useRouter();
   const [pairings, setPairings] = useState<MomentumPairingItem[]>(initialPairings);
   const [filter, setFilter] = useState<"all" | "stalled" | "at_risk" | "healthy">("all");
   const [nudgingId, setNudgingId] = useState<string | null>(null);
@@ -77,6 +79,7 @@ export function RelationshipMomentum({ initialPairings }: RelationshipMomentumPr
           type: "success",
           text: `Engagement nudge dispatched to ${pairing.studentName} and ${pairing.mentorName} via in-app notification & email.`,
         });
+        router.refresh();
       } else {
         setFeedback({ type: "error", text: res.error || "Failed to issue nudge." });
       }

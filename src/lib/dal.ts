@@ -232,7 +232,7 @@ export interface CachedMentorBase {
   institutionId?: string;
 }
 
-export const MENTORS_DIRECTORY_CACHE_KEY = "mentors:base_directory:v3";
+export const MENTORS_DIRECTORY_CACHE_KEY = "mentors:base_directory:v4";
 const DIRECTORY_VERSION_CACHE_KEY = "mentors:base_directory:version";
 
 const globalForDal = globalThis as typeof globalThis & {
@@ -286,6 +286,8 @@ export async function getBaseMentorDirectory(institutionId?: string): Promise<Ca
       isVerified: true,
       verificationStatus: "verified",
       isDeleted: { $ne: true },
+      isSuspended: { $ne: true },
+      terminationStatus: { $ne: "pending_termination" },
     };
     if (institutionId && institutionId.trim()) {
       userFilter.institutionId = institutionId.trim();
@@ -293,11 +295,12 @@ export async function getBaseMentorDirectory(institutionId?: string): Promise<Ca
 
     // Strictly filter for alumni who are verified by an alumni officer
     const verifiedUsers = (await User.find(userFilter)
-      .select("_id name institutionId mentorProfile")
+      .select("_id name institutionId avatarUrl mentorProfile")
       .lean()) as unknown as Array<{
         _id: unknown;
         name?: string;
         institutionId?: string;
+        avatarUrl?: string;
         mentorProfile?: Record<string, unknown>;
       }>;
 
@@ -450,6 +453,8 @@ export async function getBaseMentorDirectory(institutionId?: string): Promise<Ca
             ? standalone.avatarUrl.trim()
             : typeof embedded?.avatarUrl === "string" && embedded.avatarUrl.trim()
             ? embedded.avatarUrl.trim()
+            : typeof userDoc.avatarUrl === "string" && userDoc.avatarUrl.trim()
+            ? userDoc.avatarUrl.trim()
             : undefined),
         company: (standalone?.company || embedded?.company || "Independent") as string,
         jobTitle: (standalone?.jobTitle || embedded?.jobTitle || "Mentor") as string,

@@ -11,7 +11,7 @@ import { Action } from "@/lib/models/Tasks";
 import { AuditLog } from "@/lib/models/Analytics";
 import { broadcastMessage } from "@/lib/pusher-server";
 import { checkSessionOverlap, calculateSessionInterval } from "@/lib/utils/scheduling";
-import { generate5MinSlots, roundToFiveMinutes } from "@/lib/session-service";
+import { generate5MinSlots, roundToFiveMinutes, validateMeetingLink } from "@/lib/session-service";
 import { isMentorRole, isStudentRole } from "@/lib/token-verify";
 import {
   MAX_MENTEES_PER_MENTOR,
@@ -425,9 +425,21 @@ export async function fetchScoredMentorsAction({
         isVerified: true,
         verificationStatus: "verified",
         isDeleted: { $ne: true },
+        isSuspended: { $ne: true },
+        terminationStatus: { $ne: "pending_termination" },
+        ...(studentProfileData.institutionId === "INST-001"
+          ? {
+              $or: [
+                { institutionId: "INST-001" },
+                { institutionId: { $exists: false } },
+              ],
+            }
+          : studentProfileData.institutionId
+          ? { institutionId: studentProfileData.institutionId }
+          : {}),
         ...(studentId ? { _id: { $ne: studentId } } : {}),
       })
-        .select("_id name institutionId mentorProfile")
+        .select("_id name institutionId avatarUrl mentorProfile")
         .lean(),
     ]);
 
@@ -492,7 +504,10 @@ export async function fetchScoredMentorsAction({
         institutionId: (u as { institutionId?: string }).institutionId || "INST-001",
         isVerified: true,
         verificationStatus: "verified",
-        avatarUrl: (standalone?.avatarUrl as string) || (embedded.avatarUrl as string | undefined),
+        avatarUrl:
+          (standalone?.avatarUrl as string) ||
+          (embedded.avatarUrl as string | undefined) ||
+          ((u as { avatarUrl?: string }).avatarUrl || undefined),
         headline: (standalone?.headline as string) || (embedded.headline as string) || "",
         bio: (standalone?.bio as string) || (embedded.bio as string) || "",
         company: (standalone?.company as string) || (embedded.company as string) || "",
@@ -1375,6 +1390,14 @@ export async function scheduleMentorshipSession(data: {
 
     if (!data.title?.trim()) {
       return { success: false, error: "Session title is required." };
+    }
+
+    const meetingLinkCheck = validateMeetingLink(data.location || "");
+    if (!meetingLinkCheck.isValid) {
+      return {
+        success: false,
+        error: meetingLinkCheck.error || "Please provide a valid HTTPS meeting link.",
+      };
     }
 
     if (!data.date) {

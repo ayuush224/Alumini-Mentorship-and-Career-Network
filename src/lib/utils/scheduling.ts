@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { Session } from "@/lib/models/Mentorship";
+import { MentorSession } from "@/lib/models/MentorSession";
 
 export interface SessionTimeInterval {
   start: Date;
@@ -119,15 +120,59 @@ export async function checkSessionOverlap(params: {
     });
   }
 
-  const existingSessions = await Session.find({
-    $or: participantConditions,
-    status: "scheduled",
-    isDeleted: { $ne: true },
-    date: { $gte: dayStart, $lte: dayEnd },
-    ...(params.excludeSessionId && mongoose.Types.ObjectId.isValid(params.excludeSessionId)
-      ? { _id: { $ne: new mongoose.Types.ObjectId(params.excludeSessionId) } }
-      : {}),
-  }).lean();
+  const mentorSessionParticipantConditions: Array<Record<string, unknown>> = [
+    { mentorId: new mongoose.Types.ObjectId(params.mentorId) },
+  ];
+  if (params.menteeId && mongoose.Types.ObjectId.isValid(params.menteeId)) {
+    mentorSessionParticipantConditions.push({
+      menteeIds: new mongoose.Types.ObjectId(params.menteeId),
+    });
+  }
+
+  const [existingSessions, existingMentorSessions] = await Promise.all([
+    Session.find({
+      $or: participantConditions,
+      status: "scheduled",
+      isDeleted: { $ne: true },
+      date: { $gte: dayStart, $lte: dayEnd },
+      ...(params.excludeSessionId && mongoose.Types.ObjectId.isValid(params.excludeSessionId)
+        ? { _id: { $ne: new mongoose.Types.ObjectId(params.excludeSessionId) } }
+        : {}),
+    }).lean(),
+    MentorSession.find({
+      $or: mentorSessionParticipantConditions,
+      status: "scheduled",
+      startTime: { $lt: newEnd },
+      endTime: { $gt: newStart },
+      ...(params.excludeSessionId && mongoose.Types.ObjectId.isValid(params.excludeSessionId)
+        ? { _id: { $ne: new mongoose.Types.ObjectId(params.excludeSessionId) } }
+        : {}),
+    }).lean(),
+  ]);
+
+  if (existingMentorSessions.length > 0) {
+    const conflict = existingMentorSessions[0];
+    const conflictTime = conflict.startTime
+      ? new Date(conflict.startTime).toLocaleTimeString("en-US", {
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true,
+        })
+      : "";
+    return {
+      hasOverlap: true,
+      conflictingSession: {
+        id: String(conflict._id),
+        title: conflict.topic || "Mentoring Session",
+        time: conflictTime,
+        date:
+          conflict.startTime && !Number.isNaN(new Date(conflict.startTime).getTime())
+            ? new Date(conflict.startTime).toISOString()
+            : "",
+      },
+      reason: `Scheduling conflict: Overlaps with an existing session "${conflict.topic || "Mentoring Session"}" (${conflictTime}).`,
+    };
+  }
 
   for (const session of existingSessions) {
     const existingDuration = session.durationMinutes || 45;

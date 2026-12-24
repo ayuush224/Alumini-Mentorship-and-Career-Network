@@ -57,8 +57,9 @@ export async function getMentorImpactStats(
   const totalMentees = Math.max(guidedStudentIds.length, capacityActive);
 
   // Deduplicate completed sessions stored across both `MentorSession` and `Session`
+  // Include hour:minute so two same-day calls reusing a meeting URL both count.
   const seenIds = new Set<string>();
-  const seenLinkDateKeys = new Set<string>();
+  const seenMentorSessionLinkTimeKeys = new Set<string>();
   let sessionsCompleted = 0;
 
   for (const ms of completedMentorSessions) {
@@ -69,8 +70,9 @@ export async function getMentorImpactStats(
     if (ms.meetingLink && ms.startTime) {
       const startDate = new Date(ms.startTime);
       if (!Number.isNaN(startDate.getTime())) {
-        const dateStr = startDate.toISOString().slice(0, 10);
-        seenLinkDateKeys.add(`${ms.meetingLink}::${dateStr}`);
+        seenMentorSessionLinkTimeKeys.add(
+          `${ms.meetingLink}::${startDate.toISOString().slice(0, 16)}`
+        );
       }
     }
     sessionsCompleted++;
@@ -83,11 +85,9 @@ export async function getMentorImpactStats(
     if (s.location && s.date) {
       const sDate = new Date(s.date);
       if (!Number.isNaN(sDate.getTime())) {
-        const dateStr = sDate.toISOString().slice(0, 10);
-        if (seenLinkDateKeys.has(`${s.location}::${dateStr}`)) {
+        if (seenMentorSessionLinkTimeKeys.has(`${s.location}::${sDate.toISOString().slice(0, 16)}`)) {
           continue;
         }
-        seenLinkDateKeys.add(`${s.location}::${dateStr}`);
       }
     }
 
@@ -114,23 +114,36 @@ export async function getMentorRatingSummary(
     await connectDB();
     const mentorObjectId = new mongoose.Types.ObjectId(mentorId);
 
-    const [mentorMentorships, feedbackAgg] = await Promise.all([
-      Mentorship.find({ mentorId: mentorObjectId }).select("_id").lean(),
-      Feedback.aggregate<{ _id: null; avgRating: number; count: number }>([
-        {
-          $match: {
-            mentorId: mentorObjectId,
-            submittedByRole: "student",
-          },
+    const mentorMentorships = await Mentorship.find({ mentorId: mentorObjectId })
+      .select("_id")
+      .lean();
+    const matchConditions: Array<Record<string, unknown>> = [
+      { mentorId: mentorObjectId },
+    ];
+    if (mentorMentorships.length > 0) {
+      matchConditions.push({
+        mentorshipId: { $in: mentorMentorships.map((m) => m._id) },
+      });
+    }
+
+    const feedbackAgg = await Feedback.aggregate<{
+      _id: null;
+      avgRating: number;
+      count: number;
+    }>([
+      {
+        $match: {
+          submittedByRole: "student",
+          $or: matchConditions,
         },
-        {
-          $group: {
-            _id: null,
-            avgRating: { $avg: "$rating" },
-            count: { $sum: 1 },
-          },
+      },
+      {
+        $group: {
+          _id: null,
+          avgRating: { $avg: "$rating" },
+          count: { $sum: 1 },
         },
-      ]),
+      },
     ]);
 
     if (feedbackAgg.length > 0 && feedbackAgg[0].count > 0) {
@@ -138,31 +151,6 @@ export async function getMentorRatingSummary(
         averageRating: Math.round(feedbackAgg[0].avgRating * 10) / 10,
         reviewCount: feedbackAgg[0].count,
       };
-    }
-
-    if (mentorMentorships.length > 0) {
-      const legacyAgg = await Feedback.aggregate<{ _id: null; avgRating: number; count: number }>([
-        {
-          $match: {
-            mentorshipId: { $in: mentorMentorships.map((m) => m._id) },
-            submittedByRole: "student",
-          },
-        },
-        {
-          $group: {
-            _id: null,
-            avgRating: { $avg: "$rating" },
-            count: { $sum: 1 },
-          },
-        },
-      ]);
-
-      if (legacyAgg.length > 0 && legacyAgg[0].count > 0) {
-        return {
-          averageRating: Math.round(legacyAgg[0].avgRating * 10) / 10,
-          reviewCount: legacyAgg[0].count,
-        };
-      }
     }
 
     return { averageRating: null, reviewCount: 0 };

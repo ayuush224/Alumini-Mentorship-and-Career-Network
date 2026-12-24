@@ -153,7 +153,7 @@ backend/                                          # Render Python FastAPI + Fast
 ### M6 — Scheduling & 2-Layer Conflict-Free Sessions
 * **Collision Guard (Layer 1):** [`checkSessionOverlap`](../src/lib/utils/scheduling.ts) calculates time intervals (`start` to `end`) based on `durationMinutes` (`15–240`) and verifies no existing session overlaps for either participant.
 * **Slot Bucket Reservation (Layer 2):** [`src/lib/session-service.ts`](../src/lib/session-service.ts) generates 5-minute bucket slots saved to `MentorSessionSlot` with unique index `{ mentorId: 1, slot: 1 }`.
-* **Approved Meeting Link Allow-List:** [`validateMeetingLink`](../src/lib/session-service.ts) enforces HTTPS links on `meet.google.com`, `zoom.us`, `meet.jit.si`, and `8x8.vc` for `/api/sessions`.
+* **Approved Meeting Link Allow-List:** [`validateMeetingLink`](../src/lib/session-service.ts) enforces HTTPS links on `meet.google.com`, `zoom.us`, `meet.jit.si`, `8x8.vc`, and `meet.alma.edu` for `/api/sessions` and `scheduleMentorshipSession`.
 * **15-Minute Link Unlock Gate:** [`serializeSession`](../src/lib/session-service.ts) hides meeting links from mentees until 15 minutes prior to start time.
 
 ### M7 — Goals, Action Items & Daily Planner Gamification
@@ -679,7 +679,7 @@ Use this 12-slide template to present the Alma platform with complete technical 
 * **Key Bullet Points:**
   - **Layer 1 (Friendly Interval Overlap Pre-Check):** `checkSessionOverlap` validates that $\text{newStart} < \text{existingEnd} \land \text{newEnd} > \text{existingStart}$ for both parties.
   - **Layer 2 (5-Minute Bucket Slot Reservations):** `generate5MinSlots` reserves discrete time blocks in `MentorSessionSlot` with a unique compound index.
-  - **Approved Video Hosts:** Whitelisted domains: `meet.google.com`, `zoom.us`, `meet.jit.si`, and `8x8.vc`.
+  - **Approved Video Hosts:** Whitelisted domains: `meet.google.com`, `zoom.us`, `meet.jit.si`, `8x8.vc`, and `meet.alma.edu`.
   - **Privacy Gate (15-Minute Unlock):** Mentees only see the meeting link 15 minutes before the session; prior to that, `meetingLink` returns `null`.
 * **Visual Elements:** Graphic illustrating the 5-minute slot reservation grid and the 15-minute countdown unlock badge.
 * **Speaker Script:**

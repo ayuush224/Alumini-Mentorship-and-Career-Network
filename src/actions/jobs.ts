@@ -5,6 +5,7 @@ import { z } from "zod";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { verifySessionUser } from "@/lib/dal";
+import { acquireMentorLock, releaseMentorLock } from "@/lib/redis";
 import { isMentorRole, isStudentRole } from "@/lib/token-verify";
 import {
   JobPost,
@@ -409,36 +410,57 @@ export async function requestJobReferral(rawInput: {
     return { error: "The alumni poster is not offering referrals for this position." };
   }
 
-  if (job.referralLimit && job.referralLimit > 0) {
-    const usedSlots = await JobReferralRequest.countDocuments({
+  const lockKey = `job-ref:${String(job._id)}`;
+  const lockToken =
+    job.referralLimit && job.referralLimit > 0
+      ? await acquireMentorLock(lockKey, session.userId)
+      : "unlocked";
+  if (!lockToken) {
+    return { error: "Another referral request is being processed. Please try again." };
+  }
+
+  try {
+    if (job.referralLimit && job.referralLimit > 0) {
+      const usedSlots = await JobReferralRequest.countDocuments({
+        jobPostId: job._id,
+        institutionId,
+        status: { $in: ["pending", "referred"] },
+      });
+      if (usedSlots >= job.referralLimit) {
+        return { error: "All referral slots for this role have been filled." };
+      }
+    }
+
+    const existing = await JobReferralRequest.findOne({
       jobPostId: job._id,
+      studentId: new mongoose.Types.ObjectId(session.userId),
+    }).lean();
+
+    if (existing) {
+      return { error: "You have already submitted a referral request for this job." };
+    }
+
+    await JobReferralRequest.create({
       institutionId,
-      status: { $in: ["pending", "referred"] },
+      jobPostId: job._id,
+      mentorId: job.postedById,
+      studentId: new mongoose.Types.ObjectId(session.userId),
+      note,
+      resumeUrl: resumeUrl || undefined,
+      portfolioUrl: portfolioUrl || undefined,
+      status: "pending",
     });
-    if (usedSlots >= job.referralLimit) {
-      return { error: "All referral slots for this role have been filled." };
+  } catch (err) {
+    const mongoErr = err as { code?: number };
+    if (mongoErr?.code === 11000) {
+      return { error: "You have already submitted a referral request for this job." };
+    }
+    throw err;
+  } finally {
+    if (lockToken !== "unlocked") {
+      await releaseMentorLock(lockKey, lockToken).catch(() => {});
     }
   }
-
-  const existing = await JobReferralRequest.findOne({
-    jobPostId: job._id,
-    studentId: new mongoose.Types.ObjectId(session.userId),
-  }).lean();
-
-  if (existing) {
-    return { error: "You have already submitted a referral request for this job." };
-  }
-
-  await JobReferralRequest.create({
-    institutionId,
-    jobPostId: job._id,
-    mentorId: job.postedById,
-    studentId: new mongoose.Types.ObjectId(session.userId),
-    note,
-    resumeUrl: resumeUrl || undefined,
-    portfolioUrl: portfolioUrl || undefined,
-    status: "pending",
-  });
 
   revalidatePath("/student/jobs");
   revalidatePath("/mentor/jobs");

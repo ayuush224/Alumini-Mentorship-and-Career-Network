@@ -32,7 +32,7 @@ import {
   invalidateMentorDirectoryCache,
   verifySessionUser,
 } from "@/lib/dal";
-import { invalidateCache } from "@/lib/redis";
+import { invalidateCache, acquireMentorLock, releaseMentorLock } from "@/lib/redis";
 import {
   ACCOUNT_TERMINATION_NOTICE_DAYS,
   computeScheduledTerminationDate,
@@ -1293,40 +1293,66 @@ export async function createFormalGrievance(input: {
     }
 
     const reporterObjectId = new mongoose.Types.ObjectId(session.userId);
-    const existingOpen = await Grievance.findOne({
-      reporterId: reporterObjectId,
-      status: { $ne: "resolved" },
-    }).lean();
-
-    if (existingOpen) {
+    const reporterRole = isMentor ? "mentor" : "student";
+    const grievanceLockKey = `grievance:${session.userId}`;
+    const lockToken = await acquireMentorLock(grievanceLockKey, session.userId);
+    if (!lockToken) {
       return {
         success: false,
-        error:
-          "You already have an unresolved grievance. Wait until an officer resolves it before opening a new one.",
+        error: "Your grievance is being processed. Please try again in a moment.",
       };
     }
 
-    const reporterRole = isMentor ? "mentor" : "student";
-    const now = new Date();
-    const doc = await Grievance.create({
-      institutionId: session.institutionId || "INST-001",
-      reporterId: reporterObjectId,
-      reporterName: session.name,
-      reporterRole,
+    let doc;
+    try {
+      const existingOpen = await Grievance.findOne({
+        reporterId: reporterObjectId,
+        status: { $ne: "resolved" },
+      }).lean();
+
+      if (existingOpen) {
+        return {
+          success: false,
+          error:
+            "You already have an unresolved grievance. Wait until an officer resolves it before opening a new one.",
+        };
+      }
+
+      const now = new Date();
+      doc = await Grievance.create({
+        institutionId: session.institutionId || "INST-001",
+        reporterId: reporterObjectId,
+        reporterName: session.name,
+        reporterRole,
       category: input.category,
       subject,
       status: "open",
       userMessagesCount: 1,
-      messages: [
-        {
-          senderId: reporterObjectId,
-          senderRole: reporterRole,
-          senderName: session.name,
-          body,
-          createdAt: now,
-        },
-      ],
-    });
+        messages: [
+          {
+            senderId: reporterObjectId,
+            senderRole: reporterRole,
+            senderName: session.name,
+            body,
+            createdAt: now,
+          },
+        ],
+      });
+    } catch (createErr) {
+      const mongoErr = createErr as { code?: number };
+      if (mongoErr?.code === 11000) {
+        return {
+          success: false,
+          error:
+            "You already have an unresolved grievance. Wait until an officer resolves it before opening a new one.",
+        };
+      }
+      throw createErr;
+    } finally {
+      await releaseMentorLock(grievanceLockKey, lockToken).catch(() => {});
+    }
+
+    const now = doc.createdAt || new Date();
 
     await AuditLog.create({
       institutionId: session.institutionId || "INST-001",

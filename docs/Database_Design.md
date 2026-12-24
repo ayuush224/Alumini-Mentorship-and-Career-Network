@@ -607,7 +607,7 @@ The `MentorSession` model provides rigorous temporal bounding (`startTime` to `e
 | `startTime` | Date | Yes | Exact meeting start time (UTC) |
 | `endTime` | Date | Yes | Computed server-side: `startTime + (durationMinutes * 60000)` |
 | `durationMinutes` | Number | Yes | Session length in minutes (15 to 240 mins) |
-| `meetingLink` | String | Yes | Allow-listed HTTPS video URL enforced by `POST /api/sessions`: `meet.google.com`, `zoom.us`, `meet.jit.si`, or `8x8.vc` |
+| `meetingLink` | String | Yes | Allow-listed HTTPS video URL enforced by `POST /api/sessions` and `scheduleMentorshipSession`: `meet.google.com`, `zoom.us`, `meet.jit.si`, `8x8.vc`, or `meet.alma.edu` |
 | `status` | String | Yes | `scheduled`, `cancelled`, or `completed` (default: `scheduled`) |
 | `requestId` | String | No | Client-provided idempotency key for safe duplicate submission protection |
 | `createdAt` | Date | Yes | Creation timestamp |

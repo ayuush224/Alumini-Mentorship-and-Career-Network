@@ -3,6 +3,7 @@
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { verifySessionUser } from "@/lib/dal";
+import { MAX_MENTORS_PER_STUDENT } from "@/lib/config";
 import { isMentorRole, isStudentRole } from "@/lib/token-verify";
 import { getOfficerBroadcastsForRecipient } from "@/actions/governance";
 import {
@@ -10,6 +11,7 @@ import {
   MentorshipRequest,
   Session,
 } from "@/lib/models/Mentorship";
+import { MentorSession } from "@/lib/models/MentorSession";
 import { JobPost, JobReferralRequest } from "@/lib/models/JobPost";
 import { Action } from "@/lib/models/Tasks";
 import { isSessionUpcoming } from "@/lib/utils/session-time";
@@ -42,7 +44,6 @@ export interface NavNotificationsResponse {
 
 export async function getNavNotificationsAction(): Promise<NavNotificationsResponse> {
   try {
-    await connectDB();
     const session = await verifySessionUser();
     if (!session) {
       return { success: false, items: [] };
@@ -53,6 +54,10 @@ export async function getNavNotificationsAction(): Promise<NavNotificationsRespo
       return { success: false, items: [] };
     }
 
+    await connectDB();
+
+    const now = new Date();
+    const sessionDateFloor = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const userObjectId = new mongoose.Types.ObjectId(userId);
     const items: NavNotificationItem[] = [];
     const broadcastsRes = await getOfficerBroadcastsForRecipient().catch(() => ({
@@ -63,7 +68,7 @@ export async function getNavNotificationsAction(): Promise<NavNotificationsRespo
       ? "/mentor/dashboard"
       : "/student/dashboard";
 
-    for (const notice of (broadcastsRes.broadcasts || []).slice(0, 8)) {
+    for (const notice of broadcastsRes.broadcasts || []) {
       const isUnread = notice.isRead === false;
       const authorLabel = notice.authorName?.trim() || "Alumni Office";
       items.push({
@@ -82,23 +87,33 @@ export async function getNavNotificationsAction(): Promise<NavNotificationsRespo
     }
 
     if (isMentorRole(session.role)) {
-      const [pendingReqs, upcomingRaw, postedJobs] = await Promise.all([
+      const [pendingReqs, upcomingRaw, upcomingMentorSessions, postedJobs] = await Promise.all([
         MentorshipRequest.find({
           mentorId: userObjectId,
           status: "pending",
         })
           .populate("studentId", "name")
           .sort({ createdAt: -1 })
-          .limit(5)
           .lean(),
         Session.find({
           mentorId: userObjectId,
           status: "scheduled",
+          date: { $gte: sessionDateFloor },
         })
           .sort({ date: 1 })
-          .limit(8)
           .lean(),
-        JobPost.find({ mentorId: userObjectId, isActive: true })
+        MentorSession.find({
+          mentorId: userObjectId,
+          status: "scheduled",
+          endTime: { $gte: now },
+        })
+          .sort({ startTime: 1 })
+          .lean(),
+        JobPost.find({
+          postedById: userObjectId,
+          status: "active",
+          expiresAt: { $gt: now },
+        })
           .select("_id title company")
           .lean(),
       ]);
@@ -121,18 +136,24 @@ export async function getNavNotificationsAction(): Promise<NavNotificationsRespo
         });
       }
 
-      const nextSessions = upcomingRaw
-        .filter((s) =>
-          isSessionUpcoming({
-            status: s.status,
-            date: s.date ? new Date(s.date).toISOString() : "",
-            time: s.time,
-            durationMinutes: s.durationMinutes,
-          })
-        )
-        .slice(0, 3);
+      const seenSessionIds = new Set<string>();
+      const seenLinkTimeKeys = new Set<string>();
 
-      for (const s of nextSessions) {
+      for (const s of upcomingRaw) {
+        const upcoming = isSessionUpcoming({
+          status: s.status,
+          date: s.date ? new Date(s.date).toISOString() : "",
+          time: s.time,
+          durationMinutes: s.durationMinutes,
+        });
+        if (!upcoming) continue;
+
+        const idStr = String(s._id);
+        seenSessionIds.add(idStr);
+        if (s.location && s.date) {
+          seenLinkTimeKeys.add(`${s.location}::${new Date(s.date).toISOString().slice(0, 10)}::${s.time || ""}`);
+        }
+
         const dateLabel = s.date
           ? new Date(s.date).toLocaleDateString("en-US", {
               month: "short",
@@ -140,13 +161,43 @@ export async function getNavNotificationsAction(): Promise<NavNotificationsRespo
             })
           : "Upcoming";
         items.push({
-          id: `sess:${String(s._id)}`,
+          id: `sess:${idStr}`,
           kind: "session",
           title: s.title || "Mentorship session",
           detail: `${dateLabel} at ${s.time}`,
           href: "/mentor/dashboard?tab=sessions",
           timestamp: s.createdAt
             ? new Date(s.createdAt).toISOString()
+            : new Date().toISOString(),
+          unread: false,
+        });
+      }
+
+      for (const ms of upcomingMentorSessions) {
+        const idStr = String(ms._id);
+        if (seenSessionIds.has(idStr)) continue;
+        const startDate = new Date(ms.startTime);
+        if (Number.isNaN(startDate.getTime())) continue;
+        const timeLabel = startDate.toLocaleTimeString("en-US", {
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true,
+        });
+        const key = `${ms.meetingLink || ""}::${startDate.toISOString().slice(0, 10)}::${timeLabel}`;
+        if (ms.meetingLink && seenLinkTimeKeys.has(key)) continue;
+
+        const dateLabel = startDate.toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+        });
+        items.push({
+          id: `sess:${idStr}`,
+          kind: "session",
+          title: ms.topic || "Mentorship session",
+          detail: `${dateLabel} at ${timeLabel}`,
+          href: "/mentor/dashboard?tab=sessions",
+          timestamp: ms.createdAt
+            ? new Date(ms.createdAt).toISOString()
             : new Date().toISOString(),
           unread: false,
         });
@@ -161,7 +212,6 @@ export async function getNavNotificationsAction(): Promise<NavNotificationsRespo
           status: "pending",
         })
           .sort({ createdAt: -1 })
-          .limit(4)
           .lean();
 
         for (const refReq of pendingReferrals) {
@@ -179,42 +229,60 @@ export async function getNavNotificationsAction(): Promise<NavNotificationsRespo
         }
       }
     } else if (isStudentRole(session.role)) {
-      const [activeMentorships, upcomingRaw, mentorAssignedTasks] = await Promise.all([
-        Mentorship.find({
-          studentId: userObjectId,
-          status: "active",
-          isDeleted: { $ne: true },
+      const activeMentorships = await Mentorship.find({
+        studentId: userObjectId,
+        status: "active",
+        isDeleted: { $ne: true },
+      })
+        .populate("mentorId", "name")
+        .sort({ startDate: -1 })
+        .limit(MAX_MENTORS_PER_STUDENT)
+        .lean();
+
+      const activeMentorObjectIds = activeMentorships
+        .map((m) => {
+          const mentor = m.mentorId as unknown as { _id?: unknown } | undefined;
+          const rawId = mentor?._id ? String(mentor._id) : String(m.mentorId);
+          return mongoose.Types.ObjectId.isValid(rawId)
+            ? new mongoose.Types.ObjectId(rawId)
+            : null;
         })
-          .populate("mentorId", "name")
-          .sort({ startDate: -1 })
-          .limit(4)
-          .lean(),
-        Session.find({
-          $or: [{ menteeId: userObjectId }, { isAllMentees: true }],
-          status: "scheduled",
-        })
-          .sort({ date: 1 })
-          .limit(8)
-          .lean(),
+        .filter((id): id is mongoose.Types.ObjectId => id !== null);
+
+      const [upcomingRaw, upcomingMentorSessions, mentorAssignedTasks] = await Promise.all([
+        activeMentorObjectIds.length > 0
+          ? Session.find({
+              mentorId: { $in: activeMentorObjectIds },
+              $or: [{ menteeId: userObjectId }, { isAllMentees: true }],
+              status: "scheduled",
+              date: { $gte: sessionDateFloor },
+            })
+              .sort({ date: 1 })
+              .lean()
+          : Promise.resolve([]),
+        activeMentorObjectIds.length > 0
+          ? MentorSession.find({
+              mentorId: { $in: activeMentorObjectIds },
+              menteeIds: userObjectId,
+              status: "scheduled",
+              endTime: { $gte: now },
+            })
+              .sort({ startTime: 1 })
+              .lean()
+          : Promise.resolve([]),
         Action.find({
-          assignedToId: userObjectId,
+          studentId: userObjectId,
           addedBy: "mentor",
           completed: false,
         })
           .sort({ createdAt: -1 })
-          .limit(4)
           .lean(),
       ]);
 
-      const activeMentorIds = new Set(
-        activeMentorships.map((m) => {
-          const mentor = m.mentorId as unknown as { _id?: unknown } | undefined;
-          return mentor?._id ? String(mentor._id) : String(m.mentorId);
-        })
-      );
+      const seenSessionIds = new Set<string>();
+      const seenLinkTimeKeys = new Set<string>();
 
       for (const s of upcomingRaw) {
-        if (!activeMentorIds.has(String(s.mentorId))) continue;
         const upcoming = isSessionUpcoming({
           status: s.status,
           date: s.date ? new Date(s.date).toISOString() : "",
@@ -222,6 +290,12 @@ export async function getNavNotificationsAction(): Promise<NavNotificationsRespo
           durationMinutes: s.durationMinutes,
         });
         if (!upcoming) continue;
+
+        const idStr = String(s._id);
+        seenSessionIds.add(idStr);
+        if (s.location && s.date) {
+          seenLinkTimeKeys.add(`${s.location}::${new Date(s.date).toISOString().slice(0, 10)}::${s.time || ""}`);
+        }
 
         const dateLabel = s.date
           ? new Date(s.date).toLocaleDateString("en-US", {
@@ -231,13 +305,44 @@ export async function getNavNotificationsAction(): Promise<NavNotificationsRespo
           : "Upcoming";
 
         items.push({
-          id: `sess:${String(s._id)}`,
+          id: `sess:${idStr}`,
           kind: "session",
           title: s.title || "Upcoming mentorship session",
           detail: `${dateLabel} at ${s.time}`,
           href: "/student/dashboard?tab=mentorship",
           timestamp: s.createdAt
             ? new Date(s.createdAt).toISOString()
+            : new Date().toISOString(),
+          unread: true,
+        });
+      }
+
+      for (const ms of upcomingMentorSessions) {
+        const idStr = String(ms._id);
+        if (seenSessionIds.has(idStr)) continue;
+        const startDate = new Date(ms.startTime);
+        if (Number.isNaN(startDate.getTime())) continue;
+        const timeLabel = startDate.toLocaleTimeString("en-US", {
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true,
+        });
+        const key = `${ms.meetingLink || ""}::${startDate.toISOString().slice(0, 10)}::${timeLabel}`;
+        if (ms.meetingLink && seenLinkTimeKeys.has(key)) continue;
+
+        const dateLabel = startDate.toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+        });
+
+        items.push({
+          id: `sess:${idStr}`,
+          kind: "session",
+          title: ms.topic || "Upcoming mentorship session",
+          detail: `${dateLabel} at ${timeLabel}`,
+          href: "/student/dashboard?tab=mentorship",
+          timestamp: ms.createdAt
+            ? new Date(ms.createdAt).toISOString()
             : new Date().toISOString(),
           unread: true,
         });
@@ -257,7 +362,7 @@ export async function getNavNotificationsAction(): Promise<NavNotificationsRespo
         });
       }
 
-      for (const pairing of activeMentorships.slice(0, 2)) {
+      for (const pairing of activeMentorships) {
         const mentorName =
           ((pairing.mentorId as unknown as { name?: string })?.name || "Alumni Mentor").trim();
         items.push({
@@ -281,7 +386,7 @@ export async function getNavNotificationsAction(): Promise<NavNotificationsRespo
 
     return {
       success: true,
-      items: items.slice(0, 16),
+      items,
     };
   } catch (err) {
     console.error("getNavNotificationsAction error:", err);

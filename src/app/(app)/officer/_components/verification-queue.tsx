@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ShieldCheck,
   CheckCircle2,
@@ -44,6 +45,7 @@ const REJECTION_REASONS = [
 ];
 
 export function VerificationQueue({ initialRequests }: VerificationQueueProps) {
+  const router = useRouter();
   const [requests, setRequests] = useState<VerificationRequestItem[]>(initialRequests);
   const [filter, setFilter] = useState<"all" | "pending" | "verified" | "rejected">("pending");
   const [selectedDocReq, setSelectedDocReq] = useState<VerificationRequestItem | null>(null);
@@ -78,6 +80,7 @@ export function VerificationQueue({ initialRequests }: VerificationQueueProps) {
           type: "success",
           text: `Alumnus ${request.alumnusName} has been verified and granted mentor directory status.`,
         });
+        router.refresh();
       } else {
         setFeedback({ type: "error", text: res.error || "Failed to approve verification." });
       }
@@ -116,6 +119,7 @@ export function VerificationQueue({ initialRequests }: VerificationQueueProps) {
           type: "success",
           text: `Verification request for ${rejectModalReq.alumnusName} rejected with recorded reason.`,
         });
+        router.refresh();
         setRejectModalReq(null);
         setCustomReason("");
       } else {

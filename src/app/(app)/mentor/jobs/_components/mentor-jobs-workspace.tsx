@@ -107,6 +107,7 @@ export function MentorJobsWorkspace({
     initialJobs.find((j) => j.referralRequests.some((r) => r.status === "pending"))?.id ?? null
   );
   const [responseNotes, setResponseNotes] = useState<Record<string, string>>({});
+  const [actionError, setActionError] = useState<string | null>(null);
   const [jobsTab, setJobsTab] = useState<MentorJobsTab>("all");
 
   useEffect(() => {
@@ -289,27 +290,42 @@ export function MentorJobsWorkspace({
 
   function handleToggleStatus(job: MentorJobPostItem) {
     const nextStatus = job.status === "active" ? "closed" : "active";
+    setActionError(null);
     startTransition(async () => {
-      await toggleJobPostStatus(job.id, nextStatus);
+      const res = await toggleJobPostStatus(job.id, nextStatus);
+      if (res && "error" in res && res.error) {
+        setActionError(res.error);
+        return;
+      }
       router.refresh();
     });
   }
 
   function handleDelete(jobId: string) {
     if (!window.confirm("Delete this job post and its referral history?")) return;
+    setActionError(null);
     startTransition(async () => {
-      await deleteJobPost(jobId);
+      const res = await deleteJobPost(jobId);
+      if (res && "error" in res && res.error) {
+        setActionError(res.error);
+        return;
+      }
       router.refresh();
     });
   }
 
   function handleReferralDecision(requestId: string, status: "referred" | "declined") {
+    setActionError(null);
     startTransition(async () => {
-      await respondToReferralRequest({
+      const res = await respondToReferralRequest({
         requestId,
         status,
         mentorResponseNote: responseNotes[requestId] || "",
       });
+      if (res && "error" in res && res.error) {
+        setActionError(res.error);
+        return;
+      }
       router.refresh();
     });
   }
@@ -317,6 +333,21 @@ export function MentorJobsWorkspace({
   return (
     <div className="max-w-[1440px] mx-auto space-y-6">
       {/* Header Banner */}
+      {actionError && (
+        <div
+          role="alert"
+          className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between gap-3"
+        >
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="underline font-medium shrink-0 cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       <header className="alma-enter flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-5 border-b border-[#E6DDD0]">
         <div className="space-y-1">
           <p className="text-xs font-medium text-primary-700 tabular-nums">
