@@ -330,6 +330,7 @@ export async function loadStudentWorkspaceData(
           isCohort,
           location: serialized.meetingLink,
           linkNotice: serialized.linkNotice,
+          mentorId: mentorUserId,
           mentorName: (mentorObj?.name as string) || "Alumni Mentor",
           mentorAvatarUrl:
             standaloneMp?.avatarUrl || (embeddedMp?.avatarUrl as string | undefined),
@@ -382,6 +383,7 @@ export async function loadStudentWorkspaceData(
           linkNotice: isLinkAvailable
             ? undefined
             : "Link available 15 minutes before session",
+          mentorId: mentorUserId,
           mentorName: (mentorObj?.name as string) || "Alumni Mentor",
           mentorAvatarUrl:
             standaloneMp?.avatarUrl || (embeddedMp?.avatarUrl as string | undefined),
@@ -406,9 +408,21 @@ export async function loadStudentWorkspaceData(
       const percentage =
         totalActions > 0 ? Math.round((completedActions / totalActions) * 100) : 0;
 
+      const totalGoals = Math.max(dbGoals.length, totalActions > 0 ? 1 : 0);
+      const completedGoals =
+        dbGoals.length > 0
+          ? dbGoals.filter((g) => {
+              const goalIdStr = String(g._id);
+              const linked = studentActions.filter((a) => a.goalId && String(a.goalId) === goalIdStr);
+              return linked.length > 0 && linked.every((a) => a.completed);
+            }).length
+          : totalActions > 0 && completedActions === totalActions
+          ? 1
+          : 0;
+
       goalsData = {
-        totalGoals: Math.max(dbGoals.length, totalActions > 0 ? 1 : 0),
-        completedGoals: completedActions,
+        totalGoals,
+        completedGoals: Math.min(completedGoals, totalGoals),
         totalActions,
         completedActions,
         percentage,

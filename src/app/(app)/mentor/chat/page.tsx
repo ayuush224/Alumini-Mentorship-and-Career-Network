@@ -68,56 +68,77 @@ export default async function MentorChatPage(props: MentorChatPageProps) {
             : [];
         const profileMap = new Map(studentProfiles.map((p) => [String(p.userId), p]));
 
-        mentees = await Promise.all(
-          activeMentorships.map(async (m) => {
-            const studentUser = (m.studentId as unknown as Record<string, unknown>) || {};
-            const studentUserId = studentUser._id ? String(studentUser._id) : "";
+        // Batch fetch last message preview across all active mentorships in 1 aggregation (avoids N+1)
+        const mentorshipObjectIds = activeMentorships.map((m) => m._id);
+        const latestMessages =
+          mentorshipObjectIds.length > 0
+            ? await Message.aggregate<{
+                _id: unknown;
+                content?: string;
+                fileUrl?: string;
+                isDeleted?: boolean;
+                createdAt: Date;
+              }>([
+                { $match: { mentorshipId: { $in: mentorshipObjectIds } } },
+                { $sort: { createdAt: -1 } },
+                {
+                  $group: {
+                    _id: "$mentorshipId",
+                    content: { $first: "$content" },
+                    fileUrl: { $first: "$fileUrl" },
+                    isDeleted: { $first: "$isDeleted" },
+                    createdAt: { $first: "$createdAt" },
+                  },
+                },
+              ])
+            : [];
+        const lastMsgMap = new Map(latestMessages.map((msg) => [String(msg._id), msg]));
 
-            let avatarUrl: string | undefined;
-            let major = "Undergraduate Student";
+        mentees = activeMentorships.map((m) => {
+          const studentUser = (m.studentId as unknown as Record<string, unknown>) || {};
+          const studentUserId = studentUser._id ? String(studentUser._id) : "";
 
-            if (studentUserId) {
-              const sp = profileMap.get(studentUserId);
-              if (sp) {
-                avatarUrl = sp.avatarUrl;
-                major = sp.major || major;
-              } else {
-                const embeddedSp = (studentUser.studentProfile || {}) as Record<string, unknown>;
-                avatarUrl = embeddedSp.avatarUrl as string | undefined;
-                major = (embeddedSp.major as string) || major;
-              }
+          let avatarUrl: string | undefined;
+          let major = "Undergraduate Student";
+
+          if (studentUserId) {
+            const sp = profileMap.get(studentUserId);
+            if (sp) {
+              avatarUrl = sp.avatarUrl;
+              major = sp.major || major;
+            } else {
+              const embeddedSp = (studentUser.studentProfile || {}) as Record<string, unknown>;
+              avatarUrl = embeddedSp.avatarUrl as string | undefined;
+              major = (embeddedSp.major as string) || major;
             }
+          }
 
-            // Fetch last message for preview
-            const lastMsg = await Message.findOne({ mentorshipId: m._id })
-              .sort({ createdAt: -1 })
-              .lean();
+          const lastMsg = lastMsgMap.get(String(m._id));
 
-            let lastMessageTime: string | undefined;
-            if (lastMsg) {
-              lastMessageTime = new Date(lastMsg.createdAt).toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-              });
-            }
+          let lastMessageTime: string | undefined;
+          if (lastMsg) {
+            lastMessageTime = new Date(lastMsg.createdAt).toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+            });
+          }
 
-            return {
-              mentorshipId: String(m._id),
-              studentId: studentUserId,
-              name: (studentUser.name as string) || "Student Mentee",
-              major,
-              avatarUrl,
-              lastMessage: lastMsg?.isDeleted
-                ? "🚫 This message was deleted"
-                : lastMsg?.content
-                ? lastMsg.content
-                : lastMsg?.fileUrl
-                ? "📎 Sent an attachment"
-                : "Conversation active",
-              lastMessageTime,
-            };
-          })
-        );
+          return {
+            mentorshipId: String(m._id),
+            studentId: studentUserId,
+            name: (studentUser.name as string) || "Student Mentee",
+            major,
+            avatarUrl,
+            lastMessage: lastMsg?.isDeleted
+              ? "🚫 This message was deleted"
+              : lastMsg?.content
+              ? lastMsg.content
+              : lastMsg?.fileUrl
+              ? "📎 Sent an attachment"
+              : "Conversation active",
+            lastMessageTime,
+          };
+        });
       }
     }
   } catch (err) {

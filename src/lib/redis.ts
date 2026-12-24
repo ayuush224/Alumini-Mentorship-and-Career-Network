@@ -13,8 +13,8 @@ import {
 // Maximum time in milliseconds to wait for any Upstash Redis HTTP round-trip (fail fast to local fallback)
 const REDIS_NETWORK_TIMEOUT_MS = Number(process.env.REDIS_NETWORK_TIMEOUT_MS) || 1200;
 
-// Circuit Breaker: if Redis fails consecutively, stop calling it for 5 minutes
-const CIRCUIT_BREAKER_RESET_MS = 300_000;
+// Circuit Breaker: if Redis fails consecutively, stop calling it for 1 minute
+const CIRCUIT_BREAKER_RESET_MS = 60_000;
 
 interface MemoryCacheEntry {
   value: unknown;

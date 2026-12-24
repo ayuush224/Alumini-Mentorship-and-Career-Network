@@ -69,7 +69,7 @@ export default async function StudentProfilePage() {
             ),
             codingProfiles: rawCodingProfiles
               ? serializeCodingProfiles(rawCodingProfiles)
-              : [{ platform: "LeetCode", username: "alex_chen", synced: true }],
+              : [],
             socialLinks: serializeSocialLinks(
               (standalone?.socialLinks as unknown[]) || (embedded.socialLinks as unknown[]) || []
             ),

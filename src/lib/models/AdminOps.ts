@@ -166,6 +166,13 @@ const SystemAlertSchema = new Schema<ISystemAlert>(
 
 SystemAlertSchema.index({ status: 1, createdAt: -1 });
 SystemAlertSchema.index({ fingerprint: 1, status: 1 });
+SystemAlertSchema.index(
+  { fingerprint: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: { $in: ["open", "acknowledged"] } },
+  }
+);
 
 export interface IPlatformSetting extends Document {
   key: string;

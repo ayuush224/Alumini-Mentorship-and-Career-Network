@@ -587,6 +587,11 @@ export function MentorSessionsView({
         onSuccess={(created) => {
           if (created) {
             const mentee = activeMentees.find((m) => m.id === created.menteeId);
+            const startMs = new Date(created.date).getTime();
+            const safeStartMs = Number.isNaN(startMs) ? Date.now() : startMs;
+            const editCutoffIso = new Date(
+              safeStartMs + (created.durationMinutes + 60) * 60 * 1000
+            ).toISOString();
             const newSessionItem: MentorSessionItem = {
               id: created.id,
               menteeId: created.isCohort ? "all" : created.menteeId || null,
@@ -604,6 +609,8 @@ export function MentorSessionsView({
               location: created.location,
               status: "scheduled",
               isCohort: created.isCohort,
+              editCutoffTime: editCutoffIso,
+              canEditMaterials: true,
             };
             setSessions((prev) => [newSessionItem, ...prev]);
             setSuccessBanner(`Scheduled "${created.title}".`);

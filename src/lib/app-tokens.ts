@@ -169,7 +169,11 @@ export async function rotateRefreshToken(token: string) {
 
   // Verify user still exists and is active BEFORE issuing a replacement refresh token
   const user = await User.findById(record.userId);
-  if (!user || user.isDeleted || user.isSuspended) {
+  const terminationExpired =
+    user?.terminationStatus === "pending_termination" &&
+    Boolean(user.terminationScheduledFor) &&
+    new Date(user.terminationScheduledFor as Date).getTime() <= now.getTime();
+  if (!user || user.isDeleted || user.isSuspended || terminationExpired) {
     await AuthRefreshToken.updateMany(
       { family: record.family },
       { $set: { revokedAt: now } }

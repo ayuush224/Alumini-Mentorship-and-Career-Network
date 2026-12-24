@@ -1,4 +1,5 @@
 import React from "react";
+import mongoose from "mongoose";
 import { redirect } from "next/navigation";
 import { isOfficerRole } from "@/lib/token-verify";
 import { connectDB, toPlainDatabaseError } from "@/lib/db";
@@ -86,28 +87,48 @@ export default async function OfficerLayout({
     unresolvedGrievancesCount = openGrievancesCount;
     unreadSupportCount = supportUnreadCount;
 
-    // Calculate stalled count (>= 14 days inactive) with parallel index-covered queries
+    // Calculate stalled count (>= 14 days inactive) in 1 aggregation (avoids N+1)
     const now = Date.now();
-    const sessions = await Promise.all(
-      activeMentorships.map((m) =>
-        Session.findOne({
-          mentorId: m.mentorId,
-          menteeId: m.studentId,
-        })
-          .sort({ date: -1 })
-          .select("date")
-          .lean()
-      )
+    const mentorIdsForSessions = Array.from(
+      new Set(activeMentorships.map((m) => String(m.mentorId)))
+    )
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+    const lastSessions =
+      activeMentorships.length > 0
+        ? await Session.aggregate<{
+            _id: { mentorId: unknown; menteeId: unknown };
+            lastDate: Date;
+          }>([
+            {
+              $match: {
+                mentorId: { $in: mentorIdsForSessions },
+              },
+            },
+            { $sort: { date: -1 } },
+            {
+              $group: {
+                _id: { mentorId: "$mentorId", menteeId: "$menteeId" },
+                lastDate: { $first: "$date" },
+              },
+            },
+          ])
+        : [];
+    const lastSessionMap = new Map(
+      lastSessions.map((row) => [
+        `${String(row._id.mentorId)}:${String(row._id.menteeId)}`,
+        row.lastDate,
+      ])
     );
 
-    sessions.forEach((lastSession, idx) => {
-      const m = activeMentorships[idx];
-      const lastActivity = lastSession?.date ? new Date(lastSession.date).getTime() : new Date(m.createdAt).getTime();
+    for (const m of activeMentorships) {
+      const lastDate = lastSessionMap.get(`${String(m.mentorId)}:${String(m.studentId)}`);
+      const lastActivity = lastDate ? new Date(lastDate).getTime() : new Date(m.createdAt).getTime();
       const daysInactive = Math.floor((now - lastActivity) / (1000 * 60 * 60 * 24));
       if (daysInactive >= 14) {
         stalledMentorshipsCount++;
       }
-    });
+    }
   } catch (err) {
     throw toPlainDatabaseError(err);
   }

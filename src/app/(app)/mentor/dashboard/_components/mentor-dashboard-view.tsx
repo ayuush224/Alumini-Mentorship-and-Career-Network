@@ -376,6 +376,7 @@ export function MentorDashboardView({
             t.id === taskId ? { ...t, completed: currentCompleted } : t
           )
         );
+        showNotice(res.error || "Failed to update task.", "error");
       }
     } catch {
       setTasks((prev) =>
@@ -383,6 +384,7 @@ export function MentorDashboardView({
           t.id === taskId ? { ...t, completed: currentCompleted } : t
         )
       );
+      showNotice("Network error while updating task.", "error");
     } finally {
       setTogglingId(null);
     }
@@ -426,7 +428,7 @@ export function MentorDashboardView({
         setQuickTaskMenteeId("");
         setTaskTab("ongoing");
       } else {
-        setAddError(res.error || "Failed to add task.");
+        showNotice(res.error || "Failed to add task.", "error");
       }
     } catch {
       setAddError("Network error while adding task.");
@@ -531,7 +533,7 @@ export function MentorDashboardView({
         setShowAddForm(false);
         setTaskTab("ongoing");
       } else {
-        setAddError(res.error || "Failed to add task.");
+        showNotice(res.error || "Failed to add task.", "error");
       }
     } catch {
       setAddError("Network error while saving task.");
@@ -601,11 +603,11 @@ export function MentorDashboardView({
       const res = await deleteTaskAction(task.id);
       if (!res.success) {
         setTasks((prev) => [...prev, task]);
-        setAddError(res.error || "Failed to delete task.");
+        showNotice(res.error || "Failed to delete task.", "error");
       }
     } catch {
       setTasks((prev) => [...prev, task]);
-      setAddError("Network error while deleting task.");
+      showNotice("Network error while deleting task.", "error");
     }
   };
 

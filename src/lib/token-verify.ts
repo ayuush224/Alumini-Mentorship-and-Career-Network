@@ -121,29 +121,41 @@ export function isSecureRequest(request?: Request): boolean {
     return process.env.BETTER_AUTH_URL?.startsWith("https://") ?? true;
   }
 
-  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
-  if (forwardedProto === "https") return true;
-  if (forwardedProto === "http") return false;
-
+  let parsedUrl: URL | null = null;
   try {
-    if (new URL(request.url).protocol === "https:") return true;
+    parsedUrl = new URL(request.url);
+    if (parsedUrl.protocol === "https:") return true;
   } catch {
     // Ignore malformed request.url
   }
 
   const betterAuthUrl = process.env.BETTER_AUTH_URL;
+  const incomingHost =
+    request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+    request.headers.get("host")?.split(",")[0]?.trim();
+
   if (betterAuthUrl?.startsWith("https://")) {
     try {
       const configuredHost = new URL(betterAuthUrl).host;
-      const incomingHost =
-        request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
-        request.headers.get("host")?.split(",")[0]?.trim();
-      if (incomingHost && incomingHost === configuredHost) {
+      if (incomingHost && incomingHost.toLowerCase() === configuredHost.toLowerCase()) {
         return true;
       }
     } catch {
       // Ignore malformed BETTER_AUTH_URL
     }
+  }
+
+  const isTrustedProxy =
+    process.env.VERCEL === "1" ||
+    Boolean(incomingHost && isTrustedForwardedHost(incomingHost, parsedUrl?.host));
+  if (isTrustedProxy) {
+    const forwardedProto = request.headers
+      .get("x-forwarded-proto")
+      ?.split(",")[0]
+      ?.trim()
+      .toLowerCase();
+    if (forwardedProto === "https") return true;
+    if (forwardedProto === "http") return false;
   }
 
   return false;

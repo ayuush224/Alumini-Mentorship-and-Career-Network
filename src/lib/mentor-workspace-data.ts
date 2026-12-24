@@ -596,11 +596,16 @@ export async function loadMentorWorkspaceData(
     }
 
     for (const ms of rawMentorSessions) {
-      const alreadyIncluded = sessions.some(
-        (existing) =>
-          (ms.meetingLink && existing.location === ms.meetingLink) ||
-          existing.id === String(ms._id)
-      );
+      const msStart = ms.startTime ? new Date(ms.startTime) : new Date();
+      const msDateKey = !Number.isNaN(msStart.getTime())
+        ? msStart.toISOString().slice(0, 10)
+        : "";
+      const alreadyIncluded = sessions.some((existing) => {
+        if (existing.id === String(ms._id)) return true;
+        if (!ms.meetingLink || existing.location !== ms.meetingLink) return false;
+        const existingDateKey = existing.date ? existing.date.slice(0, 10) : "";
+        return Boolean(msDateKey && existingDateKey && msDateKey === existingDateKey);
+      });
       if (alreadyIncluded) continue;
 
       const isCohort = ms.menteeIds.length > 1 || ms.menteeIds.length === 0;
@@ -616,7 +621,6 @@ export async function loadMentorWorkspaceData(
       const firstMenteeName = (firstMentee?.name as string) || "Mentee";
 
       const msEnd = ms.endTime ? new Date(ms.endTime) : new Date();
-      const msStart = ms.startTime ? new Date(ms.startTime) : new Date();
       const msCutoffMs =
         (Number.isNaN(msEnd.getTime()) ? Date.now() : msEnd.getTime()) +
         ONE_HOUR_MS;

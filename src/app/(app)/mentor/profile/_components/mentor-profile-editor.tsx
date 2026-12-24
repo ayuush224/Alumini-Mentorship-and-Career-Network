@@ -178,10 +178,18 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
   // Save max mentees limit
   const handleSaveCapacity = () => {
     const validLimit = Math.max(1, Math.min(50, Math.floor(Number(maxMenteesInput))));
+    setProfileNotice(null);
     startTransition(async () => {
-      await updateMentorProfile({ maxMentees: validLimit });
-      setData((prev) => ({ ...prev, maxMentees: validLimit }));
-      setEditingCapacity(false);
+      const res = await updateMentorProfile({ maxMentees: validLimit });
+      if (res?.success) {
+        setData((prev) => ({ ...prev, maxMentees: validLimit }));
+        setEditingCapacity(false);
+      } else {
+        setProfileNotice({
+          type: "error",
+          text: res?.error || "Unable to update mentee capacity limit.",
+        });
+      }
     });
   };
 
@@ -240,24 +248,34 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
     e.preventDefault();
     const clean = newSkill.trim();
     if (!clean || data.skills.some((s) => s.name.toLowerCase() === clean.toLowerCase())) return;
+    setProfileNotice(null);
 
     startTransition(async () => {
-      await addMentorSkill(clean);
-      setData((prev) => ({
-        ...prev,
-        skills: [...prev.skills, { name: clean, endorsements: 0 }],
-      }));
-      setNewSkill("");
+      const res = await addMentorSkill(clean);
+      if (res?.success) {
+        setData((prev) => ({
+          ...prev,
+          skills: [...prev.skills, { name: clean, endorsements: 0 }],
+        }));
+        setNewSkill("");
+      } else {
+        setProfileNotice({ type: "error", text: res?.error || "Failed to add skill." });
+      }
     });
   };
 
   const handleRemoveSkill = (name: string) => {
+    setProfileNotice(null);
     startTransition(async () => {
-      await removeMentorSkill(name);
-      setData((prev) => ({
-        ...prev,
-        skills: prev.skills.filter((s) => s.name !== name),
-      }));
+      const res = await removeMentorSkill(name);
+      if (res?.success) {
+        setData((prev) => ({
+          ...prev,
+          skills: prev.skills.filter((s) => s.name !== name),
+        }));
+      } else {
+        setProfileNotice({ type: "error", text: res?.error || "Failed to remove skill." });
+      }
     });
   };
 
@@ -265,6 +283,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
   const handleAddArea = (e: React.FormEvent) => {
     e.preventDefault();
     if (!areaForm.title.trim()) return;
+    setProfileNotice(null);
 
     const newArea = {
       title: areaForm.title.trim(),
@@ -273,23 +292,32 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
     };
 
     startTransition(async () => {
-      await addMentorshipArea(newArea);
-      setData((prev) => ({
-        ...prev,
-        mentorshipAreas: [...prev.mentorshipAreas, newArea],
-      }));
-      setAreaForm({ title: "", description: "", icon: "compass" });
-      setShowAddAreaModal(false);
+      const res = await addMentorshipArea(newArea);
+      if (res?.success) {
+        setData((prev) => ({
+          ...prev,
+          mentorshipAreas: [...prev.mentorshipAreas, newArea],
+        }));
+        setAreaForm({ title: "", description: "", icon: "compass" });
+        setShowAddAreaModal(false);
+      } else {
+        setProfileNotice({ type: "error", text: res?.error || "Failed to add mentorship area." });
+      }
     });
   };
 
   const handleDeleteArea = (title: string) => {
+    setProfileNotice(null);
     startTransition(async () => {
-      await deleteMentorshipArea(title);
-      setData((prev) => ({
-        ...prev,
-        mentorshipAreas: prev.mentorshipAreas.filter((a) => a.title !== title),
-      }));
+      const res = await deleteMentorshipArea(title);
+      if (res?.success) {
+        setData((prev) => ({
+          ...prev,
+          mentorshipAreas: prev.mentorshipAreas.filter((a) => a.title !== title),
+        }));
+      } else {
+        setProfileNotice({ type: "error", text: res?.error || "Failed to delete mentorship area." });
+      }
     });
   };
 
@@ -297,6 +325,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
   const handleAddExperience = (e: React.FormEvent) => {
     e.preventDefault();
     if (!expForm.role.trim() || !expForm.company.trim()) return;
+    setProfileNotice(null);
 
     const bulletsList = expForm.bullets
       .split("\n")
@@ -320,33 +349,42 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
     };
 
     startTransition(async () => {
-      await addMentorExperience(newExp);
-      setData((prev) => ({
-        ...prev,
-        experience: [newExp, ...prev.experience],
-      }));
-      setExpForm({
-        role: "",
-        company: "",
-        type: "Full-time",
-        location: "",
-        startDate: "",
-        endDate: "",
-        current: false,
-        bullets: "",
-        skills: "",
-      });
-      setShowAddExpModal(false);
+      const res = await addMentorExperience(newExp);
+      if (res?.success) {
+        setData((prev) => ({
+          ...prev,
+          experience: [newExp, ...prev.experience],
+        }));
+        setExpForm({
+          role: "",
+          company: "",
+          type: "Full-time",
+          location: "",
+          startDate: "",
+          endDate: "",
+          current: false,
+          bullets: "",
+          skills: "",
+        });
+        setShowAddExpModal(false);
+      } else {
+        setProfileNotice({ type: "error", text: res?.error || "Failed to add experience." });
+      }
     });
   };
 
   const handleDeleteExperience = (company: string, role: string) => {
+    setProfileNotice(null);
     startTransition(async () => {
-      await deleteMentorExperience(company, role);
-      setData((prev) => ({
-        ...prev,
-        experience: prev.experience.filter((e) => !(e.company === company && e.role === role)),
-      }));
+      const res = await deleteMentorExperience(company, role);
+      if (res?.success) {
+        setData((prev) => ({
+          ...prev,
+          experience: prev.experience.filter((e) => !(e.company === company && e.role === role)),
+        }));
+      } else {
+        setProfileNotice({ type: "error", text: res?.error || "Failed to delete experience." });
+      }
     });
   };
 
@@ -354,6 +392,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
   const handleAddWork = (e: React.FormEvent) => {
     e.preventDefault();
     if (!workForm.title.trim()) return;
+    setProfileNotice(null);
 
     const tagsList = workForm.tags
       .split(",")
@@ -369,23 +408,32 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
     };
 
     startTransition(async () => {
-      await addMentorFeaturedWork(newWork);
-      setData((prev) => ({
-        ...prev,
-        featuredWork: [...prev.featuredWork, newWork],
-      }));
-      setWorkForm({ title: "", description: "", thumbnailUrl: "", tags: "", link: "" });
-      setShowAddWorkModal(false);
+      const res = await addMentorFeaturedWork(newWork);
+      if (res?.success) {
+        setData((prev) => ({
+          ...prev,
+          featuredWork: [...prev.featuredWork, newWork],
+        }));
+        setWorkForm({ title: "", description: "", thumbnailUrl: "", tags: "", link: "" });
+        setShowAddWorkModal(false);
+      } else {
+        setProfileNotice({ type: "error", text: res?.error || "Failed to add featured work." });
+      }
     });
   };
 
   const handleDeleteWork = (title: string) => {
+    setProfileNotice(null);
     startTransition(async () => {
-      await deleteMentorFeaturedWork(title);
-      setData((prev) => ({
-        ...prev,
-        featuredWork: prev.featuredWork.filter((w) => w.title !== title),
-      }));
+      const res = await deleteMentorFeaturedWork(title);
+      if (res?.success) {
+        setData((prev) => ({
+          ...prev,
+          featuredWork: prev.featuredWork.filter((w) => w.title !== title),
+        }));
+      } else {
+        setProfileNotice({ type: "error", text: res?.error || "Failed to delete featured work." });
+      }
     });
   };
 

@@ -11,6 +11,7 @@ export const ALLOWED_MEETING_HOSTS = [
   "zoom.us",
   "meet.jit.si",
   "8x8.vc",
+  "meet.alma.edu",
 ] as const;
 
 export function isValidMeetingHost(hostname: string): boolean {
@@ -18,6 +19,7 @@ export function isValidMeetingHost(hostname: string): boolean {
   if (host === "meet.google.com") return true;
   if (host === "meet.jit.si") return true;
   if (host === "8x8.vc") return true;
+  if (host === "meet.alma.edu") return true;
   if (host === "zoom.us" || host.endsWith(".zoom.us")) return true;
   return false;
 }
@@ -57,7 +59,7 @@ export function validateMeetingLink(urlStr: string): { isValid: boolean; normali
     if (!isValidMeetingHost(parsed.hostname)) {
       return {
         isValid: false,
-        error: `Host "${parsed.hostname}" is not permitted. Allowed providers: Google Meet (meet.google.com), Zoom (zoom.us), Jitsi (meet.jit.si), and 8x8 (8x8.vc)`,
+        error: `Host "${parsed.hostname}" is not permitted. Allowed providers: Google Meet (meet.google.com), Zoom (zoom.us), Jitsi (meet.jit.si), 8x8 (8x8.vc), and Alma Meet (meet.alma.edu)`,
       };
     }
 

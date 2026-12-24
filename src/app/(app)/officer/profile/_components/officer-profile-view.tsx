@@ -30,6 +30,7 @@ import {
   updateOfficerProfileDetails,
   updateInstitutionDetails,
 } from "@/actions/officer";
+import { uploadCroppedProfileImageAction } from "@/actions/profile";
 import { presentOfficerAuditLog, type AuditTone } from "@/lib/utils/audit-presenter";
 
 const AUDIT_TONE_BADGE_CLASSES: Record<AuditTone, string> = {
@@ -218,12 +219,25 @@ export function OfficerProfileView({
           }
 
           ctx.drawImage(img, startX, startY, minDim, minDim, 0, 0, MAX_DIM, MAX_DIM);
-          const optimizedDataUrl = canvas.toDataURL("image/jpeg", 0.88);
+          const blob = await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob(resolve, "image/jpeg", 0.88)
+          );
+          if (!blob) {
+            throw new Error("Could not encode cropped avatar.");
+          }
+          const formData = new FormData();
+          formData.append("file", new File([blob], "officer-avatar.jpg", { type: "image/jpeg" }));
+          formData.append("variant", "avatar");
+          const uploadRes = await uploadCroppedProfileImageAction(formData);
+          if (!uploadRes.success || !uploadRes.url) {
+            setFeedback({ type: "error", text: uploadRes.error || "Failed to upload avatar." });
+            return;
+          }
 
-          const res = await updateOfficerAvatar(optimizedDataUrl);
+          const res = await updateOfficerAvatar(uploadRes.url);
           if (res.success) {
-            setOfficer((prev) => ({ ...prev, avatarUrl: optimizedDataUrl }));
-            setFeedback({ type: "success", text: "Profile picture uploaded from your laptop successfully." });
+            setOfficer((prev) => ({ ...prev, avatarUrl: uploadRes.url }));
+            setFeedback({ type: "success", text: "Profile picture uploaded successfully." });
           } else {
             setFeedback({ type: "error", text: res.error || "Failed to update profile picture." });
           }
@@ -301,12 +315,25 @@ export function OfficerProfileView({
           }
 
           ctx.drawImage(img, startX, startY, drawWidth, drawHeight, 0, 0, TARGET_WIDTH, TARGET_HEIGHT);
-          const optimizedDataUrl = canvas.toDataURL("image/jpeg", 0.88);
+          const blob = await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob(resolve, "image/jpeg", 0.88)
+          );
+          if (!blob) {
+            throw new Error("Could not encode cropped banner.");
+          }
+          const formData = new FormData();
+          formData.append("file", new File([blob], "officer-banner.jpg", { type: "image/jpeg" }));
+          formData.append("variant", "banner");
+          const uploadRes = await uploadCroppedProfileImageAction(formData);
+          if (!uploadRes.success || !uploadRes.url) {
+            setFeedback({ type: "error", text: uploadRes.error || "Failed to upload banner." });
+            return;
+          }
 
-          const res = await updateOfficerBanner(optimizedDataUrl);
+          const res = await updateOfficerBanner(uploadRes.url);
           if (res.success) {
-            setOfficer((prev) => ({ ...prev, bannerUrl: optimizedDataUrl }));
-            setFeedback({ type: "success", text: "Profile banner updated from your laptop successfully." });
+            setOfficer((prev) => ({ ...prev, bannerUrl: uploadRes.url }));
+            setFeedback({ type: "success", text: "Profile banner updated successfully." });
           } else {
             setFeedback({ type: "error", text: res.error || "Failed to update banner." });
           }

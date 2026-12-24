@@ -70,10 +70,10 @@ export async function fetchStudent12MonthAnalytics(
 
   await connectDB();
 
-  const twelveMonthsAgo = new Date();
-  twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
-  twelveMonthsAgo.setDate(1);
-  twelveMonthsAgo.setHours(0, 0, 0, 0);
+  const nowUtc = new Date();
+  const twelveMonthsAgo = new Date(
+    Date.UTC(nowUtc.getUTCFullYear(), nowUtc.getUTCMonth() - 11, 1, 0, 0, 0, 0)
+  );
 
   const studentObjId = mongoose.Types.ObjectId.isValid(studentId)
     ? new mongoose.Types.ObjectId(studentId)

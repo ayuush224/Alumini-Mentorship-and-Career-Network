@@ -101,28 +101,43 @@ export async function toggleActionCompletion(
         } else {
           dbAction.completed = isComplete;
           dbAction.completedAt = isComplete ? new Date() : undefined;
-          if (isComplete && !dbAction.pointsAwarded) {
-            dbAction.pointsAwarded = true;
-            pointsAwarded = 20;
-            await Promise.all([
-              User.findByIdAndUpdate(userId, { $inc: { "studentProfile.totalPoints": 20 } }),
-              StudentProfile.findOneAndUpdate({ userId }, { $inc: { totalPoints: 20 } }, { upsert: true }),
-            ]);
+          if (isComplete && dbAction.addedBy === "mentor" && !dbAction.pointsAwarded) {
+            const claimedDemo = await Action.findOneAndUpdate(
+              { _id: dbAction._id, addedBy: "mentor", pointsAwarded: { $ne: true } },
+              { $set: { completed: true, completedAt: new Date(), pointsAwarded: true } },
+              { new: true }
+            );
+            if (claimedDemo) {
+              dbAction = claimedDemo;
+              pointsAwarded = 20;
+              await Promise.all([
+                User.findByIdAndUpdate(userId, { $inc: { "studentProfile.totalPoints": 20 } }),
+                StudentProfile.findOneAndUpdate({ userId }, { $inc: { totalPoints: 20 } }, { upsert: true }),
+              ]);
+            }
           } else if (!isComplete && dbAction.pointsAwarded) {
-            dbAction.pointsAwarded = false;
-            pointsAwarded = -20;
-            await Promise.all([
-              User.updateOne(
-                { _id: userId, "studentProfile.totalPoints": { $gte: 20 } },
-                { $inc: { "studentProfile.totalPoints": -20 } }
-              ),
-              StudentProfile.updateOne(
-                { userId, totalPoints: { $gte: 20 } },
-                { $inc: { totalPoints: -20 } }
-              ),
-            ]);
+            const releasedDemo = await Action.findOneAndUpdate(
+              { _id: dbAction._id, pointsAwarded: true },
+              { $set: { completed: false, pointsAwarded: false }, $unset: { completedAt: 1 } },
+              { new: true }
+            );
+            if (releasedDemo) {
+              dbAction = releasedDemo;
+              pointsAwarded = -20;
+              await Promise.all([
+                User.updateOne(
+                  { _id: userId, "studentProfile.totalPoints": { $gte: 20 } },
+                  { $inc: { "studentProfile.totalPoints": -20 } }
+                ),
+                StudentProfile.updateOne(
+                  { userId, totalPoints: { $gte: 20 } },
+                  { $inc: { totalPoints: -20 } }
+                ),
+              ]);
+            }
+          } else {
+            await dbAction.save();
           }
-          await dbAction.save();
         }
 
         const [u, sp] = await Promise.all([
@@ -143,8 +158,10 @@ export async function toggleActionCompletion(
       return {
         success: true,
         message: isComplete
-          ? `Task completed! +20 points awarded.`
-          : `Task marked incomplete. 20 points deducted.`,
+          ? pointsAwarded > 0
+            ? `Task completed! +${pointsAwarded} points awarded.`
+            : "Task marked as completed."
+          : "Task marked as incomplete.",
         pointsAwardedThisToggle: pointsAwarded,
         totalPoints: currentTotal,
       };
@@ -176,16 +193,24 @@ export async function toggleActionCompletion(
     }
 
     let pointsAwardedThisToggle = 0;
+    let updatedCompleted = isComplete;
+    let updatedCompletedAt: Date | undefined = isComplete ? new Date() : undefined;
+    let updatedPointsAwarded = Boolean(action.pointsAwarded);
 
     if (isComplete) {
-      // Atomically claim the pointsAwarded flag when transitioning to completed (prevents double-award race)
-      const claimedForPoints = await Action.findOneAndUpdate(
-        { _id: actionId, pointsAwarded: { $ne: true } },
-        { $set: { completed: true, completedAt: new Date(), pointsAwarded: true } },
-        { new: true, ...(session ? { session } : {}) }
-      );
+      // Only mentor-assigned tasks with a studentId award +20 points (idempotent via pointsAwarded)
+      const claimedForPoints = action.studentId && action.addedBy === "mentor"
+        ? await Action.findOneAndUpdate(
+            { _id: actionId, addedBy: "mentor", pointsAwarded: { $ne: true } },
+            { $set: { completed: true, completedAt: updatedCompletedAt, pointsAwarded: true } },
+            { new: true, ...(session ? { session } : {}) }
+          )
+        : null;
 
       if (claimedForPoints) {
+        updatedCompleted = claimedForPoints.completed;
+        updatedCompletedAt = claimedForPoints.completedAt;
+        updatedPointsAwarded = Boolean(claimedForPoints.pointsAwarded);
         pointsAwardedThisToggle = 20;
         if (action.studentId) {
           await User.findByIdAndUpdate(
@@ -203,7 +228,7 @@ export async function toggleActionCompletion(
       } else {
         await Action.updateOne(
           { _id: actionId },
-          { $set: { completed: true, completedAt: new Date() } },
+          { $set: { completed: true, completedAt: updatedCompletedAt } },
           session ? { session } : {}
         );
       }
@@ -216,6 +241,9 @@ export async function toggleActionCompletion(
       );
 
       if (releasedPoints) {
+        updatedCompleted = releasedPoints.completed;
+        updatedCompletedAt = undefined;
+        updatedPointsAwarded = false;
         pointsAwardedThisToggle = -20;
         if (action.studentId) {
           await User.updateOne(
@@ -231,6 +259,7 @@ export async function toggleActionCompletion(
           );
         }
       } else {
+        updatedCompletedAt = undefined;
         await Action.updateOne(
           { _id: actionId },
           { $set: { completed: false }, $unset: { completedAt: 1 } },
@@ -278,9 +307,9 @@ export async function toggleActionCompletion(
         : "Task marked as incomplete.",
       action: {
         id: String(action._id),
-        completed: action.completed,
-        completedAt: action.completedAt?.toISOString(),
-        pointsAwarded: action.pointsAwarded,
+        completed: updatedCompleted,
+        completedAt: updatedCompletedAt?.toISOString(),
+        pointsAwarded: updatedPointsAwarded,
       },
       pointsAwardedThisToggle,
       totalPoints: currentTotalPoints,
@@ -397,7 +426,18 @@ export async function createTaskAction(data: {
       resolvedAddedBy = "student";
       resolvedStudentId = userId;
       if (data.mentorId && mongoose.Types.ObjectId.isValid(data.mentorId)) {
-        resolvedMentorId = data.mentorId;
+        const { Mentorship } = await import("@/lib/models/Mentorship");
+        const activePairing = await Mentorship.findOne({
+          mentorId: new mongoose.Types.ObjectId(data.mentorId),
+          studentId: new mongoose.Types.ObjectId(userId),
+          status: "active",
+          isDeleted: { $ne: true },
+        })
+          .select("_id")
+          .lean();
+        if (activePairing) {
+          resolvedMentorId = data.mentorId;
+        }
       }
     }
 

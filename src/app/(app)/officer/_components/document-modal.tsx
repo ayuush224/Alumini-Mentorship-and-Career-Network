@@ -42,10 +42,22 @@ export function DocumentModal({
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
   };
 
+  const isSafeHttpUrl = (url?: string): boolean => {
+    if (!url) return false;
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === "https:" || parsed.protocol === "http:";
+    } catch {
+      return false;
+    }
+  };
+
   const isImageDoc = (doc: VerificationDocumentItem) => {
+    if (doc.contentType === "image/svg+xml") return false;
+    if (doc.fileName && /\.svg$/i.test(doc.fileName)) return false;
     if (doc.contentType && doc.contentType.startsWith("image/")) return true;
-    if (doc.fileName && /\.(png|jpe?g|webp|gif|svg)$/i.test(doc.fileName)) return true;
-    if (doc.fileUrl && doc.fileUrl.startsWith("data:image/")) return true;
+    if (doc.fileName && /\.(png|jpe?g|webp|gif)$/i.test(doc.fileName)) return true;
+    if (doc.fileUrl && /^data:image\/(png|jpe?g|webp|gif);/i.test(doc.fileUrl)) return true;
     return false;
   };
 
@@ -182,18 +194,24 @@ export function DocumentModal({
                         </div>
                       </div>
 
-                      <a
-                        href={doc.fileUrl}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className="px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-medium transition-colors flex items-center justify-center gap-1.5 shrink-0 shadow-2xs"
-                      >
-                        <span>View Document</span>
-                        <ExternalLink className="w-3.5 h-3.5 text-stone-300" />
-                      </a>
+                      {isSafeHttpUrl(doc.fileUrl) ? (
+                        <a
+                          href={doc.fileUrl}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-medium transition-colors flex items-center justify-center gap-1.5 shrink-0 shadow-2xs"
+                        >
+                          <span>View Document</span>
+                          <ExternalLink className="w-3.5 h-3.5 text-stone-300" />
+                        </a>
+                      ) : (
+                        <span className="px-3 py-1.5 rounded-xl bg-stone-100 text-stone-500 text-xs font-medium shrink-0">
+                          Unavailable URL
+                        </span>
+                      )}
                     </div>
 
-                    {isLiveFaceCapture && isImage && (
+                    {isLiveFaceCapture && isImage && (isSafeHttpUrl(doc.fileUrl) || /^data:image\/(png|jpe?g|webp|gif);/i.test(doc.fileUrl)) && (
                       <div className="rounded-lg border border-emerald-200/80 bg-emerald-50/40 p-2.5 flex items-center gap-3">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img

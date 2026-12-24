@@ -214,7 +214,7 @@ To adhere strictly to production operability standards, **cache intervals, timeo
 
 ## 5. Resilience & Design Summary
 
-- **Redis Timeout & Circuit Breaker (`src/lib/redis.ts`):** Uses `1200ms` default `REDIS_NETWORK_TIMEOUT_MS` and trips a 5-minute (`300s`) circuit breaker after 2 consecutive failures, falling back seamlessly to process-local maps (`memoryStore`, `memoryRateLimits`, `memoryLocks`) and MongoDB (`AuthRateLimit`, `AuthEmailOtp`) without crashing endpoints.
+- **Redis Timeout & Circuit Breaker (`src/lib/redis.ts`):** Uses `1200ms` default `REDIS_NETWORK_TIMEOUT_MS` and trips a 1-minute (`60s`) circuit breaker after 2 consecutive failures, falling back seamlessly to process-local maps (`memoryStore`, `memoryRateLimits`, `memoryLocks`) and MongoDB (`AuthRateLimit`, `AuthEmailOtp`) without crashing endpoints.
 - **Typography & Rendering (`layout.tsx`, `loading.tsx`, `next.config.ts`):** `Plus Jakarta Sans`, `Newsreader`, and `JetBrains Mono` load via `next/font/google` (`swap`), `staleTimes` (`dynamic: 180`, `static: 300`) caches client navigation, and `src/app/(app)/loading.tsx` provides shell-matched loading feedback.
 - **LocalStorage Drafts:** Preserves unsent intro notes (`alma_draft_intro_*`), chat drafts (`alma_chat_draft_*`), and recently viewed mentors (`alma_recently_viewed_mentors`) with `0` server roundtrips.
 

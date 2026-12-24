@@ -423,60 +423,6 @@ export async function votePollAction(
       return { success: false, error: "Invalid broadcast ID." };
     }
 
-    const broadcastDoc = await Broadcast.findById(broadcastId);
-    if (!broadcastDoc || !broadcastDoc.poll) {
-      return { success: false, error: "Poll not found." };
-    }
-
-    const mentorId = String(broadcastDoc.mentorId);
-
-    // Verify student holds an active mentorship pairing with this mentor
-    const activeMentorship = await Mentorship.findOne({
-      mentorId,
-      studentId,
-      status: "active",
-      isDeleted: { $ne: true },
-    }).lean();
-
-    if (!activeMentorship) {
-      return { success: false, error: "Forbidden: Only active mentees can vote in this poll." };
-    }
-
-    // Verify poll is not closed
-    if (broadcastDoc.poll.isClosed) {
-      return { success: false, error: "This poll has ended and is closed for responses." };
-    }
-
-    // Verify option exists
-    const targetOption = broadcastDoc.poll.options.find((o) => o.id === optionId);
-    if (!targetOption) {
-      return { success: false, error: "Invalid option selected." };
-    }
-
-    const allowMultiple = Boolean(broadcastDoc.poll.allowMultipleAnswers);
-    const existingVote = broadcastDoc.poll.votes.find((v) => String(v.studentId) === studentId);
-    let updatedOptionIds: string[] = [];
-
-    if (!existingVote) {
-      updatedOptionIds = [optionId];
-    } else if (allowMultiple) {
-      if (existingVote.optionIds.includes(optionId)) {
-        // Toggle off
-        updatedOptionIds = existingVote.optionIds.filter((id) => id !== optionId);
-      } else {
-        // Add option
-        updatedOptionIds = [...existingVote.optionIds, optionId];
-      }
-    } else {
-      if (existingVote.optionIds.includes(optionId)) {
-        // Deselect single choice
-        updatedOptionIds = [];
-      } else {
-        // Switch choice
-        updatedOptionIds = [optionId];
-      }
-    }
-
     // Concurrency-safe updates serialized per (broadcast, student) vote
     const voteLockKey = `poll:${broadcastId}:${studentId}`;
     const lockToken = await acquireMentorLock(voteLockKey, studentId);
@@ -484,7 +430,62 @@ export async function votePollAction(
       return { success: false, error: "Your vote is being processed. Please try again in a moment." };
     }
 
+    let mentorId = "";
     try {
+      const broadcastDoc = await Broadcast.findById(broadcastId);
+      if (!broadcastDoc || !broadcastDoc.poll) {
+        return { success: false, error: "Poll not found." };
+      }
+
+      mentorId = String(broadcastDoc.mentorId);
+
+      // Verify student holds an active mentorship pairing with this mentor
+      const activeMentorship = await Mentorship.findOne({
+        mentorId,
+        studentId,
+        status: "active",
+        isDeleted: { $ne: true },
+      }).lean();
+
+      if (!activeMentorship) {
+        return { success: false, error: "Forbidden: Only active mentees can vote in this poll." };
+      }
+
+      // Verify poll is not closed
+      if (broadcastDoc.poll.isClosed) {
+        return { success: false, error: "This poll has ended and is closed for responses." };
+      }
+
+      // Verify option exists
+      const targetOption = broadcastDoc.poll.options.find((o) => o.id === optionId);
+      if (!targetOption) {
+        return { success: false, error: "Invalid option selected." };
+      }
+
+      const allowMultiple = Boolean(broadcastDoc.poll.allowMultipleAnswers);
+      const existingVote = broadcastDoc.poll.votes.find((v) => String(v.studentId) === studentId);
+      let updatedOptionIds: string[] = [];
+
+      if (!existingVote) {
+        updatedOptionIds = [optionId];
+      } else if (allowMultiple) {
+        if (existingVote.optionIds.includes(optionId)) {
+          // Toggle off
+          updatedOptionIds = existingVote.optionIds.filter((id) => id !== optionId);
+        } else {
+          // Add option
+          updatedOptionIds = [...existingVote.optionIds, optionId];
+        }
+      } else {
+        if (existingVote.optionIds.includes(optionId)) {
+          // Deselect single choice
+          updatedOptionIds = [];
+        } else {
+          // Switch choice
+          updatedOptionIds = [optionId];
+        }
+      }
+
       // 1. Pull previous vote record
       await Broadcast.updateOne(
         { _id: broadcastId, "poll.isClosed": { $ne: true } },

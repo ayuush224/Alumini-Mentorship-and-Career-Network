@@ -126,6 +126,13 @@ export const GrievanceSchema = new Schema<IGrievance>(
 
 GrievanceSchema.index({ reporterId: 1, status: 1, createdAt: -1 });
 GrievanceSchema.index({ institutionId: 1, status: 1, updatedAt: -1 });
+GrievanceSchema.index(
+  { reporterId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: { $in: ["open", "under_review"] } },
+  }
+);
 
 export const Grievance: Model<IGrievance> =
   mongoose.models.Grievance ||
