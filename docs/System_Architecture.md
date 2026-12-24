@@ -251,7 +251,7 @@ Historical task records are never auto-purged from MongoDB. Missed tasks can be 
 
 **Decision:** Multi-Mentee Announcements and Embedded Real-Time Single/Multi-Choice Polls.
 
-Mentors can broadcast updates (`Broadcast` collection in `src/lib/models/Broadcast.ts`) to all active mentees simultaneously (`mentor-broadcast-${mentorId}`) and initiate interactive polls (manual close via `poll.isClosed`, optional `showVotersToMentees`). Poll votes are stored inside `Broadcast.poll.votes[]` and updated atomically per `studentId` via MongoDB `$pull`/`$push` operations rather than a separate vote collection.
+Mentors can broadcast updates (`Broadcast` collection in `src/lib/models/Broadcast.ts`) to all active mentees simultaneously (`private-mentor-broadcast-${mentorId}`) and initiate interactive polls (manual close via `poll.isClosed`, optional `showVotersToMentees`). Poll votes are stored inside `Broadcast.poll.votes[]` and updated atomically per `studentId` via MongoDB `$pull`/`$push` operations rather than a separate vote collection.
 
 ------------------------------------------------------------------------
 
@@ -855,7 +855,7 @@ Student / Mentor / Officer / Admin (Browser)
          • private-chat-{mentorshipId}
          • private-support-{ticketId}
          • private-admin-ops
-         • mentor-broadcast-{mentorId} (cohort broadcasts & polls)
+         • private-mentor-broadcast-{mentorId} (auth'd cohort broadcasts & polls)
 ```
 
 Binary file downloads proxy through `GET /api/v1/chat/download` with authenticated access checks. Direct personal emails and phone numbers are never exposed inside student-facing chat payloads.
@@ -1208,7 +1208,7 @@ Secrets shall:
 
 ## ADR-05 --- Pusher Channels for Realtime Messaging & Support
 
-**Decision:** Managed Pusher Channels (`pusher` / `pusher-js`) authenticated via `POST /api/pusher/auth`, replacing an app-hosted Socket.IO server (`private-chat-{mentorshipId}`, `private-support-{ticketId}`, `private-admin-ops`, `mentor-broadcast-{mentorId}`).
+**Decision:** Managed Pusher Channels (`pusher` / `pusher-js`) authenticated via `POST /api/pusher/auth`, replacing an app-hosted Socket.IO server (`private-chat-{mentorshipId}`, `private-mentor-broadcast-{mentorId}`, `private-support-{ticketId}`, `private-admin-ops`).
 
 **Consequence:** Serverless Next.js routes on Vercel remain stateless while supporting real-time 1-on-1 chat, polls, and admin-officer support threads.
 

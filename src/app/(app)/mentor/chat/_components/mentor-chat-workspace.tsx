@@ -27,7 +27,12 @@ import {
   deleteMessageAction,
   ChatMessageItem,
 } from "@/actions/chat";
-import { getPusherClient } from "@/lib/pusher-client";
+import {
+  acquirePusherChannel,
+  attachPrivateChannelAuthRetry,
+  bindPusherConnectionState,
+  releasePusherChannel,
+} from "@/lib/pusher-client";
 import { compressChatImageFile } from "@/lib/client-image-compression";
 import { ChatImageCropModal } from "@/components/shared/chat-image-crop-modal";
 import {
@@ -63,6 +68,8 @@ interface MentorChatWorkspaceProps {
   currentUserId: string;
   initialSelectedMentorshipId?: string;
   initialSelectedStudentId?: string;
+  initialSelectedMessages?: ChatMessageItem[];
+  initialSelectedMessagesMentorshipId?: string;
   initialOfficerBroadcasts?: OfficerBroadcastItem[];
   compactDrawer?: boolean;
 }
@@ -72,6 +79,8 @@ export function MentorChatWorkspace({
   currentUserId,
   initialSelectedMentorshipId,
   initialSelectedStudentId,
+  initialSelectedMessages,
+  initialSelectedMessagesMentorshipId,
   initialOfficerBroadcasts,
   compactDrawer = false,
 }: MentorChatWorkspaceProps) {
@@ -136,11 +145,28 @@ export function MentorChatWorkspace({
     setOfficerBroadcasts(initialOfficerBroadcasts ?? []);
   }, [initialOfficerBroadcasts]);
   const unreadAnnouncementCount = countUnreadAnnouncements(officerBroadcasts);
-  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
+  const [messages, setMessages] = useState<ChatMessageItem[]>(() => {
+    if (
+      initialSelectedMessages &&
+      selectedMentee &&
+      initialSelectedMessagesMentorshipId === selectedMentee.mentorshipId
+    ) {
+      return initialSelectedMessages;
+    }
+    return [];
+  });
+  const seededMentorshipIdRef = useRef<string | null>(
+    initialSelectedMessages && initialSelectedMessagesMentorshipId
+      ? initialSelectedMessagesMentorshipId
+      : null
+  );
   const [inputValue, setInputValue] = useState("");
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [isSending, setIsSending] = useState(false);
-  const [isConnected, setIsConnected] = useState(false);
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [channelSubscribed, setChannelSubscribed] = useState(false);
+  const [isTerminated, setIsTerminated] = useState(false);
+  const isConnected = socketConnected && channelSubscribed;
 
   // Edit and Delete States
   const [editingMessage, setEditingMessage] = useState<{ id: string; text: string } | null>(null);
@@ -193,14 +219,26 @@ export function MentorChatWorkspace({
     }
   };
 
-  // Load message history when selectedMentee changes
+  // Load message history when selectedMentee changes (skips redundant fetch if pre-seeded by drawer)
   useEffect(() => {
     if (!selectedMentee) return;
+    setIsTerminated(false);
+    setPendingAttachment(null);
+    setEditingMessage(null);
+
+    if (
+      seededMentorshipIdRef.current &&
+      seededMentorshipIdRef.current === selectedMentee.mentorshipId &&
+      initialSelectedMessages
+    ) {
+      seededMentorshipIdRef.current = null;
+      setMessages(initialSelectedMessages);
+      setIsLoadingMessages(false);
+      return;
+    }
 
     let isMounted = true;
     setIsLoadingMessages(true);
-    setPendingAttachment(null);
-    setEditingMessage(null);
 
     fetchMessagesAction(selectedMentee.mentorshipId)
       .then((res) => {
@@ -222,42 +260,59 @@ export function MentorChatWorkspace({
     };
   }, [selectedMentee?.mentorshipId]);
 
-  // PUSHER REAL-TIME WEBSOCKET SUBSCRIPTION & MEMORY LEAK CLEANUP
+  // Track global Pusher socket connectivity
   useEffect(() => {
-    if (!selectedMentee) return;
+    return bindPusherConnectionState((state) => {
+      setSocketConnected(state === "connected");
+    });
+  }, []);
 
-    const mentorshipId = selectedMentee.mentorshipId;
-    const channelName = `private-chat-${mentorshipId}`;
-    const pusher = getPusherClient();
-
-    if (!pusher) {
-      setIsConnected(false);
+  // PUSHER REAL-TIME WEBSOCKET SUBSCRIPTION (ref-counted, safe teardown, auth retry)
+  useEffect(() => {
+    if (!selectedMentee) {
+      setChannelSubscribed(false);
       return;
     }
 
-    // Subscribe to private channel
-    const channel = pusher.subscribe(channelName);
+    const mentorshipId = selectedMentee.mentorshipId;
+    const channelName = `private-chat-${mentorshipId}`;
+    const acquired = acquirePusherChannel(channelName);
 
-    channel.bind("pusher:subscription_succeeded", () => {
-      setIsConnected(true);
-    });
+    if (!acquired) {
+      setChannelSubscribed(false);
+      return;
+    }
 
-    channel.bind("pusher:subscription_error", () => {
-      setIsConnected(false);
-    });
+    let activeChannel = acquired.channel;
 
-    // Listen for new-message broadcast
-    channel.bind("new-message", (incoming: ChatMessageItem) => {
+    const handleNewMessage = (incoming: ChatMessageItem) => {
       setMessages((prev) => {
-        // Prevent duplicate append if message was optimistically added
         if (prev.some((m) => m.id === incoming.id)) {
           return prev;
         }
+        if (incoming.senderId === currentUserId) {
+          const tempIdx = prev.findIndex(
+            (m) =>
+              m.id.startsWith("temp-") &&
+              (m.content || "") === (incoming.content || "") &&
+              (m.fileName || "") === (incoming.fileName || "")
+          );
+          if (tempIdx !== -1) {
+            return prev.map((m, idx) =>
+              idx === tempIdx ? { ...incoming, isUploading: false } : m
+            );
+          }
+        }
         return [...prev, incoming];
       });
-    });
+    };
 
-    channel.bind("message-edited", (payload: { messageId: string; content: string; isEdited: boolean; editedAt: string }) => {
+    const handleMessageEdited = (payload: {
+      messageId: string;
+      content: string;
+      isEdited: boolean;
+      editedAt: string;
+    }) => {
       setMessages((prev) =>
         prev.map((m) =>
           m.id === payload.messageId
@@ -265,9 +320,13 @@ export function MentorChatWorkspace({
             : m
         )
       );
-    });
+    };
 
-    channel.bind("message-deleted", (payload: { messageId: string; isDeleted: boolean; deletedAt: string }) => {
+    const handleMessageDeleted = (payload: {
+      messageId: string;
+      isDeleted: boolean;
+      deletedAt: string;
+    }) => {
       setMessages((prev) =>
         prev.map((m) =>
           m.id === payload.messageId
@@ -282,24 +341,57 @@ export function MentorChatWorkspace({
             : m
         )
       );
+    };
+
+    const handleTerminated = () => {
+      setIsTerminated(true);
+      showToast({
+        variant: "info",
+        message: "This mentorship has ended. Messaging is now read-only.",
+      });
+    };
+
+    const bindHandlers = (ch: typeof activeChannel) => {
+      ch.bind("new-message", handleNewMessage);
+      ch.bind("message-edited", handleMessageEdited);
+      ch.bind("message-deleted", handleMessageDeleted);
+      ch.bind("mentorship-terminated", handleTerminated);
+    };
+
+    const unbindHandlers = (ch: typeof activeChannel) => {
+      ch.unbind("new-message", handleNewMessage);
+      ch.unbind("message-edited", handleMessageEdited);
+      ch.unbind("message-deleted", handleMessageDeleted);
+      ch.unbind("mentorship-terminated", handleTerminated);
+    };
+
+    bindHandlers(activeChannel);
+    const cleanupRetry = attachPrivateChannelAuthRetry(activeChannel, channelName, {
+      onStatusChange: (subscribed) => setChannelSubscribed(subscribed),
+      onResubscribe: (nextChannel) => {
+        unbindHandlers(activeChannel);
+        activeChannel = nextChannel;
+        bindHandlers(activeChannel);
+      },
     });
 
-    // MEMORY LEAK PREVENTION: Cleanup subscription on unmount or mentorshipId switch
     return () => {
-      channel.unbind_all();
-      pusher.unsubscribe(channelName);
-      setIsConnected(false);
+      cleanupRetry();
+      unbindHandlers(activeChannel);
+      releasePusherChannel(channelName);
+      setChannelSubscribed(false);
     };
-  }, [selectedMentee?.mentorshipId]);
+  }, [selectedMentee?.mentorshipId, currentUserId]);
 
-  // AUTO-SYNC POLLING FALLBACK (Ensures instant sync when websocket is offline)
+  // VISIBILITY- & CHANNEL-AWARE AUTO-SYNC POLLING FALLBACK
   useEffect(() => {
-    if (!selectedMentee) return;
+    if (!selectedMentee || activeChannel !== "mentee" || isTerminated) return;
     const mentorshipId = selectedMentee.mentorshipId;
     let isMounted = true;
-    const pollInterval = isConnected ? 12000 : 3500;
+    const pollInterval = isConnected ? 25000 : 4000;
 
-    const interval = setInterval(() => {
+    const runSync = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       fetchMessagesAction(mentorshipId)
         .then((res) => {
           if (isMounted && res.success && res.messages) {
@@ -308,13 +400,20 @@ export function MentorChatWorkspace({
           }
         })
         .catch(() => {});
-    }, pollInterval);
+    };
+
+    const interval = setInterval(runSync, pollInterval);
+    const handleVisibility = () => {
+      if (!document.hidden) runSync();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       isMounted = false;
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [selectedMentee?.mentorshipId, isConnected]);
+  }, [selectedMentee?.mentorshipId, isConnected, activeChannel, isTerminated]);
 
   // FILE ATTACHMENT SELECTION (Local first, upload on send)
   const stageAttachmentFile = (file: File) => {
@@ -411,7 +510,7 @@ export function MentorChatWorkspace({
   // OPTIMISTIC MESSAGE TRANSMISSION + WHATSAPP-STYLE UPLOAD
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!selectedMentee || isSending) return;
+    if (!selectedMentee || isSending || isTerminated) return;
 
     const content = inputValue.trim();
 
@@ -513,11 +612,14 @@ export function MentorChatWorkspace({
       });
 
       if (res.success && res.message) {
-        // Replace temporary optimistic message with authoritative MongoDB document
+        // Reconcile optimistic message safely even if Pusher delivered the authoritative message first
         const authoritative = res.message;
-        setMessages((prev) =>
-          prev.map((m) => (m.id === tempId ? { ...authoritative, isUploading: false } : m))
-        );
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === authoritative.id)) {
+            return prev.filter((m) => m.id !== tempId);
+          }
+          return prev.map((m) => (m.id === tempId ? { ...authoritative, isUploading: false } : m));
+        });
       } else {
         // Rollback on server failure
         setMessages((prev) => prev.filter((m) => m.id !== tempId));
@@ -986,21 +1088,27 @@ export function MentorChatWorkspace({
                 onFileDropped={stageAttachmentFile}
               />
 
-              <ChatComposerBar
-                value={inputValue}
-                onChange={handleInputChange}
-                onSubmit={handleSendMessage}
-                placeholder={`Message ${selectedMentee.name}...`}
-                isSending={isSending}
-                editingMessage={editingMessage}
-                onCancelEdit={handleCancelEdit}
-                pendingAttachment={pendingAttachment}
-                onRemoveAttachment={() => setPendingAttachment(null)}
-                onOpenCropModal={() => setShowCropModal(true)}
-                onFileSelect={handleFileSelect}
-                actionError={null}
-                onDismissError={() => {}}
-              />
+              {isTerminated ? (
+                <div className="px-4 py-3 bg-[#FAF4EC] border-t border-[#E6DDD0] text-xs text-body text-center">
+                  This mentorship has ended. Conversation history is read-only.
+                </div>
+              ) : (
+                <ChatComposerBar
+                  value={inputValue}
+                  onChange={handleInputChange}
+                  onSubmit={handleSendMessage}
+                  placeholder={`Message ${selectedMentee.name}...`}
+                  isSending={isSending}
+                  editingMessage={editingMessage}
+                  onCancelEdit={handleCancelEdit}
+                  pendingAttachment={pendingAttachment}
+                  onRemoveAttachment={() => setPendingAttachment(null)}
+                  onOpenCropModal={() => setShowCropModal(true)}
+                  onFileSelect={handleFileSelect}
+                  actionError={null}
+                  onDismissError={() => {}}
+                />
+              )}
 
               <ChatImageCropModal
                 isOpen={showCropModal}

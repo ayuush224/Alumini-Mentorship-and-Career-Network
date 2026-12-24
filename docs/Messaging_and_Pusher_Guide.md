@@ -16,7 +16,7 @@ A complete technical walkthrough of how **Pusher WebSockets**, **1-on-1 Mentorsh
 3. **Instant UI Updates Without Hammering MongoDB**: Messages, edits, deletions, announcements, and poll vote bars update live across clients without polling the database every second.
 4. **Resilient Fallback Mode**:
    - If Pusher keys are not configured, `getPusherServer()` logs mock broadcasts cleanly instead of throwing errors.
-   - Client components automatically fall back to timed background polling (`3.5s` offline / `12s` connected in 1-on-1 chat; `10s` in broadcast feeds).
+   - Client components automatically fall back to visibility-aware background polling (`4s` offline / `25s` connected in 1-on-1 chat, paused when tab is hidden or on non-mentee tabs; `10s` offline / `25s` connected in broadcast feeds).
 
 ---
 
@@ -27,8 +27,8 @@ A complete technical walkthrough of how **Pusher WebSockets**, **1-on-1 Mentorsh
 | **Chat Models** | [`src/lib/models/Communication.ts`](../src/lib/models/Communication.ts) | `Message` and `SharedNote` Mongoose schemas & indexes |
 | **Broadcast Models** | [`src/lib/models/Broadcast.ts`](../src/lib/models/Broadcast.ts) | `Broadcast`, `Poll`, `PollOption`, and `PollVote` schemas |
 | **Pusher Server** | [`src/lib/pusher-server.ts`](../src/lib/pusher-server.ts) | Singleton server SDK, `broadcastMessage()`, `broadcastToMentorChannel()`, `broadcastSupportEvent()`, `broadcastAdminOpsEvent()` |
-| **Pusher Client** | [`src/lib/pusher-client.ts`](../src/lib/pusher-client.ts) | Browser singleton `PusherClient` configured with `authEndpoint: "/api/pusher/auth"` |
-| **Channel Auth API** | [`src/app/api/pusher/auth/route.ts`](../src/app/api/pusher/auth/route.ts) | Verifies JWT + live DB user (`isDeleted`/`isSuspended`/`terminationStatus`), then authorizes `private-chat-<id>`, `private-support-<ticketId>`, and `private-admin-ops` |
+| **Pusher Client** | [`src/lib/pusher-client.ts`](../src/lib/pusher-client.ts) | Browser singleton `PusherClient` (`authEndpoint: "/api/pusher/auth"`) with ref-counted `acquirePusherChannel` / `releasePusherChannel`, `bindPusherConnectionState`, `attachPrivateChannelAuthRetry` (single-flight `401` refresh + bounded backoff), and `disconnectPusherClient()` |
+| **Channel Auth API** | [`src/app/api/pusher/auth/route.ts`](../src/app/api/pusher/auth/route.ts) | Verifies JWT + live DB user (`isDeleted`/`isSuspended`/`terminationStatus`), applies outer IP + per-user rate limits, then authorizes `private-chat-<id>`, `private-mentor-broadcast-<mentorId>`, `private-support-<ticketId>`, and `private-admin-ops` |
 | **Chat Actions & Drawer** | [`src/actions/chat.ts`](../src/actions/chat.ts) & [`chat-drawer.tsx`](../src/components/shared/chat-drawer.tsx) | Upload, send, fetch, edit, delete messages, shared notes, and `loadChatDrawerDataAction()` / `ChatDrawerProvider` |
 | **Shared Chat UI** | [`chat-thread-viewport.tsx`](../src/components/shared/chat-thread-viewport.tsx), [`chat-composer-bar.tsx`](../src/components/shared/chat-composer-bar.tsx), [`chat-image-crop-modal.tsx`](../src/components/shared/chat-image-crop-modal.tsx) | Reusable message viewport, composer/attachment bar, and image cropper |
 | **Broadcast Actions** | [`src/actions/broadcast.ts`](../src/actions/broadcast.ts) | Publish broadcasts/polls, serialize feed, atomic poll voting, close/delete |
@@ -137,17 +137,17 @@ sequenceDiagram
   1. **`private-chat-<mentorshipId>`:** Verifies `Mentorship.status === "active"` and confirms caller is strictly `studentId` (with `isStudentRole`) or `mentorId` (with `isMentorRole`).
   2. **`private-support-<ticketId>`:** Authorizes `isAdminRole` or the owning `isOfficerRole` creator of the `SupportTicket`.
   3. **`private-admin-ops`:** Authorizes strictly `isAdminRole` for platform operations alerts and ticket updates.
-- Subscriptions bind live handlers (`new-message`, `message-edited`, `message-deleted`) and call `channel.unbind_all()` + `pusher.unsubscribe(channelName)` on unmount/mentee switch to prevent memory leaks.
+- Subscriptions bind live handlers (`new-message`, `message-edited`, `message-deleted`, `mentorship-terminated`) via ref-counted `acquirePusherChannel()` / `releasePusherChannel()` and unbind only their own handler refs on unmount/switch so sibling listeners stay intact. `attachPrivateChannelAuthRetry()` performs a single-flight `POST /api/v1/auth/refresh` on `401`, never retries `403`, and backs off on `429`/`5xx`/network errors.
 
 #### Step 3: Sending Text & File Attachments (Optimistic UI)
 1. **Local Staging**: When a user picks a file (`<= 10 MB`), an image preview is shown locally first. Images can optionally be cropped via `ChatImageCropModal` and are automatically compressed in the browser by `compressChatImageFile()` before upload.
 2. **Optimistic Message**: Clicking **Send** inserts a temporary message (`id: "temp-<timestamp>"`, `isUploading: true` if a file is attached) directly into React state and clears the input & `localStorage` draft.
 3. **Cloudinary Upload**: If an attachment is present, `uploadChatAttachmentAction(mentorshipId, formData)` ([`src/actions/chat.ts`](../src/actions/chat.ts)) verifies active mentorship membership and streams the buffer to Cloudinary folder `alma_chat_attachments` via `uploadChatAttachmentToCloudinary()`.
-4. **DB Persistence + Broadcast**: `sendMessageAction(mentorshipId, content, { fileAttachment })` saves the authoritative `Message` document in MongoDB and calls `broadcastMessage(mentorshipId, "new-message", serializedMessage)`.
+4. **DB Persistence + Broadcast**: `sendMessageAction(mentorshipId, content, { fileAttachment })` saves the authoritative `Message` document in MongoDB and schedules `broadcastMessage(mentorshipId, "new-message", serializedMessage)` via Next.js `after()` (non-blocking for the sender).
 5. **Reconciliation & Deduplication**:
-   - The sender swaps `temp-...` for the authoritative server `Message`.
-   - Incoming `new-message` Pusher events check `if (prev.some((m) => m.id === incoming.id))` so the sender never renders a duplicate bubble.
-   - Background fallback polling (`3.5s` offline / `12s` connected) uses `mergePolledMessages()` ([`src/lib/utils/realtime-sync.ts`](../src/lib/utils/realtime-sync.ts)) to sync edits and deletions when offline while preserving in-flight `temp-...` attachments.
+   - The sender reconciles `temp-...` against the authoritative server `Message` (dropping `temp-...` if Pusher delivered `authoritative.id` first).
+   - Incoming `new-message` Pusher events deduplicate by `incoming.id` and replace matching in-flight `temp-...` entries from the same sender so duplicate bubbles never appear.
+   - Visibility-aware background fallback polling (`4s` offline / `25s` connected, paused while hidden or outside the `mentee` channel) uses `mergePolledMessages()` ([`src/lib/utils/realtime-sync.ts`](../src/lib/utils/realtime-sync.ts)) to sync edits and deletions when offline while preserving in-flight `temp-...` attachments.
    - If the upload or DB save fails, the optimistic bubble is rolled back cleanly.
 
 #### Step 4: Viewing & Downloading Attachments
@@ -164,13 +164,13 @@ sequenceDiagram
   - Broadcasts **`message-deleted`** so both views replace the message body with a deleted-message tombstone while preserving timeline chronology.
 
 #### Step 6: Mentorship Termination Broadcast
-- If either participant terminates the pairing via `terminateMentorshipAction()` ([`src/actions/mentorship.ts`](../src/actions/mentorship.ts)), the backend triggers **`mentorship-terminated`** on `private-chat-${mentorshipId}`, locking/closing active chat sessions.
+- If either participant terminates the pairing via `terminateMentorshipAction()` ([`src/actions/mentorship.ts`](../src/actions/mentorship.ts)), the backend triggers **`mentorship-terminated`** on `private-chat-${mentorshipId}`. Both `MentorChatWorkspace` and `StudentChatView` listen for this event, notify the user, stop polling, and lock the composer read-only.
 
 ---
 
 ## 5. End-to-End Flow 2: Mentor Broadcasting & Interactive Polls
 
-Broadcasting provides a **one-to-many** announcement and polling stream from a mentor to all of their active mentees on channel **`mentor-broadcast-${mentorId}`**.
+Broadcasting provides a **one-to-many** announcement and polling stream from a mentor to all of their active mentees on authenticated private channel **`private-mentor-broadcast-${mentorId}`** (authorized by `/api/pusher/auth` for the owning verified mentor or students with an active `Mentorship`).
 
 ```mermaid
 sequenceDiagram
@@ -178,17 +178,17 @@ sequenceDiagram
     participant S as "Active Mentees (StudentBroadcastFeed)"
     participant Act as "Server Actions (broadcast.ts)"
     participant DB as "MongoDB (Broadcast + AuditLog)"
-    participant Push as "Pusher (mentor-broadcast-{mentorId})"
+    participant Push as "Pusher (private-mentor-broadcast-{mentorId})"
 
     M->>Act: "createBroadcastAction({ content, poll })"
     Act->>DB: "Broadcast.create(...) + AuditLog.create(...)"
-    Act->>Push: "trigger(mentor-broadcast-{id}, new-broadcast)"
+    Act->>Push: "trigger(private-mentor-broadcast-{id}, new-broadcast)"
     Push-->>M: "Prepend broadcast card"
     Push-->>S: "Prepend broadcast card live"
 
     S->>Act: "votePollAction(broadcastId, optionId)"
     Act->>DB: "$pull previous vote -> $push updated vote"
-    Act->>Push: "trigger(mentor-broadcast-{id}, poll-updated)"
+    Act->>Push: "trigger(private-mentor-broadcast-{id}, poll-updated)"
     Push-->>M: "Update vote counts & percentages live"
     Push-->>S: "Update vote counts & percentages live"
 ```
@@ -201,7 +201,7 @@ sequenceDiagram
    - Voter identities (`votersByOption`) are populated **only** for the mentor or when `poll.showVotersToMentees === true`.
 2. **Creating Announcements & Polls (`createBroadcastAction`, [`src/actions/broadcast.ts`](../src/actions/broadcast.ts))**:
    - Mentors toggle Broadcast mode inside `MentorChatWorkspace` → `MentorBroadcastFeed` ([`mentor-broadcast-feed.tsx`](../src/app/(app)/mentor/chat/_components/mentor-broadcast-feed.tsx)), where they can post text announcements or open `CreatePollModal` (2 to 8 options, single/multi-choice toggle, voter visibility toggle; `CreatePollModal` isolates its form-reset effect to `isOpen` transitions so background polling never clears typed inputs).
-   - Server writes the `Broadcast` doc, records a `MENTOR_BROADCAST_CREATED` `AuditLog` entry, and triggers **`new-broadcast`** on `mentor-broadcast-${mentorId}`.
+   - Server writes the `Broadcast` doc, records a `MENTOR_BROADCAST_CREATED` `AuditLog` entry, and triggers **`new-broadcast`** on `private-mentor-broadcast-${mentorId}`.
 3. **Concurrency-Safe Atomic Voting (`votePollAction`, [`src/actions/broadcast.ts`](../src/actions/broadcast.ts))**:
    - Confirms caller is an active mentee of `broadcastDoc.mentorId` and `!broadcastDoc.poll.isClosed`.
    - Computes `updatedOptionIds` (adds/removes options when `allowMultipleAnswers` is enabled; switches or clears choice in single-choice mode).
@@ -211,7 +211,7 @@ sequenceDiagram
    - Reloads the document, serializes fresh totals, and triggers **`poll-updated`** so `MentorBroadcastFeed` and every `StudentBroadcastFeed` update live.
 4. **Closing & Deleting (`closePollAction`, `deleteBroadcastAction`)**:
    - Owning mentor can lock voting (`poll.isClosed = true` → triggers **`poll-closed`**) or permanently remove a broadcast (`Broadcast.findByIdAndDelete` → triggers **`broadcast-deleted`**).
-   - Both `MentorBroadcastFeed` and `StudentBroadcastFeed` also run a `10s` polling fallback interval guarded by `areBroadcastListsEqual()` so unchanged polls avoid unnecessary re-renders while staying eventually consistent if a client's WebSocket drops.
+   - Both `MentorBroadcastFeed` and `StudentBroadcastFeed` also run a visibility-aware polling fallback interval (`10s` offline / `25s` connected) guarded by `areBroadcastListsEqual()` so unchanged polls avoid unnecessary re-renders while staying eventually consistent if a client's WebSocket drops.
 
 ---
 

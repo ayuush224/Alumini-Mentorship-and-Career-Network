@@ -952,7 +952,7 @@ A sender shall be allowed to delete their sent message. Deletions shall be soft 
 
 ### FR-M9-10 --- Mentor Broadcast Announcements
 
-Mentors shall be able to broadcast announcements simultaneously to active mentees (`Broadcast` collection, delivered on `mentor-broadcast-${mentorId}`).
+Mentors shall be able to broadcast announcements simultaneously to active mentees (`Broadcast` collection, delivered on authenticated `private-mentor-broadcast-${mentorId}`).
 
 ### FR-M9-11 --- Interactive Community Polls & Ballot Integrity
 

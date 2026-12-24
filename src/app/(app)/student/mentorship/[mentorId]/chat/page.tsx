@@ -26,13 +26,14 @@ export default async function StudentChatPage({ params }: StudentChatPageProps) 
   if (!mongoose.Types.ObjectId.isValid(mentorId)) {
     notFound();
   }
-  await connectDB();
 
   const session = await verifySessionUser();
   if (!session || !isStudentRole(session.role)) {
     redirect(`/api/v1/auth/clear-session?next=${encodeURIComponent(`/student/mentorship/${mentorId}/chat`)}`);
   }
   const studentId = session.userId;
+
+  await connectDB();
 
   // Step 4 Verification: Ensure active mentorship contract exists between this student and mentorId
   const mentorship = await Mentorship.findOne({
@@ -46,11 +47,15 @@ export default async function StudentChatPage({ params }: StudentChatPageProps) 
     redirect("/student/mentorship");
   }
 
-  // Fetch mentor user, profile details, and official officer announcements
-  const [mentorUser, mp, officerBroadcastsRes] = await Promise.all([
+  // Fetch mentor user, profile details, official officer announcements, and recent messages in parallel
+  const [mentorUser, mp, officerBroadcastsRes, rawMessages] = await Promise.all([
     User.findById(mentorId).lean(),
     MentorProfile.findOne({ userId: mentorId }).lean(),
     getOfficerBroadcastsForRecipient(),
+    Message.find({ mentorshipId: mentorship._id })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean(),
   ]);
 
   if (!mentorUser) {
@@ -66,12 +71,6 @@ export default async function StudentChatPage({ params }: StudentChatPageProps) 
     role: mp?.jobTitle || (embeddedMp.jobTitle as string) || "Alumni Mentor",
     avatarUrl: mp?.avatarUrl || (embeddedMp.avatarUrl as string | undefined),
   };
-
-  // Fetch initial message history
-  const rawMessages = await Message.find({ mentorshipId: mentorship._id })
-    .sort({ createdAt: -1 })
-    .limit(50)
-    .lean();
 
   const initialMessages = rawMessages.reverse().map((m) => ({
     id: String(m._id),

@@ -1,5 +1,7 @@
 "use client";
 
+import { disconnectPusherClient } from "@/lib/pusher-client";
+
 export interface ClientLogoutResult {
   ok: boolean;
   error?: string;
@@ -25,6 +27,7 @@ export async function performClientLogout(redirectTo = "/login"): Promise<Client
       };
     }
 
+    disconnectPusherClient();
     window.location.replace(redirectTo);
     return { ok: true };
   } catch {

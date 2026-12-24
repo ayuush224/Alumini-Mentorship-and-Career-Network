@@ -23,7 +23,12 @@ import {
   deleteMessageAction,
   ChatMessageItem,
 } from "@/actions/chat";
-import { getPusherClient } from "@/lib/pusher-client";
+import {
+  acquirePusherChannel,
+  attachPrivateChannelAuthRetry,
+  bindPusherConnectionState,
+  releasePusherChannel,
+} from "@/lib/pusher-client";
 import { compressChatImageFile } from "@/lib/client-image-compression";
 import { ChatImageCropModal } from "@/components/shared/chat-image-crop-modal";
 import {
@@ -71,7 +76,10 @@ export function StudentChatView({
   const [messages, setMessages] = useState<ChatMessageItem[]>(initialMessages);
   const [inputValue, setInputValue] = useState("");
   const [isSending, setIsSending] = useState(false);
-  const [isConnected, setIsConnected] = useState(false);
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [channelSubscribed, setChannelSubscribed] = useState(false);
+  const [isTerminated, setIsTerminated] = useState(false);
+  const isConnected = socketConnected && channelSubscribed;
   const [isGrievanceModalOpen, setIsGrievanceModalOpen] = useState(false);
   const [isAnnouncementModalOpen, setIsAnnouncementModalOpen] = useState(false);
   const [officerBroadcasts, setOfficerBroadcasts] = useState<OfficerBroadcastItem[]>(
@@ -138,36 +146,53 @@ export function StudentChatView({
 
   // Auto-Sync & Pusher setup follows below
 
-  // PUSHER REAL-TIME WEBSOCKET SUBSCRIPTION & MEMORY LEAK CLEANUP
+  // Track global Pusher socket connectivity
+  useEffect(() => {
+    return bindPusherConnectionState((state) => {
+      setSocketConnected(state === "connected");
+    });
+  }, []);
+
+  // PUSHER REAL-TIME WEBSOCKET SUBSCRIPTION (ref-counted, safe teardown, auth retry)
   useEffect(() => {
     const channelName = `private-chat-${mentorshipId}`;
-    const pusher = getPusherClient();
+    const acquired = acquirePusherChannel(channelName);
 
-    if (!pusher) {
-      setIsConnected(false);
+    if (!acquired) {
+      setChannelSubscribed(false);
       return;
     }
 
-    const channel = pusher.subscribe(channelName);
+    let activeChannel = acquired.channel;
 
-    channel.bind("pusher:subscription_succeeded", () => {
-      setIsConnected(true);
-    });
-
-    channel.bind("pusher:subscription_error", () => {
-      setIsConnected(false);
-    });
-
-    channel.bind("new-message", (incoming: ChatMessageItem) => {
+    const handleNewMessage = (incoming: ChatMessageItem) => {
       setMessages((prev) => {
         if (prev.some((m) => m.id === incoming.id)) {
           return prev;
         }
+        if (incoming.senderId === currentUserId) {
+          const tempIdx = prev.findIndex(
+            (m) =>
+              m.id.startsWith("temp-") &&
+              (m.content || "") === (incoming.content || "") &&
+              (m.fileName || "") === (incoming.fileName || "")
+          );
+          if (tempIdx !== -1) {
+            return prev.map((m, idx) =>
+              idx === tempIdx ? { ...incoming, isUploading: false } : m
+            );
+          }
+        }
         return [...prev, incoming];
       });
-    });
+    };
 
-    channel.bind("message-edited", (payload: { messageId: string; content: string; isEdited: boolean; editedAt: string }) => {
+    const handleMessageEdited = (payload: {
+      messageId: string;
+      content: string;
+      isEdited: boolean;
+      editedAt: string;
+    }) => {
       setMessages((prev) =>
         prev.map((m) =>
           m.id === payload.messageId
@@ -175,9 +200,13 @@ export function StudentChatView({
             : m
         )
       );
-    });
+    };
 
-    channel.bind("message-deleted", (payload: { messageId: string; isDeleted: boolean; deletedAt: string }) => {
+    const handleMessageDeleted = (payload: {
+      messageId: string;
+      isDeleted: boolean;
+      deletedAt: string;
+    }) => {
       setMessages((prev) =>
         prev.map((m) =>
           m.id === payload.messageId
@@ -192,22 +221,56 @@ export function StudentChatView({
             : m
         )
       );
+    };
+
+    const handleTerminated = () => {
+      setIsTerminated(true);
+      showToast({
+        variant: "info",
+        message: "This mentorship has ended. Messaging is now read-only.",
+      });
+    };
+
+    const bindHandlers = (ch: typeof activeChannel) => {
+      ch.bind("new-message", handleNewMessage);
+      ch.bind("message-edited", handleMessageEdited);
+      ch.bind("message-deleted", handleMessageDeleted);
+      ch.bind("mentorship-terminated", handleTerminated);
+    };
+
+    const unbindHandlers = (ch: typeof activeChannel) => {
+      ch.unbind("new-message", handleNewMessage);
+      ch.unbind("message-edited", handleMessageEdited);
+      ch.unbind("message-deleted", handleMessageDeleted);
+      ch.unbind("mentorship-terminated", handleTerminated);
+    };
+
+    bindHandlers(activeChannel);
+    const cleanupRetry = attachPrivateChannelAuthRetry(activeChannel, channelName, {
+      onStatusChange: (subscribed) => setChannelSubscribed(subscribed),
+      onResubscribe: (nextChannel) => {
+        unbindHandlers(activeChannel);
+        activeChannel = nextChannel;
+        bindHandlers(activeChannel);
+      },
     });
 
-    // MEMORY LEAK PREVENTION: Cleanup subscription on unmount or mentorshipId change
     return () => {
-      channel.unbind_all();
-      pusher.unsubscribe(channelName);
-      setIsConnected(false);
+      cleanupRetry();
+      unbindHandlers(activeChannel);
+      releasePusherChannel(channelName);
+      setChannelSubscribed(false);
     };
-  }, [mentorshipId]);
+  }, [mentorshipId, currentUserId]);
 
-  // AUTO-SYNC POLLING FALLBACK (Ensures instant sync when websocket is offline)
+  // VISIBILITY-AWARE AUTO-SYNC POLLING FALLBACK
   useEffect(() => {
+    if (isTerminated) return;
     let isMounted = true;
-    const pollInterval = isConnected ? 12000 : 3500;
+    const pollInterval = isConnected ? 25000 : 4000;
 
-    const interval = setInterval(() => {
+    const runSync = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       fetchMessagesAction(mentorshipId)
         .then((res) => {
           if (isMounted && res.success && res.messages) {
@@ -216,13 +279,20 @@ export function StudentChatView({
           }
         })
         .catch(() => {});
-    }, pollInterval);
+    };
+
+    const interval = setInterval(runSync, pollInterval);
+    const handleVisibility = () => {
+      if (!document.hidden) runSync();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       isMounted = false;
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [mentorshipId, isConnected]);
+  }, [mentorshipId, isConnected, isTerminated]);
 
   // FILE ATTACHMENT SELECTION (Local first, upload on send)
   const stageAttachmentFile = (file: File) => {
@@ -419,9 +489,12 @@ export function StudentChatView({
 
       if (res.success && res.message) {
         const authoritative = res.message;
-        setMessages((prev) =>
-          prev.map((m) => (m.id === tempId ? { ...authoritative, isUploading: false } : m))
-        );
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === authoritative.id)) {
+            return prev.filter((m) => m.id !== tempId);
+          }
+          return prev.map((m) => (m.id === tempId ? { ...authoritative, isUploading: false } : m));
+        });
       } else {
         // Rollback on server rejection
         setMessages((prev) => prev.filter((m) => m.id !== tempId));
@@ -565,21 +638,27 @@ export function StudentChatView({
         onFileDropped={stageAttachmentFile}
       />
 
-      <ChatComposerBar
-        value={inputValue}
-        onChange={handleInputChange}
-        onSubmit={handleSendMessage}
-        placeholder={`Message ${mentor.name}...`}
-        isSending={isSending}
-        editingMessage={editingMessage}
-        onCancelEdit={handleCancelEdit}
-        pendingAttachment={pendingAttachment}
-        onRemoveAttachment={() => setPendingAttachment(null)}
-        onOpenCropModal={() => setShowCropModal(true)}
-        onFileSelect={handleFileSelect}
-        actionError={null}
-        onDismissError={() => {}}
-      />
+      {isTerminated ? (
+        <div className="px-4 py-3 bg-[#FAF4EC] border-t border-[#E6DDD0] text-xs text-body text-center">
+          This mentorship has ended. Conversation history is read-only.
+        </div>
+      ) : (
+        <ChatComposerBar
+          value={inputValue}
+          onChange={handleInputChange}
+          onSubmit={handleSendMessage}
+          placeholder={`Message ${mentor.name}...`}
+          isSending={isSending}
+          editingMessage={editingMessage}
+          onCancelEdit={handleCancelEdit}
+          pendingAttachment={pendingAttachment}
+          onRemoveAttachment={() => setPendingAttachment(null)}
+          onOpenCropModal={() => setShowCropModal(true)}
+          onFileSelect={handleFileSelect}
+          actionError={null}
+          onDismissError={() => {}}
+        />
+      )}
 
       {/* Interactive Crop Modal for Chat Images */}
       <ChatImageCropModal
