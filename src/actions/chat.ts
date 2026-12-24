@@ -952,35 +952,26 @@ export async function loadChatDrawerDataAction(options?: {
         })
         .filter(Boolean) as string[];
 
-      const initialTargetMentorship =
-        (options?.mentorshipId
-          ? activeMentorships.find((m) => String(m._id) === options.mentorshipId)
-          : undefined) ||
-        (options?.mentorId
-          ? activeMentorships.find((m) => {
-              const mentorUser = (m.mentorId as unknown as Record<string, unknown>) || {};
-              return String(mentorUser._id || m.mentorId) === options.mentorId;
-            })
-          : undefined) ||
-        activeMentorships[0];
-
-      const [standaloneProfiles, rawInitialMessages] = await Promise.all([
+      const [standaloneProfiles, rawMessagesPerMentorship] = await Promise.all([
         mentorIds.length > 0
           ? MentorProfile.find({ userId: { $in: mentorIds } })
               .select("userId company jobTitle avatarUrl")
               .lean()
           : Promise.resolve([]),
-        initialTargetMentorship
-          ? Message.find({ mentorshipId: initialTargetMentorship._id })
+        Promise.all(
+          activeMentorships.map((m) =>
+            Message.find({ mentorshipId: m._id })
               .sort({ createdAt: -1 })
               .limit(50)
               .lean()
-          : Promise.resolve([]),
+          )
+        ),
       ]);
       const profileMap = new Map(standaloneProfiles.map((p) => [String(p.userId), p]));
-      const serializedInitialMessages: ChatMessageItem[] = rawInitialMessages
-        .reverse()
-        .map((msg) => ({
+      const serializeStudentMessages = (
+        rawMessages: (typeof rawMessagesPerMentorship)[number]
+      ): ChatMessageItem[] =>
+        rawMessages.reverse().map((msg) => ({
           id: String(msg._id),
           mentorshipId: String(msg.mentorshipId),
           senderId: String(msg.senderId),
@@ -999,13 +990,11 @@ export async function loadChatDrawerDataAction(options?: {
           deletedAt: msg.deletedAt ? new Date(msg.deletedAt).toISOString() : undefined,
         }));
 
-      const mentorships: DrawerStudentMentorshipItem[] = activeMentorships.map((m) => {
+      const mentorships: DrawerStudentMentorshipItem[] = activeMentorships.map((m, idx) => {
         const mentorUser = (m.mentorId as unknown as Record<string, unknown>) || {};
         const mentorIdStr = mentorUser._id ? String(mentorUser._id) : "";
         const standalone = mentorIdStr ? profileMap.get(mentorIdStr) : undefined;
         const embedded = (mentorUser.mentorProfile || {}) as Record<string, unknown>;
-        const isInitialTarget =
-          initialTargetMentorship && String(m._id) === String(initialTargetMentorship._id);
 
         return {
           mentorshipId: String(m._id),
@@ -1024,7 +1013,7 @@ export async function loadChatDrawerDataAction(options?: {
               standalone?.avatarUrl ||
               (embedded.avatarUrl as string | undefined),
           },
-          initialMessages: isInitialTarget ? serializedInitialMessages : [],
+          initialMessages: serializeStudentMessages(rawMessagesPerMentorship[idx] || []),
         };
       });
 

@@ -71,6 +71,8 @@ export function ChatDrawerProvider({
     useState<string | null>(null);
   const [studentMessagesByMentorship, setStudentMessagesByMentorship] =
     useState<Record<string, ChatMessageItem[]>>({});
+  const [loadingStudentMentorshipId, setLoadingStudentMentorshipId] =
+    useState<string | null>(null);
 
   const loadData = useCallback(async (opts: OpenChatOptions) => {
     const cacheKey = `${opts.menteeId || ""}|${opts.mentorId || ""}|${opts.mentorshipId || ""}`;
@@ -111,11 +113,13 @@ export function ChatDrawerProvider({
         setSelectedStudentMentorshipId(matched.mentorshipId);
         const msgMap: Record<string, ChatMessageItem[]> = {};
         for (const m of res.mentorships) {
-          if (m.initialMessages.length > 0) {
-            msgMap[m.mentorshipId] = m.initialMessages;
-          }
+          msgMap[m.mentorshipId] = m.initialMessages;
         }
-        setStudentMessagesByMentorship(msgMap);
+        setStudentMessagesByMentorship((prev) =>
+          drawerData?.currentUserId === res.currentUserId
+            ? { ...prev, ...msgMap }
+            : msgMap
+        );
       }
     } catch {
       if (!isFreshCache) {
@@ -173,13 +177,20 @@ export function ChatDrawerProvider({
   const handleSelectStudentMentorship = async (mentorshipId: string) => {
     setSelectedStudentMentorshipId(mentorshipId);
     setIsStudentMenuOpen(false);
-    if (!studentMessagesByMentorship[mentorshipId]) {
-      const msgRes = await fetchMessagesAction(mentorshipId);
-      if (msgRes.success && msgRes.messages) {
-        setStudentMessagesByMentorship((prev) => ({
-          ...prev,
-          [mentorshipId]: msgRes.messages!,
-        }));
+    if (!(mentorshipId in studentMessagesByMentorship)) {
+      setLoadingStudentMentorshipId(mentorshipId);
+      try {
+        const msgRes = await fetchMessagesAction(mentorshipId);
+        if (msgRes.success && msgRes.messages) {
+          setStudentMessagesByMentorship((prev) => ({
+            ...prev,
+            [mentorshipId]: msgRes.messages!,
+          }));
+        }
+      } finally {
+        setLoadingStudentMentorshipId((prev) =>
+          prev === mentorshipId ? null : prev
+        );
       }
     }
   };
@@ -418,7 +429,11 @@ export function ChatDrawerProvider({
                     initialMessages={
                       studentMessagesByMentorship[
                         activeStudentMentorship.mentorshipId
-                      ] || activeStudentMentorship.initialMessages
+                      ] ?? activeStudentMentorship.initialMessages
+                    }
+                    isLoading={
+                      loadingStudentMentorshipId ===
+                      activeStudentMentorship.mentorshipId
                     }
                     initialOfficerBroadcasts={drawerData.officerBroadcasts}
                     compactDrawer

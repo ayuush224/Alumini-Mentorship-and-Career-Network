@@ -219,7 +219,17 @@ export function MentorChatWorkspace({
     }
   };
 
-  // Load message history when selectedMentee changes (skips redundant fetch if pre-seeded by drawer)
+  const handleSelectMentee = (mentee: MenteeConversationItem) => {
+    setActiveChannel("mentee");
+    if (selectedMentee?.mentorshipId !== mentee.mentorshipId) {
+      seededMentorshipIdRef.current = null;
+      setMessages([]);
+      setIsLoadingMessages(true);
+      setSelectedMentee(mentee);
+    }
+  };
+
+  // Load message history when selectedMentee changes (skips redundant fetch if pre-seeded by SSR/drawer)
   useEffect(() => {
     if (!selectedMentee) return;
     setIsTerminated(false);
@@ -231,13 +241,20 @@ export function MentorChatWorkspace({
       seededMentorshipIdRef.current === selectedMentee.mentorshipId &&
       initialSelectedMessages
     ) {
-      seededMentorshipIdRef.current = null;
       setMessages(initialSelectedMessages);
       setIsLoadingMessages(false);
       return;
     }
 
+    // Consume seed only once we navigate away so React StrictMode double-effect does not trigger a redundant refetch + skeleton flash
+    seededMentorshipIdRef.current = null;
+
     let isMounted = true;
+    setMessages((prev) =>
+      prev.length > 0 && prev[0]?.mentorshipId !== selectedMentee.mentorshipId
+        ? []
+        : prev
+    );
     setIsLoadingMessages(true);
 
     fetchMessagesAction(selectedMentee.mentorshipId)
@@ -758,8 +775,7 @@ export function MentorChatWorkspace({
                         role="option"
                         aria-selected={isSelected}
                         onClick={() => {
-                          setSelectedMentee(mentee);
-                          setActiveChannel("mentee");
+                          handleSelectMentee(mentee);
                           setIsMenteeDropoverOpen(false);
                         }}
                         className={`w-full px-2.5 py-2 text-left flex items-center justify-between gap-2.5 rounded-xl transition-colors cursor-pointer ${
@@ -923,10 +939,7 @@ export function MentorChatWorkspace({
                     <button
                       key={mentee.mentorshipId}
                       type="button"
-                      onClick={() => {
-                        setSelectedMentee(mentee);
-                        setActiveChannel("mentee");
-                      }}
+                      onClick={() => handleSelectMentee(mentee)}
                       className={`w-full p-3.5 text-left flex items-start gap-3 transition-all duration-150 cursor-pointer border-l-[3.5px] ${
                         isSelected
                           ? "bg-[#FAF4EC] border-l-primary-600"
@@ -1077,6 +1090,7 @@ export function MentorChatWorkspace({
               )}
 
               <ChatThreadViewport
+                threadKey={selectedMentee.mentorshipId}
                 messages={messages}
                 currentUserRole="mentor"
                 peerName={selectedMentee.name}

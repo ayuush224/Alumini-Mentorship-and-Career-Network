@@ -60,6 +60,7 @@ interface StudentChatViewProps {
   };
   currentUserId: string;
   initialMessages: ChatMessageItem[];
+  isLoading?: boolean;
   initialOfficerBroadcasts?: OfficerBroadcastItem[];
   compactDrawer?: boolean;
 }
@@ -69,11 +70,19 @@ export function StudentChatView({
   mentor,
   currentUserId,
   initialMessages,
+  isLoading = false,
   initialOfficerBroadcasts,
   compactDrawer = false,
 }: StudentChatViewProps) {
   const { showToast } = useToast();
   const [messages, setMessages] = useState<ChatMessageItem[]>(initialMessages);
+  const prevInitialMessagesRef = useRef<ChatMessageItem[]>(initialMessages);
+
+  useEffect(() => {
+    if (prevInitialMessagesRef.current === initialMessages) return;
+    prevInitialMessagesRef.current = initialMessages;
+    setMessages((prev) => mergePolledMessages(prev, initialMessages));
+  }, [initialMessages]);
   const [inputValue, setInputValue] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [socketConnected, setSocketConnected] = useState(false);
@@ -628,9 +637,11 @@ export function StudentChatView({
       )}
 
       <ChatThreadViewport
+        threadKey={mentorshipId}
         messages={messages}
         currentUserRole="student"
         peerName={mentor.name}
+        isLoading={isLoading}
         starterPrompts={STUDENT_STARTER_PROMPTS}
         onStarterPromptClick={handleInputChange}
         onStartEdit={handleStartEdit}

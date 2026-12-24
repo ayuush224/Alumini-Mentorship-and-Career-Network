@@ -4,6 +4,7 @@ import {
   User as UserModel,
   StudentProfile as StudentProfileModel,
   MentorshipRequest as MentorshipRequestModel,
+  Mentorship as MentorshipModel,
 } from "@/lib/models";
 import { matchMentors, type MentorProfileMatchInput } from "@/lib/utils/matching";
 import { isMlCircuitOpen } from "@/lib/recommendation/embedding";
@@ -78,33 +79,43 @@ export default async function StudentMentorsPage() {
     knowledgeGaps?: string[];
   } | null = null;
 
-  const [fetchedUser, fetchedProfile, pendingRequests, baseMentors] = await Promise.all([
-    studentUserId
-      ? (UserModel.findById(studentUserId)
-          .select("name institutionId studentProfile")
-          .lean() as Promise<StudentUserDoc | null>)
-      : Promise.resolve(null),
-    studentUserId
-      ? (StudentProfileModel.findOne({ userId: studentUserId }).lean() as Promise<{
-          targetIndustries?: string[];
-          skillsToDevelop?: string[];
-          skills?: string[];
-          major?: string;
-          department?: string;
-          graduationYear?: number;
-          targetJobRole?: string;
-          careerGoals?: string;
-          bio?: string;
-          knowledgeGaps?: string[];
-        } | null>)
-      : Promise.resolve(null),
-    studentUserId
-      ? MentorshipRequestModel.find({ studentId: studentUserId, status: "pending" })
-          .select("mentorId")
-          .lean()
-      : Promise.resolve([]),
-    getBaseMentorDirectory(studentInstitutionId),
-  ]);
+  const [fetchedUser, fetchedProfile, pendingRequests, activeMentorships, baseMentors] =
+    await Promise.all([
+      studentUserId
+        ? (UserModel.findById(studentUserId)
+            .select("name institutionId studentProfile")
+            .lean() as Promise<StudentUserDoc | null>)
+        : Promise.resolve(null),
+      studentUserId
+        ? (StudentProfileModel.findOne({ userId: studentUserId }).lean() as Promise<{
+            targetIndustries?: string[];
+            skillsToDevelop?: string[];
+            skills?: string[];
+            major?: string;
+            department?: string;
+            graduationYear?: number;
+            targetJobRole?: string;
+            careerGoals?: string;
+            bio?: string;
+            knowledgeGaps?: string[];
+          } | null>)
+        : Promise.resolve(null),
+      studentUserId
+        ? MentorshipRequestModel.find({ studentId: studentUserId, status: "pending" })
+            .select("mentorId")
+            .lean()
+        : Promise.resolve([]),
+      studentUserId
+        ? MentorshipModel.find({
+            studentId: studentUserId,
+            status: "active",
+            isDeleted: { $ne: true },
+          })
+            .select("mentorId")
+            .lean()
+        : Promise.resolve([]),
+      getBaseMentorDirectory(studentInstitutionId),
+    ]);
 
   studentUser = fetchedUser;
   studentProfile = fetchedProfile;
@@ -139,6 +150,7 @@ export default async function StudentMentorsPage() {
   ];
 
   const pendingMentorIds = new Set(pendingRequests.map((r) => String(r.mentorId)));
+  const activeMentorIds = new Set(activeMentorships.map((m) => String(m.mentorId)));
 
   const eligibleBaseMentors = studentUserId
     ? baseMentors.filter((m) => m.mentorId !== studentUserId)
@@ -257,6 +269,7 @@ export default async function StudentMentorsPage() {
     mentors = baseScoredMentors.map((m) => ({
       ...m,
       hasPendingRequest: pendingMentorIds.has(m.mentorId),
+      hasActiveMentorship: activeMentorIds.has(m.mentorId),
     }));
   }
 

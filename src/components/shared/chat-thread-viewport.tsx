@@ -25,6 +25,7 @@ import {
 import { isMessageWithinEditWindow } from "@/lib/chat-governance";
 
 interface ChatThreadViewportProps {
+  threadKey?: string;
   messages: ChatMessageItem[];
   currentUserRole: "mentor" | "student";
   peerName: string;
@@ -63,6 +64,7 @@ function getCalendarDayKey(iso: string): string {
 }
 
 export function ChatThreadViewport({
+  threadKey,
   messages,
   currentUserRole,
   peerName,
@@ -75,6 +77,8 @@ export function ChatThreadViewport({
 }: ChatThreadViewportProps) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const needsInitialScrollRef = useRef(true);
+  const prevThreadKeyRef = useRef<string | undefined>(threadKey);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -83,14 +87,51 @@ export function ChatThreadViewport({
     endRef.current?.scrollIntoView({ behavior });
   };
 
-  useEffect(() => {
+  const scrollToBottomInstant = () => {
     const el = scrollContainerRef.current;
     if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    setShowScrollBottom(false);
+  };
+
+  const firstMessageMentorshipId = messages[0]?.mentorshipId;
+
+  useEffect(() => {
+    if (prevThreadKeyRef.current !== threadKey) {
+      prevThreadKeyRef.current = threadKey;
+      needsInitialScrollRef.current = true;
+      setShowScrollBottom(false);
+    }
+
+    if (isLoading) {
+      needsInitialScrollRef.current = true;
+      setShowScrollBottom(false);
+      return;
+    }
+
+    const el = scrollContainerRef.current;
+    if (!el) return;
+
+    if (needsInitialScrollRef.current) {
+      const hasStaleThreadMessages = Boolean(
+        threadKey && firstMessageMentorshipId && firstMessageMentorshipId !== threadKey
+      );
+      if (messages.length === 0 || hasStaleThreadMessages) return;
+      scrollToBottomInstant();
+      needsInitialScrollRef.current = false;
+      const rafId = window.requestAnimationFrame(() => {
+        scrollToBottomInstant();
+      });
+      return () => {
+        window.cancelAnimationFrame(rafId);
+      };
+    }
+
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     if (distanceFromBottom < 220) {
       scrollToBottom("smooth");
     }
-  }, [messages.length, isLoading]);
+  }, [threadKey, firstMessageMentorshipId, messages.length, isLoading]);
 
   const handleScroll = () => {
     const el = scrollContainerRef.current;
