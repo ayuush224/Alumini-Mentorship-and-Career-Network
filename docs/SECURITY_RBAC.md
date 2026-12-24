@@ -126,13 +126,14 @@ Defined in [`src/lib/models/User.ts`](../src/lib/models/User.ts) (`UserRole`) an
 - **Public Marketing Fast-Path:** Static routes (`/`, `/community`, `/connect`, `/discover`, `/features`, `/how-it-works`, `/journey`, `/journey/*`, `/measure`, `/resources`) and crawler metadata (`/.well-known/*`, `/robots.txt`, `/sitemap.xml`, `/manifest.*`) bypass JWT verification completely.
 - **Public Auth Routes:** `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-otp` purge stale/corrupt cookies via `clearResponseAuthCookies` when invalid, and defer authenticated redirects to `(auth)/layout.tsx` after live MongoDB user validation (preventing deleted-user bounce loops).
 - **Strict 4-Portal Isolation (Zero Cross-Portal Redirects):**
-  - Missing, expired, or corrupt `access_token` on any protected route triggers `redirectToLoginWithCleanCookies(request, pathname)`.
+  - Missing, expired, or corrupt `access_token` on any protected page navigation triggers `redirectToLoginWithCleanCookies(request, pathname)`. For `POST` Server Action requests (`next-action` header present), `src/proxy.ts` returns `401` JSON instead of a `307` HTML redirect (without wiping `refresh_token` on expired tokens) so Flight parsing does not break.
   - `/dashboard` dispatches to `getRoleDashboard(role)`.
   - `/account-notice` is reachable by any authenticated user with a recognized role (supporting 7-day `pending_termination` notice & appeal submission).
   - `/profile/*` and `/analytics`, `/mentors`, `/mentorship` (plus `/student/*`) require `isStudentRole(role)` (`profile/*` allows any authenticated role).
   - `/mentor/*` requires `isMentorRole(role)`; `/officer/*` requires `isOfficerRole(role)`; `/admin/*` requires `isAdminRole(role)`.
   - **Violation Rule:** Visiting any portal prefix outside the caller's role (including `administrator` visiting `/officer/*` or `/student/*`) clears all auth cookies and redirects to `/login` (`redirectToLoginWithCleanCookies`) rather than cross-redirecting portals.
-- **API Guard (`/api/*`):** Skips `/api/v1/auth/*` and `/api/auth/*`; for other `/api/*` routes, validates any present `access_token` cookie and returns `401` with purged cookies if corrupt, delegating granular DB + role authorization to the handler.
+- **API Guard (`/api/*`):** Skips `/api/v1/auth/*` and `/api/auth/*`; for other `/api/*` routes, validates any present `access_token` cookie and returns `401` JSON if invalid/expired (preserving `refresh_token` so clients like Pusher auth retry can call `/api/v1/auth/refresh`), delegating granular DB + role authorization to the handler.
+- **Refresh Guard (`POST /api/v1/auth/refresh`):** Returns `401` without clearing cookies if `refresh_token` is merely missing; continues to revoke the family and clear all auth cookies when a presented `refresh_token` is expired, revoked, replayed, or belongs to a deleted/suspended user.
 
 ### Layer 2 — App Router Layout Gatekeepers
 Even after Edge Proxy checks, Server Component layouts re-verify `access_token` and live MongoDB user status (`verifySessionUser()` in [`src/lib/dal.ts`](../src/lib/dal.ts)):

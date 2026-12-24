@@ -3,6 +3,8 @@ import PusherClient, { type Channel } from "pusher-js";
 let pusherClientInstance: PusherClient | null = null;
 let hasLoggedMissingKeyNotice = false;
 let refreshInFlight: Promise<boolean> | null = null;
+let lastRefreshFailedAt = 0;
+const REFRESH_FAILURE_COOLDOWN_MS = 5000;
 const channelRefCounts = new Map<string, number>();
 
 export type PusherConnectionState =
@@ -106,14 +108,30 @@ export function releasePusherChannel(channelName: string): void {
 export async function refreshSessionOnce(): Promise<boolean> {
   if (typeof window === "undefined") return false;
   if (refreshInFlight) return refreshInFlight;
+  if (
+    lastRefreshFailedAt > 0 &&
+    Date.now() - lastRefreshFailedAt < REFRESH_FAILURE_COOLDOWN_MS
+  ) {
+    return false;
+  }
 
   refreshInFlight = fetch("/api/v1/auth/refresh", {
     method: "POST",
     credentials: "same-origin",
     cache: "no-store",
   })
-    .then((res) => res.ok)
-    .catch(() => false)
+    .then((res) => {
+      if (res.ok) {
+        lastRefreshFailedAt = 0;
+        return true;
+      }
+      lastRefreshFailedAt = Date.now();
+      return false;
+    })
+    .catch(() => {
+      lastRefreshFailedAt = Date.now();
+      return false;
+    })
     .finally(() => {
       refreshInFlight = null;
     });
@@ -179,7 +197,23 @@ export function attachPrivateChannelAuthRetry(
 
   const resubscribe = () => {
     if (disposed || !pusherClientInstance) return;
+    const channelWithSubscribe = activeChannel as Channel & {
+      subscribed?: boolean;
+      subscribe?: () => void;
+    };
+    if (channelWithSubscribe.subscribed) {
+      options.onStatusChange?.(true);
+      return;
+    }
+    if (pusherClientInstance.connection.state !== "connected") {
+      return;
+    }
     try {
+      // Re-run auth in place so ref counts and sibling listeners on shared channels stay intact
+      if (typeof channelWithSubscribe.subscribe === "function") {
+        channelWithSubscribe.subscribe();
+        return;
+      }
       activeChannel.unbind("pusher:subscription_error", handleError);
       activeChannel.unbind("pusher:subscription_succeeded", handleSucceeded);
       pusherClientInstance.unsubscribe(channelName);
@@ -240,6 +274,10 @@ export function attachPrivateChannelAuthRetry(
 
   activeChannel.bind("pusher:subscription_succeeded", handleSucceeded);
   activeChannel.bind("pusher:subscription_error", handleError);
+
+  if (Boolean((activeChannel as Channel & { subscribed?: boolean }).subscribed)) {
+    options.onStatusChange?.(true);
+  }
 
   return () => {
     disposed = true;

@@ -6,7 +6,7 @@ import { connectDB, isDatabaseUnavailableError } from "@/lib/db";
 import { Mentorship } from "@/lib/models/Mentorship";
 import { SupportTicket } from "@/lib/models/AdminOps";
 import { getPusherServer } from "@/lib/pusher-server";
-import { checkOriginIfPresent, rateLimit } from "@/lib/auth-security";
+import { checkOriginIfPresent, checkRateLimit, rateLimit } from "@/lib/auth-security";
 import { isAdminRole, isMentorRole, isOfficerRole, isStudentRole } from "@/lib/token-verify";
 import { logApiRequestException } from "@/lib/api-error-logging";
 
@@ -76,7 +76,6 @@ export async function POST(request: NextRequest) {
     );
 
     // Per-user rate limit so NAT / campus Wi-Fi users don't block each other's reconnects
-    const { checkRateLimit } = await import("@/lib/auth-security");
     const userAllowed = await checkRateLimit(`pusher-auth:${authenticatedUserId}`, 60, 60);
     if (!userAllowed) {
       return NextResponse.json({ error: "Too many authorization requests" }, { status: 429 });
