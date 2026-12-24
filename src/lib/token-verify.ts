@@ -23,11 +23,12 @@ function getConfiguredTrustedHosts(): Set<string> {
       hosts.add(trimmed.toLowerCase());
     }
   }
-  if (process.env.BETTER_AUTH_URL) {
+  for (const envUrl of [process.env.BETTER_AUTH_URL, process.env.PRODUCTION_APP_URL]) {
+    if (!envUrl) continue;
     try {
-      hosts.add(new URL(process.env.BETTER_AUTH_URL).host.toLowerCase());
+      hosts.add(new URL(envUrl).host.toLowerCase());
     } catch {
-      // Ignore malformed BETTER_AUTH_URL
+      // Ignore malformed env URL
     }
   }
   return hosts;

@@ -34,9 +34,7 @@ export async function POST(request?: Request) {
 
     if (!refreshToken) {
       await recordAuthEvent({ kind: "session_refresh_rejected", requestId, method: "refresh_token", reason: "missing_token" });
-      const response = NextResponse.json({ error: "Refresh token is missing" }, { status: 401 });
-      clearResponseAuthCookies(response, request);
-      return response;
+      return NextResponse.json({ error: "Refresh token is missing" }, { status: 401 });
     }
 
     const rotated = await rotateRefreshToken(refreshToken);

@@ -128,7 +128,7 @@ sequenceDiagram
   3. Fetches the latest 50 messages via `Message.find({ mentorshipId }).sort({ createdAt: -1 }).limit(50)` and reverses them into chronological order.
 - **Mentor entry** ([`src/app/(app)/mentor/chat/page.tsx`](../src/app/(app)/mentor/chat/page.tsx)):
   1. Queries all active `Mentorship` documents for `mentorId`, batch-loads `StudentProfile` records, and grabs the latest `Message` preview per mentee for the sidebar.
-  2. When the mentor clicks a mentee in `MentorChatWorkspace`, `fetchMessagesAction(selectedMentee.mentorshipId)` loads that thread's 50 most recent messages.
+  2. Preloads the latest 50 messages for the initially selected mentee (`initialSelectedMessages` + `initialSelectedMessagesMentorshipId`) in parallel with `getOfficerBroadcastsForRecipient()`; switching mentees loads additional threads via `fetchMessagesAction(selectedMentee.mentorshipId)`.
 - **Global Half-Screen Drawer (`ChatDrawerProvider`):** Embedded in Student and Mentor shells so users can message active pairings or view institutional announcements without leaving their current workspace tab.
 - **Draft Persistence**: `StudentChatView` and `MentorChatWorkspace` auto-save unsent text in `localStorage` under `alma_chat_draft_${mentorshipId}`.
 
@@ -137,7 +137,7 @@ sequenceDiagram
   1. **`private-chat-<mentorshipId>`:** Verifies `Mentorship.status === "active"` and confirms caller is strictly `studentId` (with `isStudentRole`) or `mentorId` (with `isMentorRole`).
   2. **`private-support-<ticketId>`:** Authorizes `isAdminRole` or the owning `isOfficerRole` creator of the `SupportTicket`.
   3. **`private-admin-ops`:** Authorizes strictly `isAdminRole` for platform operations alerts and ticket updates.
-- Subscriptions bind live handlers (`new-message`, `message-edited`, `message-deleted`, `mentorship-terminated`) via ref-counted `acquirePusherChannel()` / `releasePusherChannel()` and unbind only their own handler refs on unmount/switch so sibling listeners stay intact. `attachPrivateChannelAuthRetry()` performs a single-flight `POST /api/v1/auth/refresh` on `401`, never retries `403`, and backs off on `429`/`5xx`/network errors.
+- Subscriptions bind live handlers (`new-message`, `message-edited`, `message-deleted`, `mentorship-terminated`) via ref-counted `acquirePusherChannel()` / `releasePusherChannel()` and unbind only their own handler refs on unmount/switch so sibling listeners stay intact. `attachPrivateChannelAuthRetry()` detects already-subscribed channels immediately, performs a single-flight `POST /api/v1/auth/refresh` on `401` (with a `5s` failure cooldown), retries auth in place via `channel.subscribe()` when connected, never retries `403`, and backs off on `429`/`5xx`/network errors.
 
 #### Step 3: Sending Text & File Attachments (Optimistic UI)
 1. **Local Staging**: When a user picks a file (`<= 10 MB`), an image preview is shown locally first. Images can optionally be cropped via `ChatImageCropModal` and are automatically compressed in the browser by `compressChatImageFile()` before upload.

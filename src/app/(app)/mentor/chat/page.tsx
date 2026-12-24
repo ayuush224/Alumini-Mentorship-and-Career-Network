@@ -11,6 +11,7 @@ import {
   MentorChatWorkspace,
   MenteeConversationItem,
 } from "./_components/mentor-chat-workspace";
+import type { ChatMessageItem } from "@/actions/chat";
 
 
 export const metadata = {
@@ -40,6 +41,8 @@ export default async function MentorChatPage(props: MentorChatPageProps) {
 
   const mentorId = session.userId;
   let mentees: MenteeConversationItem[] = [];
+  let initialSelectedMessages: ChatMessageItem[] | undefined;
+  let initialSelectedMessagesMentorshipId: string | undefined;
 
   try {
     {
@@ -152,7 +155,47 @@ export default async function MentorChatPage(props: MentorChatPageProps) {
     redirect("/api/v1/auth/clear-session?next=%2Fmentor%2Fchat");
   }
 
-  const officerBroadcastsRes = await getOfficerBroadcastsForRecipient();
+  const initialTargetMentee =
+    (initialMentorshipId
+      ? mentees.find((m) => m.mentorshipId === initialMentorshipId)
+      : undefined) ||
+    (initialMenteeId
+      ? mentees.find((m) => m.studentId === initialMenteeId)
+      : undefined) ||
+    mentees[0];
+
+  const [officerBroadcastsRes, rawInitialMessages] = await Promise.all([
+    getOfficerBroadcastsForRecipient(),
+    initialTargetMentee
+      ? Message.find({ mentorshipId: initialTargetMentee.mentorshipId })
+          .sort({ createdAt: -1 })
+          .limit(50)
+          .lean()
+          .catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  if (initialTargetMentee && Array.isArray(rawInitialMessages)) {
+    initialSelectedMessagesMentorshipId = initialTargetMentee.mentorshipId;
+    initialSelectedMessages = rawInitialMessages.reverse().map((msg) => ({
+      id: String(msg._id),
+      mentorshipId: String(msg.mentorshipId),
+      senderId: String(msg.senderId),
+      senderRole: msg.senderRole as "student" | "mentor",
+      content: msg.isDeleted ? "" : msg.content || "",
+      fileUrl: msg.isDeleted ? undefined : msg.fileUrl || undefined,
+      fileName: msg.isDeleted ? undefined : msg.fileName || undefined,
+      fileType: msg.isDeleted ? undefined : msg.fileType || undefined,
+      fileSize: msg.isDeleted ? undefined : msg.fileSize || undefined,
+      createdAt: msg.createdAt
+        ? new Date(msg.createdAt).toISOString()
+        : new Date().toISOString(),
+      isEdited: Boolean(msg.isEdited),
+      editedAt: msg.editedAt ? new Date(msg.editedAt).toISOString() : undefined,
+      isDeleted: Boolean(msg.isDeleted),
+      deletedAt: msg.deletedAt ? new Date(msg.deletedAt).toISOString() : undefined,
+    }));
+  }
 
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
@@ -161,6 +204,8 @@ export default async function MentorChatPage(props: MentorChatPageProps) {
         currentUserId={mentorId}
         initialSelectedMentorshipId={initialMentorshipId}
         initialSelectedStudentId={initialMenteeId}
+        initialSelectedMessages={initialSelectedMessages}
+        initialSelectedMessagesMentorshipId={initialSelectedMessagesMentorshipId}
         initialOfficerBroadcasts={officerBroadcastsRes.broadcasts}
       />
     </div>

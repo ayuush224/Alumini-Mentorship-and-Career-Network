@@ -67,6 +67,28 @@ function isPublicApiPath(pathname: string): boolean {
   return false;
 }
 
+function isServerActionRequest(request: NextRequest): boolean {
+  return request.method === "POST" && request.headers.has("next-action");
+}
+
+function rejectUnauthorizedRequest(
+  request: NextRequest,
+  pathname: string,
+  options?: { clearCookies?: boolean }
+): NextResponse {
+  if (isServerActionRequest(request)) {
+    const response = NextResponse.json(
+      { error: "Authentication session expired or invalid" },
+      { status: 401 }
+    );
+    if (options?.clearCookies) {
+      clearResponseAuthCookies(response, request);
+    }
+    return response;
+  }
+  return redirectToLoginWithCleanCookies(request, pathname);
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -86,13 +108,12 @@ export async function proxy(request: NextRequest) {
     if (accessToken) {
       const payload = await verifyAccessToken(accessToken);
       if (!payload) {
-        // Invalid token on API call: return 401 and purge corrupt cookies
-        const response = NextResponse.json(
+        // Invalid/expired token on API call: return 401 without wiping refresh_token
+        // so clients (e.g. Pusher auth retry) can rotate the session cleanly.
+        return NextResponse.json(
           { error: "Authentication session expired or invalid" },
           { status: 401 }
         );
-        clearResponseAuthCookies(response, request);
-        return response;
       }
     }
     // Let endpoint itself enforce detailed role/entity authorization
@@ -141,18 +162,18 @@ export async function proxy(request: NextRequest) {
   }
 
   // Case C: User is visiting ANY Protected Route (/student/*, /mentor/*, /officer/*, /dashboard, /profile/*, etc.)
-  // 1. If access_token is missing, immediately redirect to /login with cleaned cookies
+  // 1. If access_token is missing, return 401 JSON for Server Actions or redirect to /login with cleaned cookies
   if (!accessToken) {
-    return redirectToLoginWithCleanCookies(request, pathname);
+    return rejectUnauthorizedRequest(request, pathname);
   }
 
   // 2. Verify the access token
   const payload = await verifyAccessToken(accessToken);
 
   // 3. IF TOKEN IS INVALID / EXPIRED / CORRUPTED:
-  // Forcibly clear all auth cookies on the redirect response to break the infinite loop!
+  // For Server Actions, return 401 JSON without deleting refresh_token; for pages, purge cookies and redirect to /login.
   if (!payload || !payload.sub) {
-    return redirectToLoginWithCleanCookies(request, pathname);
+    return rejectUnauthorizedRequest(request, pathname);
   }
 
   const role = payload.role;
@@ -167,7 +188,7 @@ export async function proxy(request: NextRequest) {
       !isOfficerRole(role) &&
       !isAdminRole(role)
     ) {
-      return redirectToLoginWithCleanCookies(request, pathname);
+      return rejectUnauthorizedRequest(request, pathname);
     }
     const targetDashboard = getRoleDashboard(role);
     return NextResponse.redirect(new URL(targetDashboard, getEffectiveRequestOrigin(request)));
@@ -182,7 +203,7 @@ export async function proxy(request: NextRequest) {
     pathname === "/analytics"
   ) {
     if (!isStudentRole(role)) {
-      return redirectToLoginWithCleanCookies(request, pathname);
+      return rejectUnauthorizedRequest(request, pathname);
     }
     return NextResponse.next();
   }
@@ -190,7 +211,7 @@ export async function proxy(request: NextRequest) {
   // Mentor routes (/mentor/*): strictly mentor / alumni roles only (no admin crossover)
   if (pathname === "/mentor" || pathname.startsWith("/mentor/")) {
     if (!isMentorRole(role)) {
-      return redirectToLoginWithCleanCookies(request, pathname);
+      return rejectUnauthorizedRequest(request, pathname);
     }
     return NextResponse.next();
   }
@@ -198,7 +219,7 @@ export async function proxy(request: NextRequest) {
   // Officer routes (/officer/*): strictly officer roles only (no admin crossover)
   if (pathname === "/officer" || pathname.startsWith("/officer/")) {
     if (!isOfficerRole(role)) {
-      return redirectToLoginWithCleanCookies(request, pathname);
+      return rejectUnauthorizedRequest(request, pathname);
     }
     return NextResponse.next();
   }
@@ -206,7 +227,7 @@ export async function proxy(request: NextRequest) {
   // System Admin routes (/admin/*): strictly administrator role only
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
     if (!isAdminRole(role)) {
-      return redirectToLoginWithCleanCookies(request, pathname);
+      return rejectUnauthorizedRequest(request, pathname);
     }
     return NextResponse.next();
   }
@@ -214,7 +235,7 @@ export async function proxy(request: NextRequest) {
   // Mentor public discovery detail view (/profile/[id]): strictly student role only
   if (pathname === "/profile" || pathname.startsWith("/profile/")) {
     if (!isStudentRole(role)) {
-      return redirectToLoginWithCleanCookies(request, pathname);
+      return rejectUnauthorizedRequest(request, pathname);
     }
     return NextResponse.next();
   }
