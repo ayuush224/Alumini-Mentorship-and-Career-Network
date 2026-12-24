@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { User, StudentProfile, MentorProfile } from "@/lib/models/User";
 import { MentorCapacity, Mentorship, MentorshipRequest } from "@/lib/models/Mentorship";
+import { JobPost, JobReferralRequest } from "@/lib/models/JobPost";
 import { MAX_MENTEES_PER_MENTOR } from "@/lib/config";
 import { isMentorRole, isOfficerRole, isStudentRole } from "@/lib/token-verify";
 import { purgeCloudinaryAsset, extractCloudinaryPublicId, cloudinary } from "@/lib/cloudinary";
@@ -461,11 +462,47 @@ export async function updateMentorProfile(data: {
       };
     }
 
+    let validatedMax: number | undefined;
     if (data.maxMentees !== undefined) {
-      const rawMax = Number(data.maxMentees);
-      if (!Number.isFinite(rawMax)) {
-        return { success: false, error: "Invalid mentor capacity number." };
+      if (
+        typeof data.maxMentees !== "number" ||
+        !Number.isFinite(data.maxMentees) ||
+        !Number.isInteger(data.maxMentees)
+      ) {
+        return {
+          success: false,
+          error: "Please enter a valid whole number for mentee capacity.",
+        };
       }
+      if (data.maxMentees < 1) {
+        return {
+          success: false,
+          error: "Maximum mentee capacity must be at least 1.",
+        };
+      }
+      if (data.maxMentees > MAX_MENTEES_PER_MENTOR) {
+        return {
+          success: false,
+          error: `Maximum allowed mentee capacity is ${MAX_MENTEES_PER_MENTOR}.`,
+        };
+      }
+
+      const liveActiveCount = await Mentorship.countDocuments({
+        mentorId: userId,
+        status: "active",
+        isDeleted: { $ne: true },
+      });
+      const currentActive = Math.max(
+        existingCapacity?.activeMentees ?? 0,
+        liveActiveCount
+      );
+      if (data.maxMentees < currentActive) {
+        return {
+          success: false,
+          error: `Capacity cannot be less than your current active mentees (${currentActive}).`,
+        };
+      }
+      validatedMax = data.maxMentees;
     }
 
     let cleanJobTitle: string | undefined;
@@ -515,33 +552,11 @@ export async function updateMentorProfile(data: {
       updateFields["mentorProfile.availability"] = effectiveAvailability;
     }
 
-    if (Object.keys(updateFields).length > 0) {
-      await Promise.all([
-        User.findByIdAndUpdate(userId, { $set: updateFields }),
-        MentorProfile.findOneAndUpdate(
-          { userId },
-          {
-            $set: {
-              ...(cleanJobTitle !== undefined && { jobTitle: cleanJobTitle }),
-              ...(cleanCompany !== undefined && { company: cleanCompany }),
-              ...(data.headline !== undefined && { headline: data.headline.trim() }),
-              ...(data.bio !== undefined && { bio: data.bio.trim() }),
-              ...(effectiveAvailability !== undefined && { availability: effectiveAvailability }),
-            },
-          },
-          { upsert: true }
-        ),
-      ]);
-    }
-
-    // Handle Capacity & Stopped Status updates safely with MAX_MENTEES_PER_MENTOR ceiling
-    if (data.maxMentees !== undefined || effectiveAvailability !== undefined) {
+    // Handle Capacity & Stopped Status updates FIRST so a capacity race failure cannot partially write User/MentorProfile
+    if (validatedMax !== undefined || effectiveAvailability !== undefined) {
       const currentMax = Math.min(existingCapacity?.maxMentees ?? MAX_MENTEES_PER_MENTOR, MAX_MENTEES_PER_MENTOR);
       const currentActive = existingCapacity?.activeMentees ?? 0;
-      const newMax =
-        data.maxMentees !== undefined
-          ? Math.min(MAX_MENTEES_PER_MENTOR, Math.max(1, Math.floor(Number(data.maxMentees))))
-          : currentMax;
+      const newMax = validatedMax !== undefined ? validatedMax : currentMax;
 
       let isStopped = false;
       if (isOfficerLocked) {
@@ -579,14 +594,53 @@ export async function updateMentorProfile(data: {
         }
       }
 
-      await MentorCapacity.findOneAndUpdate(
-        { mentorId: userId },
-        {
-          $set: capacitySetPayload,
-          ...(Object.keys(capacityUnsetPayload).length > 0 ? { $unset: capacityUnsetPayload } : {}),
-        },
-        { upsert: true, new: true }
-      );
+      const capacityUpdate = {
+        $set: capacitySetPayload,
+        ...(Object.keys(capacityUnsetPayload).length > 0 ? { $unset: capacityUnsetPayload } : {}),
+      };
+
+      if (existingCapacity) {
+        const capacityFilter: Record<string, unknown> = { mentorId: userId };
+        if (validatedMax !== undefined) {
+          capacityFilter.activeMentees = { $lte: validatedMax };
+        }
+        const updatedCapacity = await MentorCapacity.findOneAndUpdate(
+          capacityFilter,
+          capacityUpdate,
+          { new: true }
+        );
+        if (!updatedCapacity && validatedMax !== undefined) {
+          return {
+            success: false,
+            error: "Active mentee count changed. Please refresh and choose a higher capacity.",
+          };
+        }
+      } else {
+        await MentorCapacity.findOneAndUpdate(
+          { mentorId: userId },
+          capacityUpdate,
+          { upsert: true, new: true }
+        );
+      }
+    }
+
+    if (Object.keys(updateFields).length > 0) {
+      await Promise.all([
+        User.findByIdAndUpdate(userId, { $set: updateFields }),
+        MentorProfile.findOneAndUpdate(
+          { userId },
+          {
+            $set: {
+              ...(cleanJobTitle !== undefined && { jobTitle: cleanJobTitle }),
+              ...(cleanCompany !== undefined && { company: cleanCompany }),
+              ...(data.headline !== undefined && { headline: data.headline.trim() }),
+              ...(data.bio !== undefined && { bio: data.bio.trim() }),
+              ...(effectiveAvailability !== undefined && { availability: effectiveAvailability }),
+            },
+          },
+          { upsert: true }
+        ),
+      ]);
     }
 
     if (
@@ -899,11 +953,21 @@ export async function getStudentCareerProfile(
     } else if (isOfficerRole(caller.role)) {
       // Tenant isolation checked below after loading studentUser
     } else if (isMentorRole(caller.role) && caller.isVerified && caller.verificationStatus === "verified") {
-      const [hasPairing, hasPendingReq] = await Promise.all([
+      const [hasPairing, hasPendingReq, postedJobs] = await Promise.all([
         Mentorship.findOne({ mentorId: callerId, studentId, status: { $in: ["active", "completed"] } }).lean(),
         MentorshipRequest.findOne({ mentorId: callerId, studentId, status: { $in: ["pending", "accepted"] } }).lean(),
+        JobPost.find({ postedById: callerId }).select("_id").lean(),
       ]);
-      if (!hasPairing && !hasPendingReq) {
+      const hasReferralRequest =
+        !hasPairing && !hasPendingReq && postedJobs.length > 0
+          ? Boolean(
+              await JobReferralRequest.exists({
+                studentId,
+                jobPostId: { $in: postedJobs.map((j) => j._id) },
+              })
+            )
+          : false;
+      if (!hasPairing && !hasPendingReq && !hasReferralRequest) {
         return { success: false, error: "Forbidden: You are not authorized to view this student profile." };
       }
     } else {

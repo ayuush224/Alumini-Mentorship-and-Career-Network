@@ -561,9 +561,10 @@ export function StudentDashboardView({
       }))
     );
     return collected
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .slice(0, 2);
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [activeMentorships]);
+
+  const lockTasksToLeftColumn = recentGuidanceNotes.length > 0 || spotlightJobs.length > 0;
 
   const sessionCountdownText = useMemo(() => {
     if (!currentSession || nowMs === null) return null;
@@ -881,7 +882,7 @@ export function StudentDashboardView({
                           Shared notes
                         </button>
                       </div>
-                      <div className="divide-y divide-[#EFE7DA]">
+                      <div className="alma-scroll max-h-[240px] overflow-y-auto pr-1.5 divide-y divide-[#EFE7DA]">
                         {recentGuidanceNotes.map((note) => (
                           <div
                             key={note.id}
@@ -953,9 +954,26 @@ export function StudentDashboardView({
             </div>
 
             {/* RIGHT 5 COLS: TASKS */}
-            <aside className="xl:col-span-5 flex flex-col">
-              <section className="bg-white rounded-2xl border border-[#E6DDD0] overflow-hidden shadow-[0_1px_2px_rgba(34,20,43,0.03)] flex-1 flex flex-col">
-                <div className="p-5 sm:p-6 pb-4 border-b border-[#EFE7DA] space-y-2.5">
+            <aside
+              className={
+                lockTasksToLeftColumn
+                  ? "xl:col-span-5 xl:relative"
+                  : "xl:col-span-5 flex flex-col"
+              }
+            >
+              <div
+                className={
+                  lockTasksToLeftColumn
+                    ? "flex flex-col gap-4 xl:absolute xl:inset-0 min-h-0"
+                    : "flex flex-col gap-4"
+                }
+              >
+              <section
+                className={`bg-white rounded-2xl border border-[#E6DDD0] overflow-hidden shadow-[0_1px_2px_rgba(34,20,43,0.03)] flex flex-col min-h-0 ${
+                  lockTasksToLeftColumn ? "xl:max-h-full" : ""
+                }`}
+              >
+                <div className="p-5 sm:p-6 pb-4 border-b border-[#EFE7DA] space-y-2.5 shrink-0">
                   <div className="flex items-baseline justify-between gap-3">
                     <h2 className="text-lg font-semibold font-serif text-deep">
                       Tasks
@@ -973,7 +991,7 @@ export function StudentDashboardView({
                 </div>
 
                 {/* Underline Filter Tabs */}
-                <div className="px-5 sm:px-6 flex items-center gap-6 border-b border-[#EFE7DA]">
+                <div className="px-5 sm:px-6 flex items-center gap-6 border-b border-[#EFE7DA] shrink-0">
                   {(["ongoing", "completed", "missed"] as const).map((tab) => {
                     const count =
                       tab === "ongoing"
@@ -1027,7 +1045,11 @@ export function StudentDashboardView({
                   {displayedTasks.length > 0 ? (
                     <div
                       key={taskTab}
-                      className="alma-step-enter alma-scroll flex-1 min-h-0 max-h-[380px] xl:max-h-[520px] divide-y divide-[#EFE7DA] overflow-y-auto pl-1 pr-1.5"
+                      className={`alma-step-enter alma-scroll flex-1 min-h-0 divide-y divide-[#EFE7DA] overflow-y-auto pl-1 pr-1.5 ${
+                        lockTasksToLeftColumn
+                          ? "max-h-[380px] xl:max-h-none"
+                          : "max-h-[380px] xl:max-h-[520px]"
+                      }`}
                     >
                       {displayedTasks.map((task) => {
                         const isMissed =
@@ -1163,7 +1185,7 @@ export function StudentDashboardView({
                   )}
 
                   <div
-                    className="mt-auto pt-3 border-t border-[#EFE7DA] space-y-2.5"
+                    className="mt-auto pt-3 border-t border-[#EFE7DA] space-y-2.5 shrink-0"
                     onFocus={() => setIsQuickAddExpanded(true)}
                     onBlur={(e) => {
                       const nextTarget = e.relatedTarget as Node | null;
@@ -1230,6 +1252,7 @@ export function StudentDashboardView({
                   </div>
                 </div>
               </section>
+              </div>
             </aside>
           </div>
         </div>

@@ -21,6 +21,7 @@ import {
 import { formatDuration } from "@/app/(app)/mentor/profile/_components/mentor-profile-editor";
 import { requestMentorship } from "@/actions/mentorship";
 import { ModalPortal } from "@/components/shared/modal-portal";
+import { sortExperienceDescending } from "@/lib/utils/profile-view";
 
 export interface PublicMentorData {
   id: string;
@@ -312,7 +313,7 @@ export function PublicMentorView({
 
         {mentor.experience && mentor.experience.length > 0 ? (
           <div className="relative pl-6 ml-2 border-l-2 border-stone-200 space-y-8">
-            {mentor.experience.map((exp, idx) => {
+            {sortExperienceDescending(mentor.experience).map((exp, idx) => {
               const duration = formatDuration(exp.startDate, exp.endDate);
               const startStr = exp.startDate
                 ? new Date(exp.startDate).toLocaleDateString("en-US", { month: "short", year: "numeric" })
@@ -322,7 +323,10 @@ export function PublicMentorView({
                 : "Present";
 
               return (
-                <div key={idx} className="relative group">
+                <div
+                  key={`${exp.company}-${exp.role}-${String(exp.startDate ?? "")}-${idx}`}
+                  className="relative group"
+                >
                   <div className="absolute -left-[31px] top-1.5 w-4 h-4 rounded-full bg-white border-2 border-primary-600 group-hover:scale-125 transition-transform" />
 
                   <div>

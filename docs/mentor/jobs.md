@@ -38,4 +38,4 @@ Supports **Create**, **Edit**, and **Duplicate** modes using shared constants fr
 - `updateJobPost(jobId, form)` — Owner & institution check.
 - `toggleJobPostStatus(jobId, nextStatus)` — Switches posting between `active` and `closed`.
 - `deleteJobPost(jobId)` — Removes posting (owner & institution check).
-- `respondToReferralRequest(...)` — Reviews a student's `JobReferralRequest` with optional `mentorResponseNote` (expanded per job card; auto-expands the first job with pending referrals on mount).
+- `respondToReferralRequest(...)` — Reviews a student's `JobReferralRequest` with optional `mentorResponseNote` (expanded per job card; auto-expands the first job with pending referrals on mount). Each referral card also lets the job-posting mentor lazy-load and inspect the applicant's sanitized career profile via `getStudentCareerProfile(req.studentId)` (`src/actions/profile.ts`, cached per session in `MentorJobsWorkspace`) inside `StudentCareerProfileModal`.

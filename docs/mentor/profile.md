@@ -39,12 +39,12 @@ Covers [`src/app/(app)/mentor/profile/`](../../src/app/(app)/mentor/profile/) (`
   - Saving (`handleSaveHeader`) validates non-empty Position/Company client-side, calls `updateMentorProfile({ jobTitle, company, headline, bio })`, checks `res?.success` before updating local state and closing, and displays server errors inline if rejected.
 
 ### 2. Read-Only Impact & Capacity Row
-- **Active Mentees & Capacity:** Displays `activeMentees / maxMentees` with an inline **Edit limit** control (`1–50`, clamped server-side by `MAX_MENTEES_PER_MENTOR`) calling `updateMentorProfile({ maxMentees })`.
+- **Active Mentees & Capacity:** Displays `activeMentees / maxMentees` with an inline **Edit limit** control bounded strictly between `Math.max(1, activeMentees)` and `MAX_MENTEES_PER_MENTOR` (passed from `page.tsx`), showing toast feedback on invalid/rejected edits and backed by an atomic `activeMentees <= maxMentees` guard inside `updateMentorProfile({ maxMentees })` (`updateMentorCapacity` delegates to it).
 - **Sessions Completed:** Computed via `getMentorImpactStats()`.
 - **Average Rating:** Computed via `getMentorRatingSummary()` (shows `—` when `reviewCount === 0`).
 
 ### 3. Career Experience, Mentorship Areas, Skills & Featured Work
-- **Career Experience:** Timeline with dynamic duration calculation (`formatDuration()`), add modal (`addMentorExperience`), and delete (`deleteMentorExperience`). *(Independent of the header Position/Company fields.)*
+- **Career Experience:** Timeline sorted reverse-chronologically at display time via `sortExperienceDescending()` (`src/lib/utils/profile-view.ts` — `Present` roles first, then `endDate` desc, then `startDate` desc; shared across `/mentor/profile`, `/profile/[id]`, and the `/student/mentors` preview modal), with dynamic duration calculation (`formatDuration()`), add modal (`addMentorExperience`), and delete (`deleteMentorExperience`). *(Independent of the header Position/Company fields.)*
 - **Mentorship Areas:** Add modal (`addMentorshipArea`) and delete (`deleteMentorshipArea`).
 - **Skills & Expertise:** Inline form (`addMentorSkill`, case-insensitive duplicate guard in UI) and remove (`removeMentorSkill`), showing endorsement counts if `> 0`.
 - **Featured Work & Writing:** Card grid with add modal (`addMentorFeaturedWork`) and delete (`deleteMentorFeaturedWork`).

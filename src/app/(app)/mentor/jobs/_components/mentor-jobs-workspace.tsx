@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useEffect, useState, useTransition } from "react";
+import React, { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { Plus, X, ChevronDown, ExternalLink } from "lucide-react";
+import { Plus, X, ChevronDown, ExternalLink, Loader2, User } from "lucide-react";
 import {
   JOB_DOMAINS,
   JOB_TYPES,
@@ -19,8 +19,14 @@ import {
   deleteJobPost,
   respondToReferralRequest,
   type MentorJobPostItem,
+  type MentorReferralRequestItem,
   type CreateJobInput,
 } from "@/actions/jobs";
+import {
+  getStudentCareerProfile,
+  type StudentCareerProfileViewData,
+} from "@/actions/profile";
+import { StudentCareerProfileModal } from "@/app/(app)/mentor/requests/_components/student-career-profile-modal";
 import { MultiStepModal } from "@/components/shared/multi-step-modal";
 import { WorkspaceBookmarks } from "@/components/shared/workspace-bookmarks";
 
@@ -109,6 +115,55 @@ export function MentorJobsWorkspace({
   const [responseNotes, setResponseNotes] = useState<Record<string, string>>({});
   const [actionError, setActionError] = useState<string | null>(null);
   const [jobsTab, setJobsTab] = useState<MentorJobsTab>("all");
+  const profileCacheRef = useRef<Map<string, StudentCareerProfileViewData>>(new Map());
+  const activeProfileReqIdRef = useRef<string | null>(null);
+  const [loadingProfileReqId, setLoadingProfileReqId] = useState<string | null>(null);
+  const [viewingApplicantProfile, setViewingApplicantProfile] = useState<{
+    profile: StudentCareerProfileViewData;
+    note: string;
+    createdAt: string;
+  } | null>(null);
+
+  const handleViewApplicantProfile = async (req: MentorReferralRequestItem) => {
+    if (!req.studentId) return;
+    setActionError(null);
+
+    const cached = profileCacheRef.current.get(req.studentId);
+    if (cached) {
+      activeProfileReqIdRef.current = req.id;
+      setViewingApplicantProfile({
+        profile: cached,
+        note: req.note,
+        createdAt: req.createdAt,
+      });
+      return;
+    }
+
+    activeProfileReqIdRef.current = req.id;
+    setLoadingProfileReqId(req.id);
+    try {
+      const res = await getStudentCareerProfile(req.studentId);
+      if (activeProfileReqIdRef.current !== req.id) return;
+      if (res.success && res.profile) {
+        profileCacheRef.current.set(req.studentId, res.profile);
+        setViewingApplicantProfile({
+          profile: res.profile,
+          note: req.note,
+          createdAt: req.createdAt,
+        });
+      } else {
+        setActionError(res.error || "Could not load student career profile.");
+      }
+    } catch {
+      if (activeProfileReqIdRef.current === req.id) {
+        setActionError("Network error while loading student career profile.");
+      }
+    } finally {
+      if (activeProfileReqIdRef.current === req.id) {
+        setLoadingProfileReqId(null);
+      }
+    }
+  };
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -616,7 +671,12 @@ export function MentorJobsWorkspace({
                                   >
                                     {/* Applicant Header */}
                                     <div className="flex flex-wrap items-center justify-between gap-3">
-                                      <div className="flex items-center gap-3 min-w-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleViewApplicantProfile(req)}
+                                        disabled={loadingProfileReqId === req.id}
+                                        className="flex items-center gap-3 min-w-0 text-left rounded-lg group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 disabled:opacity-70"
+                                      >
                                         {req.studentAvatarUrl ? (
                                           <div className="relative w-10 h-10 rounded-xl overflow-hidden border border-[#E6DDD0] shrink-0">
                                             <Image
@@ -633,7 +693,7 @@ export function MentorJobsWorkspace({
                                           </div>
                                         )}
                                         <div className="min-w-0">
-                                          <p className="text-base font-semibold font-serif text-deep truncate leading-snug">
+                                          <p className="text-base font-semibold font-serif text-deep group-hover:text-primary-700 transition-colors truncate leading-snug">
                                             {req.studentName}
                                           </p>
                                           <p className="text-xs text-muted truncate tabular-nums">
@@ -650,7 +710,7 @@ export function MentorJobsWorkspace({
                                               .join(" · ")}
                                           </p>
                                         </div>
-                                      </div>
+                                      </button>
 
                                       <span
                                         className={`px-2.5 py-0.5 rounded-md text-[11px] font-medium border shrink-0 ${
@@ -679,33 +739,44 @@ export function MentorJobsWorkspace({
                                       </p>
                                     </div>
 
-                                    {/* Attachments & Decision Bar */}
-                                    {(req.resumeUrl || req.portfolioUrl) && (
-                                      <div className="flex flex-wrap items-center gap-2">
-                                        {req.resumeUrl && (
-                                          <a
-                                            href={req.resumeUrl}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#E6DDD0] hover:border-primary-600/50 hover:bg-[#FAF4EC] text-xs font-medium text-deep transition-colors"
-                                          >
-                                            <span>Resume</span>
-                                            <ExternalLink className="w-3 h-3 text-muted" />
-                                          </a>
+                                    {/* Attachments & Profile Row */}
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleViewApplicantProfile(req)}
+                                        disabled={loadingProfileReqId === req.id}
+                                        className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#E6DDD0] hover:border-primary-600/50 hover:bg-[#FAF4EC] text-xs font-medium text-deep transition-colors cursor-pointer disabled:opacity-60"
+                                      >
+                                        {loadingProfileReqId === req.id ? (
+                                          <Loader2 className="w-3 h-3 animate-spin text-primary-700" />
+                                        ) : (
+                                          <User className="w-3 h-3 text-muted" />
                                         )}
-                                        {req.portfolioUrl && (
-                                          <a
-                                            href={req.portfolioUrl}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#E6DDD0] hover:border-primary-600/50 hover:bg-[#FAF4EC] text-xs font-medium text-deep transition-colors"
-                                          >
-                                            <span>Portfolio</span>
-                                            <ExternalLink className="w-3 h-3 text-muted" />
-                                          </a>
-                                        )}
-                                      </div>
-                                    )}
+                                        <span>View profile</span>
+                                      </button>
+                                      {req.resumeUrl && (
+                                        <a
+                                          href={req.resumeUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#E6DDD0] hover:border-primary-600/50 hover:bg-[#FAF4EC] text-xs font-medium text-deep transition-colors"
+                                        >
+                                          <span>Resume</span>
+                                          <ExternalLink className="w-3 h-3 text-muted" />
+                                        </a>
+                                      )}
+                                      {req.portfolioUrl && (
+                                        <a
+                                          href={req.portfolioUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#E6DDD0] hover:border-primary-600/50 hover:bg-[#FAF4EC] text-xs font-medium text-deep transition-colors"
+                                        >
+                                          <span>Portfolio</span>
+                                          <ExternalLink className="w-3 h-3 text-muted" />
+                                        </a>
+                                      )}
+                                    </div>
 
                                     {req.status === "pending" ? (
                                       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-3 border-t border-[#EFE7DA]">
@@ -1121,6 +1192,16 @@ export function MentorJobsWorkspace({
           </div>
         )}
       </MultiStepModal>
+
+      {viewingApplicantProfile && (
+        <StudentCareerProfileModal
+          isOpen={Boolean(viewingApplicantProfile)}
+          onClose={() => setViewingApplicantProfile(null)}
+          profile={viewingApplicantProfile.profile}
+          requestMessage={viewingApplicantProfile.note}
+          requestCreatedAt={viewingApplicantProfile.createdAt}
+        />
+      )}
     </div>
   );
 }

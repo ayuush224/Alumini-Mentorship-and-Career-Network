@@ -73,6 +73,22 @@ function getOffsetIso(days: number): string {
   return d.toISOString().split("T")[0];
 }
 
+function formatSessionShortDateTime(
+  dateInput: string,
+  timeString: string,
+  durationMinutes?: number
+): string {
+  const { start } = parseSessionInterval(dateInput, timeString, durationMinutes || 45);
+  if (Number.isNaN(start.getTime())) return "";
+  const dateLabel = start.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+  const hh = String(start.getHours()).padStart(2, "0");
+  const mm = String(start.getMinutes()).padStart(2, "0");
+  return `${dateLabel} · ${hh}.${mm}`;
+}
+
 export type MentorWorkspaceTab = "overview" | "mentees" | "requests" | "sessions";
 
 export interface MentorUpcomingSession {
@@ -716,12 +732,32 @@ export function MentorDashboardView({
     return nowMs >= start.getTime() - 15 * 60 * 1000 && nowMs <= end.getTime();
   }, [currentSession, sessions, nowMs]);
 
-  const upcomingSessionsCount = useMemo(
-    () => sessions.filter((s) => isSessionUpcoming(s, nowMs ?? undefined)).length,
+  const upcomingOverviewSessions = useMemo(
+    () =>
+      sessions
+        .filter((s) => isSessionUpcoming(s, nowMs ?? undefined))
+        .sort((a, b) => {
+          const aStart = parseSessionInterval(
+            a.date,
+            a.time,
+            a.durationMinutes || 45
+          ).start.getTime();
+          const bStart = parseSessionInterval(
+            b.date,
+            b.time,
+            b.durationMinutes || 45
+          ).start.getTime();
+          const safeA = Number.isNaN(aStart) ? Number.POSITIVE_INFINITY : aStart;
+          const safeB = Number.isNaN(bStart) ? Number.POSITIVE_INFINITY : bStart;
+          return safeA - safeB;
+        }),
     [sessions, nowMs]
   );
+  const upcomingSessionsCount = upcomingOverviewSessions.length;
 
   const showQuickTaskOptions = isQuickAddExpanded || quickTaskTitle.trim().length > 0;
+  const lockTasksToLeftColumn =
+    upcomingOverviewSessions.length > 0 && requestsList.length === 0;
 
   const workspaceTabs: Array<{
     id: MentorWorkspaceTab;
@@ -845,7 +881,7 @@ export function MentorDashboardView({
       {/*TAB 1: OVERVIEW*/}
       {workspaceTab === "overview" && (
         <div key="overview" className="alma-step-enter">
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start xl:items-stretch">
             {/* LEFT 7 COLS: SEPARATED EDITORIAL CARDS */}
             <div className="xl:col-span-7 space-y-4">
               {/* 1. NEXT SESSION */}
@@ -1031,8 +1067,8 @@ export function MentorDashboardView({
                   )}
                 </section>
 
-              {/* 2. COMPACT RECENT SESSIONS */}
-              {sessions.length > 0 && (
+              {/* 2. COMPACT UPCOMING SESSIONS */}
+              {upcomingOverviewSessions.length > 0 && (
                 <section
                   aria-labelledby="mentor-toolkit-heading"
                   className="bg-white rounded-2xl border border-[#E6DDD0] p-5 sm:p-6 shadow-[0_1px_2px_rgba(34,20,43,0.03)] space-y-3"
@@ -1042,7 +1078,7 @@ export function MentorDashboardView({
                       id="mentor-toolkit-heading"
                       className="text-lg font-semibold font-serif text-deep"
                     >
-                      Recent sessions
+                      Upcoming sessions
                     </h2>
                     <button
                       type="button"
@@ -1053,25 +1089,36 @@ export function MentorDashboardView({
                     </button>
                   </div>
 
-                  <div className="divide-y divide-[#EFE7DA]">
-                    {sessions.slice(0, 2).map((s) => (
-                      <div
-                        key={s.id}
-                        className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-deep truncate">
-                            {s.title}
-                          </p>
-                          <p className="text-xs text-muted truncate tabular-nums">
-                            {s.menteeName || "Mentorship cohort"} &middot; {s.date}
-                          </p>
+                  <div className="alma-scroll max-h-[208px] overflow-y-auto pr-1.5 divide-y divide-[#EFE7DA]">
+                    {upcomingOverviewSessions.map((s) => {
+                      const dateTimeLabel = formatSessionShortDateTime(
+                        s.date,
+                        s.time,
+                        s.durationMinutes
+                      );
+                      return (
+                        <div
+                          key={s.id}
+                          className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-deep truncate">
+                              {s.title}
+                            </p>
+                            <p
+                              suppressHydrationWarning
+                              className="text-xs text-muted truncate tabular-nums"
+                            >
+                              {s.menteeName || "Mentorship cohort"}
+                              {dateTimeLabel ? ` · ${dateTimeLabel}` : ""}
+                            </p>
+                          </div>
+                          <span className="text-xs text-muted capitalize shrink-0">
+                            {s.status || "scheduled"}
+                          </span>
                         </div>
-                        <span className="text-xs text-muted capitalize shrink-0">
-                          {s.status || "scheduled"}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
               )}
@@ -1079,7 +1126,20 @@ export function MentorDashboardView({
             </div>
 
             {/* RIGHT 5 COLS: TASKS + CONTEXTUAL REQUESTS */}
-            <aside className="xl:col-span-5 space-y-4">
+            <aside
+              className={
+                lockTasksToLeftColumn
+                  ? "xl:col-span-5 xl:relative"
+                  : "xl:col-span-5 flex flex-col gap-4"
+              }
+            >
+              <div
+                className={
+                  lockTasksToLeftColumn
+                    ? "flex flex-col gap-4 xl:absolute xl:inset-0 min-h-0"
+                    : "flex flex-col gap-4"
+                }
+              >
               {/* Pending requests appear at top only when action is needed */}
               {requestsList.length > 0 && (
                 <section
@@ -1166,8 +1226,12 @@ export function MentorDashboardView({
                 </section>
               )}
 
-              <section className="bg-white rounded-2xl border border-[#E6DDD0] overflow-hidden shadow-[0_1px_2px_rgba(34,20,43,0.03)]">
-                <div className="p-5 sm:p-6 pb-4 border-b border-[#EFE7DA] space-y-2.5">
+              <section
+                className={`bg-white rounded-2xl border border-[#E6DDD0] overflow-hidden shadow-[0_1px_2px_rgba(34,20,43,0.03)] flex flex-col min-h-0 ${
+                  lockTasksToLeftColumn ? "xl:max-h-full" : ""
+                }`}
+              >
+                <div className="p-5 sm:p-6 pb-4 border-b border-[#EFE7DA] space-y-2.5 shrink-0">
                   <div className="flex items-baseline justify-between gap-3">
                     <h2 className="text-lg font-semibold font-serif text-deep">
                       Tasks
@@ -1185,7 +1249,7 @@ export function MentorDashboardView({
                 </div>
 
                 {/* Underline Filter Tabs */}
-                <div className="px-5 sm:px-6 flex items-center gap-6 border-b border-[#EFE7DA]">
+                <div className="px-5 sm:px-6 flex items-center gap-6 border-b border-[#EFE7DA] shrink-0">
                   {(["ongoing", "completed", "missed"] as const).map((tab) => {
                     const count =
                       tab === "ongoing"
@@ -1239,7 +1303,11 @@ export function MentorDashboardView({
                   {displayedTasks.length > 0 ? (
                     <div
                       key={taskTab}
-                      className="alma-step-enter alma-scroll flex-1 min-h-0 max-h-[340px] xl:max-h-[440px] divide-y divide-[#EFE7DA] overflow-y-auto pl-1 pr-1.5"
+                      className={`alma-step-enter alma-scroll flex-1 min-h-0 divide-y divide-[#EFE7DA] overflow-y-auto pl-1 pr-1.5 ${
+                        lockTasksToLeftColumn
+                          ? "max-h-[340px] xl:max-h-none"
+                          : "max-h-[340px] xl:max-h-[440px]"
+                      }`}
                     >
                       {displayedTasks.map((task) => {
                         const isToggling = togglingId === task.id;
@@ -1368,7 +1436,7 @@ export function MentorDashboardView({
                   )}
 
                   <div
-                    className="mt-auto pt-3 border-t border-[#EFE7DA] space-y-2.5"
+                    className="mt-auto pt-3 border-t border-[#EFE7DA] space-y-2.5 shrink-0"
                     onFocus={() => setIsQuickAddExpanded(true)}
                     onBlur={(e) => {
                       const nextTarget = e.relatedTarget as Node | null;
@@ -1461,6 +1529,7 @@ export function MentorDashboardView({
                   </div>
                 </div>
               </section>
+              </div>
             </aside>
           </div>
         </div>

@@ -360,3 +360,56 @@ export function mapMentorProfileViewData({
     skillsCanTeach,
   };
 }
+
+function parseExperienceTimestamp(value?: string | Date | null): number | null {
+  if (!value) return null;
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    return Number.isNaN(ms) ? null : ms;
+  }
+  const trimmed = String(value).trim();
+  if (!trimmed || /^(present|current)$/i.test(trimmed)) return null;
+  const ms = Date.parse(trimmed);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function isCurrentExperience(endDate?: string | Date | null): boolean {
+  if (!endDate) return true;
+  if (endDate instanceof Date) return Number.isNaN(endDate.getTime());
+  const trimmed = String(endDate).trim();
+  return !trimmed || /^(present|current)$/i.test(trimmed);
+}
+
+/**
+ * Sorts mentor experience entries from current ("Present") to oldest
+ * without mutating the source array.
+ */
+export function sortExperienceDescending<
+  T extends { startDate?: string | Date | null; endDate?: string | Date | null }
+>(items: readonly T[]): T[] {
+  return [...items].sort((a, b) => {
+    const aCurrent = isCurrentExperience(a.endDate);
+    const bCurrent = isCurrentExperience(b.endDate);
+    if (aCurrent !== bCurrent) return aCurrent ? -1 : 1;
+
+    if (!aCurrent && !bCurrent) {
+      const aEnd = parseExperienceTimestamp(a.endDate);
+      const bEnd = parseExperienceTimestamp(b.endDate);
+      if (aEnd !== bEnd) {
+        if (aEnd === null) return 1;
+        if (bEnd === null) return -1;
+        return bEnd - aEnd;
+      }
+    }
+
+    const aStart = parseExperienceTimestamp(a.startDate);
+    const bStart = parseExperienceTimestamp(b.startDate);
+    if (aStart !== bStart) {
+      if (aStart === null) return 1;
+      if (bStart === null) return -1;
+      return bStart - aStart;
+    }
+
+    return 0;
+  });
+}

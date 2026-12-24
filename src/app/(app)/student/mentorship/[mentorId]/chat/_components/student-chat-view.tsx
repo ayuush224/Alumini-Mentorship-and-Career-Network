@@ -5,7 +5,7 @@ import NextLink from "next/link";
 import Image from "next/image";
 import {
   ArrowLeft,
-  Volume2,
+  // Volume2,
   MessageSquareWarning,
   Megaphone,
 } from "lucide-react";
@@ -577,14 +577,14 @@ export function StudentChatView({
 
         {/* Minimal Utility Actions */}
         <div className="flex items-center gap-1.5 shrink-0">
-          <NextLink
+          {/* <NextLink
             href="/student/dashboard?tab=mentorship"
             className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#E6DDD0] bg-white hover:bg-[#FAF4EC] text-xs font-medium text-deep transition-colors"
             title="View mentor broadcasts & polls"
           >
             <Volume2 className="w-3.5 h-3.5 text-primary-700" />
             <span className="hidden lg:inline">Broadcasts</span>
-          </NextLink>
+          </NextLink> */}
 
           <button
             type="button"
