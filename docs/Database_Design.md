@@ -818,7 +818,7 @@ Alma delivers bilateral message, support, and ops dispatch via Pusher Channels w
   - `private-chat-${mentorshipId}`: `new-message`, `message-edited`, `message-deleted` (authorized strictly for active bilateral `studentId`/`mentorId`).
   - `private-support-${ticketId}`: officer–admin support ticket replies (authorized for `isAdminRole` or owning `isOfficerRole`).
   - `private-admin-ops`: admin operational telemetry (authorized strictly for `isAdminRole`).
-- **Cohort Broadcast Channel:** `mentor-broadcast-${mentorId}` (dispatched via `broadcastToMentorChannel()` for announcements and poll updates).
+- **Cohort Broadcast Channel:** `private-mentor-broadcast-${mentorId}` (dispatched via `broadcastToMentorChannel()` and authorized via `/api/pusher/auth` for the owning verified mentor or active mentees).
 
 ## 14.3 Privacy & Contact Detail Shielding (Invariant 2)
 

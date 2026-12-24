@@ -28,8 +28,8 @@ export async function POST(request: NextRequest) {
     if (!checkOriginIfPresent(request)) {
       return NextResponse.json({ error: "Untrusted request origin" }, { status: 403 });
     }
-    const allowed = await rateLimit(request, 60, 60);
-    if (!allowed) {
+    const ipAllowed = await rateLimit(request, 180, 60);
+    if (!ipAllowed) {
       return NextResponse.json({ error: "Too many authorization requests" }, { status: 429 });
     }
 
@@ -70,6 +70,17 @@ export async function POST(request: NextRequest) {
     }
     const authenticatedUserId = String(dbUser._id);
     const dbRole = String((dbUser as { role?: string }).role || "");
+    const dbIsVerified = Boolean((dbUser as { isVerified?: boolean }).isVerified);
+    const dbVerificationStatus = String(
+      (dbUser as { verificationStatus?: string }).verificationStatus || ""
+    );
+
+    // Per-user rate limit so NAT / campus Wi-Fi users don't block each other's reconnects
+    const { checkRateLimit } = await import("@/lib/auth-security");
+    const userAllowed = await checkRateLimit(`pusher-auth:${authenticatedUserId}`, 60, 60);
+    if (!userAllowed) {
+      return NextResponse.json({ error: "Too many authorization requests" }, { status: 429 });
+    }
 
     // 2. Parse socket_id and channel_name from request body
     let socketId = "";
@@ -113,7 +124,7 @@ export async function POST(request: NextRequest) {
 
       const pusher = getPusherServer();
       if (!pusher) {
-        if (process.env.NODE_ENV === "production") {
+        if (process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_PUSHER_KEY) {
           return NextResponse.json({ error: "Real-time service unavailable" }, { status: 503 });
         }
         return NextResponse.json({
@@ -126,7 +137,6 @@ export async function POST(request: NextRequest) {
     const supportMatch = channelName.match(/^private-support-([0-9a-fA-F]{24})$/);
     if (supportMatch) {
       const ticketId = supportMatch[1];
-      await connectDB();
 
       const ticket = await SupportTicket.findById(ticketId).select("officerId").lean();
       if (!ticket) {
@@ -149,7 +159,49 @@ export async function POST(request: NextRequest) {
 
       const pusher = getPusherServer();
       if (!pusher) {
-        if (process.env.NODE_ENV === "production") {
+        if (process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_PUSHER_KEY) {
+          return NextResponse.json({ error: "Real-time service unavailable" }, { status: 503 });
+        }
+        return NextResponse.json({
+          auth: `mock-pusher-key:mock-auth-signature-${Date.now()}`,
+        });
+      }
+      return NextResponse.json(pusher.authorizeChannel(socketId, channelName));
+    }
+
+    // Authorize private mentor cohort broadcast channel (owner verified mentor or active mentee)
+    const broadcastMatch = channelName.match(/^private-mentor-broadcast-([0-9a-fA-F]{24})$/);
+    if (broadcastMatch) {
+      const targetMentorId = broadcastMatch[1];
+      const isOwningVerifiedMentor =
+        isMentorRole(dbRole) &&
+        authenticatedUserId === targetMentorId &&
+        dbIsVerified &&
+        dbVerificationStatus === "verified";
+
+      let isActiveMentee = false;
+      if (!isOwningVerifiedMentor && isStudentRole(dbRole)) {
+        const activePairing = await Mentorship.findOne({
+          mentorId: targetMentorId,
+          studentId: authenticatedUserId,
+          status: "active",
+          isDeleted: { $ne: true },
+        })
+          .select("_id")
+          .lean();
+        isActiveMentee = Boolean(activePairing);
+      }
+
+      if (!isOwningVerifiedMentor && !isActiveMentee) {
+        return NextResponse.json(
+          { error: "Forbidden: You are not authorized for this mentor broadcast channel." },
+          { status: 403 }
+        );
+      }
+
+      const pusher = getPusherServer();
+      if (!pusher) {
+        if (process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_PUSHER_KEY) {
           return NextResponse.json({ error: "Real-time service unavailable" }, { status: 503 });
         }
         return NextResponse.json({
@@ -169,9 +221,7 @@ export async function POST(request: NextRequest) {
     }
     const mentorshipId = match[1];
 
-    // 4. Validate existence and bilateral participation in MongoDB
-    await connectDB();
-
+    // Validate existence and bilateral participation in MongoDB
     if (!mongoose.Types.ObjectId.isValid(mentorshipId)) {
       return NextResponse.json(
         { error: "Forbidden: Malformed mentorship identifier." },
@@ -179,7 +229,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const mentorship = await Mentorship.findById(mentorshipId).lean();
+    const mentorship = await Mentorship.findById(mentorshipId)
+      .select("studentId mentorId status isDeleted")
+      .lean();
     if (!mentorship) {
       return NextResponse.json(
         { error: "Forbidden: Mentorship contract does not exist." },
@@ -208,7 +260,7 @@ export async function POST(request: NextRequest) {
     // 5. Generate Pusher authorization token
     const pusher = getPusherServer();
     if (!pusher) {
-      if (process.env.NODE_ENV === "production") {
+      if (process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_PUSHER_KEY) {
         return NextResponse.json(
           { error: "Real-time service unavailable" },
           { status: 503 }

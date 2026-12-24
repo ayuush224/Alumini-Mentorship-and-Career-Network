@@ -18,7 +18,12 @@ import {
   BroadcastItem,
   PollItem,
 } from "@/actions/broadcast";
-import { getPusherClient } from "@/lib/pusher-client";
+import {
+  acquirePusherChannel,
+  attachPrivateChannelAuthRetry,
+  bindPusherConnectionState,
+  releasePusherChannel,
+} from "@/lib/pusher-client";
 import { CreatePollModal } from "@/components/shared/create-poll-modal";
 import { BroadcastPollCard } from "@/components/shared/broadcast-poll-card";
 import { areBroadcastListsEqual } from "@/lib/utils/realtime-sync";
@@ -36,6 +41,9 @@ export function MentorBroadcastFeed({ mentorId, activeMenteesCount }: MentorBroa
   const [announcementText, setAnnouncementText] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [showPollModal, setShowPollModal] = useState(false);
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [channelSubscribed, setChannelSubscribed] = useState(false);
+  const isLive = socketConnected && channelSubscribed;
 
   const feedBottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -60,49 +68,87 @@ export function MentorBroadcastFeed({ mentorId, activeMenteesCount }: MentorBroa
     };
   }, [mentorId]);
 
-  // Real-time Pusher WebSockets subscription
   useEffect(() => {
-    const channelName = `mentor-broadcast-${mentorId}`;
-    const pusher = getPusherClient();
-    if (!pusher) return;
+    return bindPusherConnectionState((state) => {
+      setSocketConnected(state === "connected");
+    });
+  }, []);
 
-    const channel = pusher.subscribe(channelName);
+  // Real-time private Pusher WebSockets subscription
+  useEffect(() => {
+    const channelName = `private-mentor-broadcast-${mentorId}`;
+    const acquired = acquirePusherChannel(channelName);
+    if (!acquired) {
+      setChannelSubscribed(false);
+      return;
+    }
 
-    channel.bind("new-broadcast", (incoming: BroadcastItem) => {
+    let activeChannel = acquired.channel;
+
+    const handleNewBroadcast = (incoming: BroadcastItem) => {
       setBroadcasts((prev) => {
         if (prev.some((b) => b.id === incoming.id)) return prev;
         return [incoming, ...prev];
       });
-    });
+    };
 
-    channel.bind("poll-updated", (payload: { broadcastId: string; poll: PollItem }) => {
+    const handlePollUpdated = (payload: { broadcastId: string; poll: PollItem }) => {
       setBroadcasts((prev) =>
         prev.map((b) => (b.id === payload.broadcastId ? { ...b, poll: payload.poll } : b))
       );
-    });
+    };
 
-    channel.bind("poll-closed", (payload: { broadcastId: string }) => {
+    const handlePollClosed = (payload: { broadcastId: string }) => {
       setBroadcasts((prev) =>
         prev.map((b) =>
           b.id === payload.broadcastId && b.poll ? { ...b, poll: { ...b.poll, isClosed: true } } : b
         )
       );
-    });
+    };
 
-    channel.bind("broadcast-deleted", (payload: { broadcastId: string }) => {
+    const handleBroadcastDeleted = (payload: { broadcastId: string }) => {
       setBroadcasts((prev) => prev.filter((b) => b.id !== payload.broadcastId));
+    };
+
+    const bindHandlers = (ch: typeof activeChannel) => {
+      ch.bind("new-broadcast", handleNewBroadcast);
+      ch.bind("poll-updated", handlePollUpdated);
+      ch.bind("poll-closed", handlePollClosed);
+      ch.bind("broadcast-deleted", handleBroadcastDeleted);
+    };
+
+    const unbindHandlers = (ch: typeof activeChannel) => {
+      ch.unbind("new-broadcast", handleNewBroadcast);
+      ch.unbind("poll-updated", handlePollUpdated);
+      ch.unbind("poll-closed", handlePollClosed);
+      ch.unbind("broadcast-deleted", handleBroadcastDeleted);
+    };
+
+    bindHandlers(activeChannel);
+    const cleanupRetry = attachPrivateChannelAuthRetry(activeChannel, channelName, {
+      onStatusChange: (subscribed) => setChannelSubscribed(subscribed),
+      onResubscribe: (nextChannel) => {
+        unbindHandlers(activeChannel);
+        activeChannel = nextChannel;
+        bindHandlers(activeChannel);
+      },
     });
 
     return () => {
-      channel.unbind_all();
-      pusher.unsubscribe(channelName);
+      cleanupRetry();
+      unbindHandlers(activeChannel);
+      releasePusherChannel(channelName);
+      setChannelSubscribed(false);
     };
   }, [mentorId]);
 
-  // Periodic polling fallback (every 10s)
+  // Visibility-aware periodic polling fallback
   useEffect(() => {
     let isMounted = true;
-    const interval = setInterval(() => {
+    const pollInterval = isLive ? 25000 : 10000;
+
+    const runSync = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       fetchBroadcastsAction(mentorId)
         .then((res) => {
           if (isMounted && res.success && res.broadcasts) {
@@ -111,13 +157,20 @@ export function MentorBroadcastFeed({ mentorId, activeMenteesCount }: MentorBroa
           }
         })
         .catch(() => {});
-    }, 10000);
+    };
+
+    const interval = setInterval(runSync, pollInterval);
+    const handleVisibility = () => {
+      if (!document.hidden) runSync();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       isMounted = false;
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [mentorId]);
+  }, [mentorId, isLive]);
 
   const handleClosePollModal = useCallback(() => {
     setShowPollModal(false);

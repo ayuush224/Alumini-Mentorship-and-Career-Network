@@ -140,7 +140,7 @@ sequenceDiagram
 - **1-on-1 Chat:** Private Pusher channel `private-chat-${mentorshipId}` (authorized by `POST /api/pusher/auth`) with polling fallback (`12s` when connected, `3.5s` when disconnected). Drafts persist in `localStorage` under `alma_chat_draft_${mentorshipId}`.
 - **Attachments:** Files up to `10MB` upload via `uploadChatAttachmentAction` (images compressed/optionally cropped client-side first). Downloads proxy through `GET /api/v1/chat/download`.
 - **Edit/Delete Window:** Messages can be edited or soft-deleted within `CHAT_MESSAGE_EDIT_WINDOW_MINUTES` (`15` min via `src/lib/chat-governance.ts`).
-- **Broadcasts & Polls:** Public mentor channel `mentor-broadcast-${mentorId}` with `10s` polling fallback via `src/actions/broadcast.ts`.
+- **Broadcasts & Polls:** Authenticated mentor channel `private-mentor-broadcast-${mentorId}` with visibility-aware polling fallback (`25s` connected / `10s` offline) via `src/actions/broadcast.ts`.
 - **Officer Governance Inside Chat:** `MentorChatWorkspace` also hosts **Officer Announcements** (`OfficerAnnouncementsPanel`) and **Formal Grievances** (`FormalGrievancePanel`).
 
 ---

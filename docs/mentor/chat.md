@@ -7,7 +7,7 @@ Covers [`src/app/(app)/mentor/chat/`](../../src/app/(app)/mentor/chat/) (`4` fil
 | [`loading.tsx`](../../src/app/(app)/mentor/chat/loading.tsx) | Server Component | Renders `<ChatWorkspaceSkeleton />` |
 | [`page.tsx`](../../src/app/(app)/mentor/chat/page.tsx) | Server Component | Loads active mentee conversations, last message preview, and officer broadcasts |
 | [`_components/mentor-chat-workspace.tsx`](../../src/app/(app)/mentor/chat/_components/mentor-chat-workspace.tsx) | Client Component (`1,037` lines) | Multi-channel workspace (1:1 mentee chat, cohort broadcast, officer announcements, formal grievances) |
-| [`_components/mentor-broadcast-feed.tsx`](../../src/app/(app)/mentor/chat/_components/mentor-broadcast-feed.tsx) | Client Component (`379` lines) | 1-way cohort announcements & interactive polls over `mentor-broadcast-${mentorId}` |
+| [`_components/mentor-broadcast-feed.tsx`](../../src/app/(app)/mentor/chat/_components/mentor-broadcast-feed.tsx) | Client Component | 1-way cohort announcements & interactive polls over `private-mentor-broadcast-${mentorId}` |
 
 ---
 
@@ -27,12 +27,12 @@ Also rendered in compact slide-over mode (`compactDrawer={true}`) by the global 
 ### Channel Modes (`activeChannel`)
 1. **`mentee` (1-on-1 Bilateral Chat):**
    - Scoped strictly to active `Mentorship` pairings with searchable mentee selector and dropdown switcher.
-   - **Realtime:** Subscribes to Pusher private channel `private-chat-${mentorshipId}` (authorized by `POST /api/pusher/auth`), binding:
-     - `pusher:subscription_succeeded` / `pusher:subscription_error`
-     - `new-message` (deduplicated against optimistic state)
+   - **Realtime:** Subscribes to Pusher private channel `private-chat-${mentorshipId}` (authorized by `POST /api/pusher/auth`) via ref-counted `acquirePusherChannel` / `releasePusherChannel`, `bindPusherConnectionState`, and `attachPrivateChannelAuthRetry` (single-flight `401` refresh + bounded backoff), binding:
+     - `new-message` (reconciles matching in-flight `temp-` entries and deduplicates by `id`)
      - `message-edited`
      - `message-deleted`
-   - **Cleanup & Polling Fallback:** Unbinds/unsubscribes on unmount or mentorship switch; polls `fetchMessagesAction` every `12s` when connected or `3.5s` when offline, merging with `mergePolledMessages()` (`src/lib/utils/realtime-sync.ts`).
+     - `mentorship-terminated` (marks conversation read-only, stops polling, disables composer)
+   - **Cleanup & Polling Fallback:** Unbinds only its own handler refs and releases the ref count on unmount or mentorship switch; skips redundant initial fetch when `initialSelectedMessages` is seeded by `ChatDrawerProvider` (with `15s` cache); runs visibility- and channel-aware polling (`25s` connected / `4s` disconnected, paused while hidden or outside the `mentee` tab) merged with `mergePolledMessages()` (`src/lib/utils/realtime-sync.ts`).
    - **Draft Persistence:** Saves/restores unsent text per mentorship in `localStorage` key `alma_chat_draft_${mentorshipId}` and clears it on send.
    - **Attachments (`≤ 10MB`):** Staged locally first; images run through `compressChatImageFile()` (`src/lib/client-image-compression.ts`) and optional `ChatImageCropModal` before uploading via `uploadChatAttachmentAction(mentorshipId, formData)`. Downloads use `/api/v1/chat/download`.
    - **Edit & Soft-Delete Window:** Enforces `CHAT_MESSAGE_EDIT_WINDOW_MINUTES` (`15` min via `src/lib/chat-governance.ts` / `isMessageWithinEditWindow`). Pressing `Escape` cancels edit mode and restores the draft backup.
@@ -47,8 +47,8 @@ Also rendered in compact slide-over mode (`compactDrawer={true}`) by the global 
 ## `MentorBroadcastFeed` (`mentor-broadcast-feed.tsx`)
 
 - **Initial Load:** Calls `fetchBroadcastsAction(mentorId)`.
-- **Realtime:** Subscribes to public mentor channel `mentor-broadcast-${mentorId}` binding `new-broadcast`, `poll-updated`, `poll-closed`, and `broadcast-deleted`.
-- **Polling Fallback:** Refreshes every `10s`, skipping redundant state updates via `areBroadcastListsEqual()` (`src/lib/utils/realtime-sync.ts`).
+- **Realtime:** Subscribes to authenticated mentor channel `private-mentor-broadcast-${mentorId}` via ref-counted `acquirePusherChannel` / `releasePusherChannel` + `attachPrivateChannelAuthRetry`, binding `new-broadcast`, `poll-updated`, `poll-closed`, and `broadcast-deleted`.
+- **Polling Fallback:** Visibility-aware refresh (`25s` connected / `10s` offline), skipping redundant state updates via `areBroadcastListsEqual()` (`src/lib/utils/realtime-sync.ts`).
 - **Composer & Polls:**
   - Publishes text announcements via `createBroadcastAction({ content })`.
   - Deletes text announcements (after confirmation dialog) via `deleteBroadcastAction(broadcastId)`.

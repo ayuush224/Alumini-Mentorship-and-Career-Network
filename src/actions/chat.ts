@@ -1,6 +1,7 @@
 "use server";
 
 import mongoose from "mongoose";
+import { after } from "next/server";
 import { connectDB } from "@/lib/db";
 import { verifySessionUser } from "@/lib/dal";
 import { Message, SharedNote, IMessage } from "@/lib/models/Communication";
@@ -17,6 +18,20 @@ import {
   CHAT_MESSAGE_EDIT_WINDOW_MINUTES,
   isMessageWithinEditWindow,
 } from "@/lib/chat-governance";
+
+function scheduleChatBroadcast(task: () => Promise<unknown>): void {
+  try {
+    after(async () => {
+      try {
+        await task();
+      } catch (err) {
+        console.error("[Pusher] Deferred broadcast failed:", err);
+      }
+    });
+  } catch {
+    void task().catch(() => {});
+  }
+}
 
 export interface ChatMessageItem {
   id: string;
@@ -214,8 +229,10 @@ export async function sendMessageAction(
       createdAt: newMessageDoc.createdAt.toISOString(),
     };
 
-    // 2. Broadcast via Pusher WebSocket to the bilateral private channel
-    await broadcastMessage(mentorshipId, "new-message", serializedMessage);
+    // 2. Dispatch Pusher WebSocket broadcast off the sender's critical path
+    scheduleChatBroadcast(() =>
+      broadcastMessage(mentorshipId, "new-message", serializedMessage)
+    );
 
     return {
       success: true,
@@ -242,7 +259,6 @@ export async function fetchMessagesAction(
   error?: string;
 }> {
   try {
-    await connectDB();
     const userId = await getAuthenticatedUser();
     if (!userId) {
       return { success: false, error: "Authentication required." };
@@ -252,7 +268,11 @@ export async function fetchMessagesAction(
       return { success: false, error: "Invalid mentorship ID." };
     }
 
-    const mentorship = await Mentorship.findById(mentorshipId).lean();
+    await connectDB();
+
+    const mentorship = await Mentorship.findById(mentorshipId)
+      .select("studentId mentorId status isDeleted")
+      .lean();
     if (!mentorship || mentorship.status !== "active" || mentorship.isDeleted) {
       return { success: false, error: "Active mentorship not found." };
     }
@@ -375,14 +395,17 @@ export async function editMessageAction(
       isDeleted: false,
     };
 
-    // Broadcast in-place update via Pusher
-    await broadcastMessage(String(message.mentorshipId), "message-edited", {
-      messageId: String(message._id),
-      mentorshipId: String(message.mentorshipId),
-      content: serialized.content,
-      isEdited: true,
-      editedAt: serialized.editedAt,
-    });
+    // Broadcast in-place update via Pusher off the critical path
+    const editBroadcastMentorshipId = String(message.mentorshipId);
+    scheduleChatBroadcast(() =>
+      broadcastMessage(editBroadcastMentorshipId, "message-edited", {
+        messageId: String(message._id),
+        mentorshipId: editBroadcastMentorshipId,
+        content: serialized.content,
+        isEdited: true,
+        editedAt: serialized.editedAt,
+      })
+    );
 
     return { success: true, message: serialized };
   } catch (error) {
@@ -435,13 +458,17 @@ export async function deleteMessageAction(
     message.fileSize = null;
     await message.save();
 
-    // Broadcast in-place tombstone update via Pusher
-    await broadcastMessage(String(message.mentorshipId), "message-deleted", {
-      messageId: String(message._id),
-      mentorshipId: String(message.mentorshipId),
-      isDeleted: true,
-      deletedAt: message.deletedAt.toISOString(),
-    });
+    // Broadcast in-place tombstone update via Pusher off the critical path
+    const deleteBroadcastMentorshipId = String(message.mentorshipId);
+    const deletedAtIso = message.deletedAt.toISOString();
+    scheduleChatBroadcast(() =>
+      broadcastMessage(deleteBroadcastMentorshipId, "message-deleted", {
+        messageId: String(message._id),
+        mentorshipId: deleteBroadcastMentorshipId,
+        isDeleted: true,
+        deletedAt: deletedAtIso,
+      })
+    );
 
     return { success: true };
   } catch (error) {
@@ -716,6 +743,8 @@ export type ChatDrawerDataResponse =
       role: "mentor";
       currentUserId: string;
       mentees: DrawerMentorMenteeItem[];
+      initialSelectedMessages?: ChatMessageItem[];
+      initialSelectedMessagesMentorshipId?: string;
       officerBroadcasts: OfficerBroadcastItem[];
     }
   | {
@@ -735,28 +764,34 @@ export type ChatDrawerDataResponse =
  * Enforces Invariant 2: student payloads strictly omit alumni email/phone/address.
  */
 export async function loadChatDrawerDataAction(options?: {
+  menteeId?: string;
   mentorId?: string;
   mentorshipId?: string;
 }): Promise<ChatDrawerDataResponse> {
   try {
-    await connectDB();
     const session = await verifySessionUser();
     if (!session) {
       return { success: false, error: "Authentication required." };
     }
 
+    await connectDB();
     const userId = session.userId;
-    const broadcastsRes = await getOfficerBroadcastsForRecipient();
-    const officerBroadcasts = broadcastsRes.broadcasts || [];
 
     if (isMentorRole(session.role)) {
-      const activeMentorships = await Mentorship.find({
-        mentorId: userId,
-        status: "active",
-        isDeleted: { $ne: true },
-      })
-        .populate("studentId", "name studentProfile")
-        .lean();
+      const [broadcastsRes, activeMentorships] = await Promise.all([
+        getOfficerBroadcastsForRecipient().catch(() => ({
+          success: false,
+          broadcasts: [] as OfficerBroadcastItem[],
+        })),
+        Mentorship.find({
+          mentorId: userId,
+          status: "active",
+          isDeleted: { $ne: true },
+        })
+          .populate("studentId", "name studentProfile")
+          .lean(),
+      ]);
+      const officerBroadcasts = broadcastsRes.broadcasts || [];
 
       const studentUserIds = activeMentorships
         .map((m) => {
@@ -764,80 +799,151 @@ export async function loadChatDrawerDataAction(options?: {
           return studentUser._id ? String(studentUser._id) : null;
         })
         .filter(Boolean) as string[];
+      const mentorshipObjectIds = activeMentorships.map((m) => m._id);
 
-      const studentProfiles =
+      const initialTargetMentorship =
+        (options?.mentorshipId
+          ? activeMentorships.find((m) => String(m._id) === options.mentorshipId)
+          : undefined) ||
+        (options?.menteeId
+          ? activeMentorships.find((m) => {
+              const studentUser = (m.studentId as unknown as Record<string, unknown>) || {};
+              return String(studentUser._id || m.studentId) === options.menteeId;
+            })
+          : undefined) ||
+        activeMentorships[0];
+
+      const [studentProfiles, latestMessages, rawInitialMessages] = await Promise.all([
         studentUserIds.length > 0
-          ? await StudentProfile.find({ userId: { $in: studentUserIds } })
+          ? StudentProfile.find({ userId: { $in: studentUserIds } })
               .select("userId avatarUrl major")
               .lean()
-          : [];
+          : Promise.resolve([]),
+        mentorshipObjectIds.length > 0
+          ? Message.aggregate<{
+              _id: unknown;
+              content?: string;
+              fileUrl?: string;
+              isDeleted?: boolean;
+              createdAt: Date;
+            }>([
+              { $match: { mentorshipId: { $in: mentorshipObjectIds } } },
+              { $sort: { createdAt: -1 } },
+              {
+                $group: {
+                  _id: "$mentorshipId",
+                  content: { $first: "$content" },
+                  fileUrl: { $first: "$fileUrl" },
+                  isDeleted: { $first: "$isDeleted" },
+                  createdAt: { $first: "$createdAt" },
+                },
+              },
+            ])
+          : Promise.resolve([]),
+        initialTargetMentorship
+          ? Message.find({ mentorshipId: initialTargetMentorship._id })
+              .sort({ createdAt: -1 })
+              .limit(50)
+              .lean()
+          : Promise.resolve([]),
+      ]);
+
       const profileMap = new Map(studentProfiles.map((p) => [String(p.userId), p]));
+      const lastMsgMap = new Map(latestMessages.map((msg) => [String(msg._id), msg]));
 
-      const mentees: DrawerMentorMenteeItem[] = await Promise.all(
-        activeMentorships.map(async (m) => {
-          const studentUser = (m.studentId as unknown as Record<string, unknown>) || {};
-          const studentUserId = studentUser._id ? String(studentUser._id) : "";
+      const mentees: DrawerMentorMenteeItem[] = activeMentorships.map((m) => {
+        const studentUser = (m.studentId as unknown as Record<string, unknown>) || {};
+        const studentUserId = studentUser._id ? String(studentUser._id) : "";
 
-          let avatarUrl: string | undefined;
-          let major = "Undergraduate Student";
+        let avatarUrl: string | undefined;
+        let major = "Undergraduate Student";
 
-          if (studentUserId) {
-            const sp = profileMap.get(studentUserId);
-            if (sp) {
-              avatarUrl = sp.avatarUrl;
-              major = sp.major || major;
-            } else {
-              const embeddedSp = (studentUser.studentProfile || {}) as Record<string, unknown>;
-              avatarUrl = embeddedSp.avatarUrl as string | undefined;
-              major = (embeddedSp.major as string) || major;
-            }
+        if (studentUserId) {
+          const sp = profileMap.get(studentUserId);
+          if (sp) {
+            avatarUrl = sp.avatarUrl;
+            major = sp.major || major;
+          } else {
+            const embeddedSp = (studentUser.studentProfile || {}) as Record<string, unknown>;
+            avatarUrl = embeddedSp.avatarUrl as string | undefined;
+            major = (embeddedSp.major as string) || major;
           }
+        }
 
-          const lastMsg = await Message.findOne({ mentorshipId: m._id })
-            .sort({ createdAt: -1 })
-            .lean();
+        const lastMsg = lastMsgMap.get(String(m._id));
 
-          return {
-            mentorshipId: String(m._id),
-            studentId: studentUserId,
-            name: (studentUser.name as string) || "Student Mentee",
-            major,
-            avatarUrl,
-            lastMessage: lastMsg?.isDeleted
-              ? "This message was deleted"
-              : lastMsg?.content
-              ? lastMsg.content
-              : lastMsg?.fileUrl
-              ? "Sent an attachment"
-              : "Conversation active",
-            lastMessageTime: lastMsg
-              ? new Date(lastMsg.createdAt).toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                })
-              : undefined,
-          };
-        })
-      );
+        return {
+          mentorshipId: String(m._id),
+          studentId: studentUserId,
+          name: (studentUser.name as string) || "Student Mentee",
+          major,
+          avatarUrl,
+          lastMessage: lastMsg?.isDeleted
+            ? "This message was deleted"
+            : lastMsg?.content
+            ? lastMsg.content
+            : lastMsg?.fileUrl
+            ? "Sent an attachment"
+            : "Conversation active",
+          lastMessageTime: lastMsg
+            ? new Date(lastMsg.createdAt).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+              })
+            : undefined,
+        };
+      });
+
+      const initialSelectedMessages: ChatMessageItem[] = rawInitialMessages
+        .reverse()
+        .map((msg) => ({
+          id: String(msg._id),
+          mentorshipId: String(msg.mentorshipId),
+          senderId: String(msg.senderId),
+          senderRole: msg.senderRole as "student" | "mentor",
+          content: msg.isDeleted ? "" : msg.content,
+          fileUrl: msg.isDeleted ? undefined : msg.fileUrl || undefined,
+          fileName: msg.isDeleted ? undefined : msg.fileName || undefined,
+          fileType: msg.isDeleted ? undefined : msg.fileType || undefined,
+          fileSize: msg.isDeleted ? undefined : msg.fileSize || undefined,
+          createdAt: msg.createdAt
+            ? new Date(msg.createdAt).toISOString()
+            : new Date().toISOString(),
+          isEdited: Boolean(msg.isEdited),
+          editedAt: msg.editedAt ? new Date(msg.editedAt).toISOString() : undefined,
+          isDeleted: Boolean(msg.isDeleted),
+          deletedAt: msg.deletedAt ? new Date(msg.deletedAt).toISOString() : undefined,
+        }));
 
       return {
         success: true,
         role: "mentor",
         currentUserId: userId,
         mentees,
+        initialSelectedMessages,
+        initialSelectedMessagesMentorshipId: initialTargetMentorship
+          ? String(initialTargetMentorship._id)
+          : undefined,
         officerBroadcasts,
       };
     }
 
     if (isStudentRole(session.role)) {
-      const activeMentorships = await Mentorship.find({
-        studentId: userId,
-        status: "active",
-        isDeleted: { $ne: true },
-      })
-        .populate("mentorId", "name mentorProfile")
-        .sort({ startDate: -1 })
-        .lean();
+      const [broadcastsRes, activeMentorships] = await Promise.all([
+        getOfficerBroadcastsForRecipient().catch(() => ({
+          success: false,
+          broadcasts: [] as OfficerBroadcastItem[],
+        })),
+        Mentorship.find({
+          studentId: userId,
+          status: "active",
+          isDeleted: { $ne: true },
+        })
+          .populate("mentorId", "name mentorProfile")
+          .sort({ startDate: -1 })
+          .lean(),
+      ]);
+      const officerBroadcasts = broadcastsRes.broadcasts || [];
 
       const mentorIds = activeMentorships
         .map((m) => {
@@ -846,74 +952,81 @@ export async function loadChatDrawerDataAction(options?: {
         })
         .filter(Boolean) as string[];
 
-      const standaloneProfiles =
+      const initialTargetMentorship =
+        (options?.mentorshipId
+          ? activeMentorships.find((m) => String(m._id) === options.mentorshipId)
+          : undefined) ||
+        (options?.mentorId
+          ? activeMentorships.find((m) => {
+              const mentorUser = (m.mentorId as unknown as Record<string, unknown>) || {};
+              return String(mentorUser._id || m.mentorId) === options.mentorId;
+            })
+          : undefined) ||
+        activeMentorships[0];
+
+      const [standaloneProfiles, rawInitialMessages] = await Promise.all([
         mentorIds.length > 0
-          ? await MentorProfile.find({ userId: { $in: mentorIds } })
+          ? MentorProfile.find({ userId: { $in: mentorIds } })
               .select("userId company jobTitle avatarUrl")
               .lean()
-          : [];
+          : Promise.resolve([]),
+        initialTargetMentorship
+          ? Message.find({ mentorshipId: initialTargetMentorship._id })
+              .sort({ createdAt: -1 })
+              .limit(50)
+              .lean()
+          : Promise.resolve([]),
+      ]);
       const profileMap = new Map(standaloneProfiles.map((p) => [String(p.userId), p]));
+      const serializedInitialMessages: ChatMessageItem[] = rawInitialMessages
+        .reverse()
+        .map((msg) => ({
+          id: String(msg._id),
+          mentorshipId: String(msg.mentorshipId),
+          senderId: String(msg.senderId),
+          senderRole: msg.senderRole as "student" | "mentor",
+          content: msg.isDeleted ? "" : msg.content,
+          fileUrl: msg.isDeleted ? undefined : msg.fileUrl || undefined,
+          fileName: msg.isDeleted ? undefined : msg.fileName || undefined,
+          fileType: msg.isDeleted ? undefined : msg.fileType || undefined,
+          fileSize: msg.isDeleted ? undefined : msg.fileSize || undefined,
+          createdAt: msg.createdAt
+            ? new Date(msg.createdAt).toISOString()
+            : new Date().toISOString(),
+          isEdited: Boolean(msg.isEdited),
+          editedAt: msg.editedAt ? new Date(msg.editedAt).toISOString() : undefined,
+          isDeleted: Boolean(msg.isDeleted),
+          deletedAt: msg.deletedAt ? new Date(msg.deletedAt).toISOString() : undefined,
+        }));
 
-      const mentorships: DrawerStudentMentorshipItem[] = await Promise.all(
-        activeMentorships.map(async (m, idx) => {
-          const mentorUser = (m.mentorId as unknown as Record<string, unknown>) || {};
-          const mentorIdStr = mentorUser._id ? String(mentorUser._id) : "";
-          const standalone = mentorIdStr ? profileMap.get(mentorIdStr) : undefined;
-          const embedded = (mentorUser.mentorProfile || {}) as Record<string, unknown>;
+      const mentorships: DrawerStudentMentorshipItem[] = activeMentorships.map((m) => {
+        const mentorUser = (m.mentorId as unknown as Record<string, unknown>) || {};
+        const mentorIdStr = mentorUser._id ? String(mentorUser._id) : "";
+        const standalone = mentorIdStr ? profileMap.get(mentorIdStr) : undefined;
+        const embedded = (mentorUser.mentorProfile || {}) as Record<string, unknown>;
+        const isInitialTarget =
+          initialTargetMentorship && String(m._id) === String(initialTargetMentorship._id);
 
-          const isInitialTarget =
-            (options?.mentorshipId && String(m._id) === options.mentorshipId) ||
-            (options?.mentorId && mentorIdStr === options.mentorId) ||
-            (!options?.mentorshipId && !options?.mentorId && idx === 0);
-
-          let initialMessages: ChatMessageItem[] = [];
-          if (isInitialTarget) {
-            const rawMsgs = await Message.find({ mentorshipId: m._id })
-              .sort({ createdAt: 1 })
-              .limit(100)
-              .lean();
-
-            initialMessages = rawMsgs.map((msg) => ({
-              id: String(msg._id),
-              mentorshipId: String(msg.mentorshipId),
-              senderId: String(msg.senderId),
-              senderRole: msg.senderRole as "student" | "mentor",
-              content: msg.isDeleted ? "" : msg.content,
-              fileUrl: msg.isDeleted ? undefined : msg.fileUrl || undefined,
-              fileName: msg.isDeleted ? undefined : msg.fileName || undefined,
-              fileType: msg.isDeleted ? undefined : msg.fileType || undefined,
-              fileSize: msg.isDeleted ? undefined : msg.fileSize || undefined,
-              createdAt: msg.createdAt
-                ? new Date(msg.createdAt).toISOString()
-                : new Date().toISOString(),
-              isEdited: Boolean(msg.isEdited),
-              editedAt: msg.editedAt ? new Date(msg.editedAt).toISOString() : undefined,
-              isDeleted: Boolean(msg.isDeleted),
-              deletedAt: msg.deletedAt ? new Date(msg.deletedAt).toISOString() : undefined,
-            }));
-          }
-
-          return {
-            mentorshipId: String(m._id),
-            mentor: {
-              id: mentorIdStr,
-              name: (mentorUser.name as string) || "Alumni Mentor",
-              company:
-                standalone?.company ||
-                (embedded.company as string) ||
-                "Partner Organization",
-              role:
-                standalone?.jobTitle ||
-                (embedded.jobTitle as string) ||
-                "Alumni Mentor",
-              avatarUrl:
-                standalone?.avatarUrl ||
-                (embedded.avatarUrl as string | undefined),
-            },
-            initialMessages,
-          };
-        })
-      );
+        return {
+          mentorshipId: String(m._id),
+          mentor: {
+            id: mentorIdStr,
+            name: (mentorUser.name as string) || "Alumni Mentor",
+            company:
+              standalone?.company ||
+              (embedded.company as string) ||
+              "Partner Organization",
+            role:
+              standalone?.jobTitle ||
+              (embedded.jobTitle as string) ||
+              "Alumni Mentor",
+            avatarUrl:
+              standalone?.avatarUrl ||
+              (embedded.avatarUrl as string | undefined),
+          },
+          initialMessages: isInitialTarget ? serializedInitialMessages : [],
+        };
+      });
 
       return {
         success: true,

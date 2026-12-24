@@ -64,6 +64,7 @@ export function ChatDrawerProvider({
     ChatDrawerDataResponse,
     { success: true }
   > | null>(null);
+  const lastLoadedRef = useRef<{ key: string; at: number } | null>(null);
 
   // Student switcher inside drawer if multiple paired mentors
   const [selectedStudentMentorshipId, setSelectedStudentMentorshipId] =
@@ -72,20 +73,32 @@ export function ChatDrawerProvider({
     useState<Record<string, ChatMessageItem[]>>({});
 
   const loadData = useCallback(async (opts: OpenChatOptions) => {
-    setIsLoading(true);
+    const cacheKey = `${opts.menteeId || ""}|${opts.mentorId || ""}|${opts.mentorshipId || ""}`;
+    const isFreshCache =
+      lastLoadedRef.current?.key === cacheKey &&
+      Date.now() - lastLoadedRef.current.at < 15_000 &&
+      Boolean(drawerData);
+
+    if (!isFreshCache) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const res = await loadChatDrawerDataAction({
+        menteeId: opts.menteeId,
         mentorId: opts.mentorId,
         mentorshipId: opts.mentorshipId,
       });
 
       if (!res.success) {
-        setError(res.error || "Unable to load messages.");
-        setDrawerData(null);
+        if (!isFreshCache) {
+          setError(res.error || "Unable to load messages.");
+          setDrawerData(null);
+        }
         return;
       }
 
+      lastLoadedRef.current = { key: cacheKey, at: Date.now() };
       setDrawerData(res);
       if (res.role === "student" && res.mentorships.length > 0) {
         const matched =
@@ -105,11 +118,13 @@ export function ChatDrawerProvider({
         setStudentMessagesByMentorship(msgMap);
       }
     } catch {
-      setError("Network error while loading conversations.");
+      if (!isFreshCache) {
+        setError("Network error while loading conversations.");
+      }
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [drawerData]);
 
   const openChat = useCallback(
     (options: OpenChatOptions = {}) => {
@@ -382,6 +397,10 @@ export function ChatDrawerProvider({
                     currentUserId={drawerData.currentUserId}
                     initialSelectedMentorshipId={target.mentorshipId}
                     initialSelectedStudentId={target.menteeId}
+                    initialSelectedMessages={drawerData.initialSelectedMessages}
+                    initialSelectedMessagesMentorshipId={
+                      drawerData.initialSelectedMessagesMentorshipId
+                    }
                     initialOfficerBroadcasts={drawerData.officerBroadcasts}
                     compactDrawer
                   />

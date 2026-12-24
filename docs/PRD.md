@@ -238,7 +238,7 @@ The product notifies users via transactional **Resend** emails (`email.ts` + `Em
 
 ### 7.16 Mentor Broadcast Announcements & Community Polling
 
-Mentors can broadcast updates (`Broadcast` collection) to all active mentees simultaneously (`mentor-broadcast-${mentorId}`) and publish interactive single- or multi-choice polls (`poll.votes[]`, optional `showVotersToMentees`, manual close via `poll.isClosed`).
+Mentors can broadcast updates (`Broadcast` collection) to all active mentees simultaneously (`private-mentor-broadcast-${mentorId}`) and publish interactive single- or multi-choice polls (`poll.votes[]`, optional `showVotersToMentees`, manual close via `poll.isClosed`).
 
 ### 7.17 Alumni Job & Referral Board
 
