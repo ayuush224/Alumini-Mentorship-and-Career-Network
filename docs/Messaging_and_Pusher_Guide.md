@@ -129,7 +129,7 @@ sequenceDiagram
 - **Mentor entry** ([`src/app/(app)/mentor/chat/page.tsx`](../src/app/(app)/mentor/chat/page.tsx)):
   1. Queries all active `Mentorship` documents for `mentorId`, batch-loads `StudentProfile` records, and grabs the latest `Message` preview per mentee for the sidebar.
   2. Preloads the latest 50 messages for the initially selected mentee (`initialSelectedMessages` + `initialSelectedMessagesMentorshipId`) in parallel with `getOfficerBroadcastsForRecipient()`; switching mentees loads additional threads via `fetchMessagesAction(selectedMentee.mentorshipId)`.
-- **Global Half-Screen Drawer (`ChatDrawerProvider`):** Embedded in Student and Mentor shells so users can message active pairings or view institutional announcements without leaving their current workspace tab.
+- **Global Half-Screen Drawer (`ChatDrawerProvider`):** Embedded in Student and Mentor shells so users can message active pairings or view institutional announcements without leaving their current workspace tab. The drawer only renders its **Full page** `<Link prefetch={false}>` after `drawerData.role` resolves, preventing any cross-role prefetch to `/student/dashboard?tab=mentorship` while a mentor drawer is still loading.
 - **Draft Persistence**: `StudentChatView` and `MentorChatWorkspace` auto-save unsent text in `localStorage` under `alma_chat_draft_${mentorshipId}`.
 
 #### Step 2: Private Pusher Channel Authentication (`POST /api/pusher/auth`)

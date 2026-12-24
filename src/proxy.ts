@@ -71,12 +71,19 @@ function isServerActionRequest(request: NextRequest): boolean {
   return request.method === "POST" && request.headers.has("next-action");
 }
 
+function isPrefetchRequest(request: NextRequest): boolean {
+  return (
+    request.headers.get("next-router-prefetch") === "1" ||
+    request.headers.get("purpose") === "prefetch"
+  );
+}
+
 function rejectUnauthorizedRequest(
   request: NextRequest,
   pathname: string,
   options?: { clearCookies?: boolean }
 ): NextResponse {
-  if (isServerActionRequest(request)) {
+  if (isServerActionRequest(request) || isPrefetchRequest(request)) {
     const response = NextResponse.json(
       { error: "Authentication session expired or invalid" },
       { status: 401 }
