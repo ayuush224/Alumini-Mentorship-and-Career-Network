@@ -1,8 +1,6 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
 
-// ============================================================================
 // GOAL MODEL & INTERFACE
-// ============================================================================
 
 export interface IGoal extends Document {
   studentId: mongoose.Types.ObjectId;
@@ -35,9 +33,7 @@ export const GoalSchema = new Schema<IGoal>(
   }
 );
 
-// ============================================================================
 // UNIVERSAL ACTION (SUB-TASK) MODEL & INTERFACE
-// ============================================================================
 
 export interface IAction extends Document {
   title: string;
@@ -161,9 +157,7 @@ ActionSchema.pre("save", function () {
   }
 });
 
-// ============================================================================
 // CAREER GOAL MODEL & INTERFACE (M3 Student Career Milestones)
-// ============================================================================
 
 export interface ICareerGoal extends Document {
   institutionId?: string;
@@ -224,9 +218,7 @@ export const CareerGoalSchema = new Schema<ICareerGoal>(
   }
 );
 
-// ============================================================================
 // MODEL EXPORTS
-// ============================================================================
 
 export const Goal: Model<IGoal> =
   mongoose.models.Goal || mongoose.model<IGoal>("Goal", GoalSchema);

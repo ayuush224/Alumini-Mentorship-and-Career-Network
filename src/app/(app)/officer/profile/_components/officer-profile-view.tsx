@@ -485,11 +485,11 @@ export function OfficerProfileView({
         </Link>
       </div>
 
-      {/* =====================================================================
-          CARD 1: EXECUTIVE HERO BANNER WITH OVERLAPPING AVATAR & IDENTITY
-          (Light white banner by default + change banner icon button; 
-           Name layout properly visible with no cuts/overlaps; right upload button removed)
-      ====================================================================== */}
+      {/*
+        CARD 1: EXECUTIVE HERO BANNER WITH OVERLAPPING AVATAR & IDENTITY
+        (Light white banner by default + change banner icon button;
+        Name layout properly visible with no cuts/overlaps; right upload button removed)
+      */}
       <section className="alma-enter bg-white rounded-2xl border border-[#E6DDD0] overflow-hidden shadow-[0_1px_2px_rgba(34,20,43,0.04)]">
         {/* Banner Top Strip */}
         <div className="h-36 sm:h-48 bg-[#FAF4EC] border-b border-[#E6DDD0] relative overflow-hidden">
@@ -635,9 +635,7 @@ export function OfficerProfileView({
         </div>
       </section>
 
-      {/* =====================================================================
-          CARD 2: LIFETIME GOVERNANCE IMPACT
-      ====================================================================== */}
+      {/* CARD 2: LIFETIME GOVERNANCE IMPACT */}
       <section className="bg-white rounded-3xl border border-stone-200/90 p-6 sm:p-8 shadow-xs space-y-6">
         <div className="flex items-center gap-3">
           <span className="w-9 h-9 rounded-xl bg-stone-100 text-stone-700 flex items-center justify-center shrink-0">
@@ -687,9 +685,7 @@ export function OfficerProfileView({
         </div>
       </section>
 
-      {/* =====================================================================
-          CARD 3: INSTITUTIONAL AFFILIATION & CAMPUS OFFICE (EDITABLE)
-      ====================================================================== */}
+      {/* CARD 3: INSTITUTIONAL AFFILIATION & CAMPUS OFFICE (EDITABLE) */}
       <section className="bg-white rounded-2xl border border-[#E6DDD0] p-6 sm:p-8 shadow-[0_1px_2px_rgba(34,20,43,0.04)] space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -767,9 +763,7 @@ export function OfficerProfileView({
         </p>
       </section>
 
-      {/* =====================================================================
-          CARD 4: ADMINISTRATIVE AUTHORITY SCOPE & PRIVILEGES
-      ====================================================================== */}
+      {/* CARD 4: ADMINISTRATIVE AUTHORITY SCOPE & PRIVILEGES */}
       <section className="bg-white rounded-3xl border border-stone-200/90 p-6 sm:p-8 shadow-xs space-y-6">
         <div className="flex items-center gap-3">
           <span className="w-9 h-9 rounded-xl bg-stone-100 text-stone-700 flex items-center justify-center shrink-0">
@@ -827,9 +821,7 @@ export function OfficerProfileView({
         </div>
       </section>
 
-      {/* =====================================================================
-          CARD 5: SECURITY & CREDENTIALS (PASSWORD CHANGED STRICTLY ON-DEMAND HERE)
-      ====================================================================== */}
+      {/* CARD 5: SECURITY & CREDENTIALS (PASSWORD CHANGED STRICTLY ON-DEMAND HERE) */}
       <section className="bg-white rounded-3xl border border-stone-200/90 p-6 sm:p-8 shadow-xs space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -884,9 +876,7 @@ export function OfficerProfileView({
         </div>
       </section>
 
-      {/* =====================================================================
-          CARD 6: AUDIT HISTORY BY THIS OFFICER (IMPROVED TIMESTAMP UI)
-      ====================================================================== */}
+      {/* CARD 6: AUDIT HISTORY BY THIS OFFICER (IMPROVED TIMESTAMP UI) */}
       <section className="bg-white rounded-3xl border border-stone-200/90 p-6 sm:p-8 shadow-xs space-y-6">
         <div className="flex items-center justify-between">
           <div>
@@ -981,9 +971,7 @@ export function OfficerProfileView({
         )}
       </section>
 
-      {/* =====================================================================
-          MODAL 1: CHANGE PASSWORD (Opened strictly on demand)
-      ====================================================================== */}
+      {/* MODAL 1: CHANGE PASSWORD (Opened strictly on demand) */}
       {isPasswordModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-xs animate-in fade-in duration-200">
           <div className="relative w-full max-w-md bg-white rounded-3xl border border-stone-200 shadow-xl overflow-hidden p-6 space-y-4">
@@ -1057,9 +1045,7 @@ export function OfficerProfileView({
         </div>
       )}
 
-      {/* =====================================================================
-          MODAL 2: EDIT OFFICER NAME
-      ====================================================================== */}
+      {/* MODAL 2: EDIT OFFICER NAME */}
       {isNameModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-xs animate-in fade-in duration-200">
           <div className="relative w-full max-w-md bg-white rounded-3xl border border-stone-200 shadow-xl overflow-hidden p-6 space-y-4">
@@ -1133,9 +1119,7 @@ export function OfficerProfileView({
         </div>
       )}
 
-      {/* =====================================================================
-          MODAL 3: EDIT INSTITUTION DETAILS (Name, Office, Hours)
-      ====================================================================== */}
+      {/* MODAL 3: EDIT INSTITUTION DETAILS (Name, Office, Hours) */}
       {isInstitutionModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-xs animate-in fade-in duration-200">
           <div className="relative w-full max-w-md bg-white rounded-3xl border border-stone-200 shadow-xl overflow-hidden p-6 space-y-4">

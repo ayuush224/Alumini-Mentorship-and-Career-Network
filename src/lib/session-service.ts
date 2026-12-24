@@ -1,8 +1,6 @@
 import type { IMentorSession } from "./models/MentorSession";
 
-// ============================================================================
 // MEETING LINK ALLOW-LIST & VALIDATOR
-// ============================================================================
 
 /**
  * Approved video conference providers for Alma.
@@ -69,9 +67,7 @@ export function validateMeetingLink(urlStr: string): { isValid: boolean; normali
   }
 }
 
-// ============================================================================
 // 5-MINUTE SLOT BUCKET GENERATOR (Layer 2 Race Condition Guard)
-// ============================================================================
 
 /** Time constant for 5-minute slot bucketing (in milliseconds). */
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -114,9 +110,7 @@ export function generate5MinSlots(startTime: Date, durationMinutes: number): Dat
   return slots;
 }
 
-// ============================================================================
 // PRIVACY & SERIALIZATION (Phase 6: 15-Minute Link Gate)
-// ============================================================================
 
 export interface SerializedMentorSession {
   id: string;

@@ -413,9 +413,7 @@ export function StudentMentorshipHubView({
           : "max-w-[1440px] mx-auto space-y-6"
       }
     >
-      {/* =====================================================================
-          COMPACT WORKSPACE OVERVIEW STRIP & MENTOR SWITCHER
-      ====================================================================== */}
+      {/* COMPACT WORKSPACE OVERVIEW STRIP & MENTOR SWITCHER */}
       <section className="alma-enter bg-white rounded-2xl border border-[#E6DDD0] p-4 sm:px-6 sm:py-4 shadow-[0_1px_2px_rgba(34,20,43,0.04)]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3.5 border-b border-[#EFE7DA]">
           <div className="flex items-center gap-3.5 min-w-0">
@@ -604,9 +602,7 @@ export function StudentMentorshipHubView({
         </div>
       </section>
 
-      {/* =====================================================================
-          NAVIGATION TABS (CLEAN EDITORIAL UNDERLINE STYLE)
-      ====================================================================== */}
+      {/* NAVIGATION TABS (CLEAN EDITORIAL UNDERLINE STYLE) */}
       <div className="flex items-center gap-6 border-b border-[#E6DDD0] overflow-x-auto scrollbar-none">
         <button
           type="button"
@@ -684,9 +680,7 @@ export function StudentMentorshipHubView({
         </button>
       </div>
 
-      {/* =====================================================================
-          TAB CONTENT PANELS
-      ====================================================================== */}
+      {/* TAB CONTENT PANELS */}
       {/* 1. WORKSPACE OVERVIEW */}
       {activeTab === "overview" && (
         <div className="alma-step-enter grid grid-cols-1 lg:grid-cols-12 gap-5 lg:items-stretch">

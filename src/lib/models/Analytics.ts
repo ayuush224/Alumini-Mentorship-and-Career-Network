@@ -1,8 +1,6 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
 
-// ============================================================================
 // MATCH SCORE MODEL & INTERFACE (M4 Matching Snapshot)
-// ============================================================================
 
 export interface IMatchScore extends Document {
   institutionId?: string;
@@ -80,9 +78,7 @@ export const MatchScore: Model<IMatchScore> =
   mongoose.models.MatchScore ||
   mongoose.model<IMatchScore>("MatchScore", MatchScoreSchema);
 
-// ============================================================================
 // ENGAGEMENT SNAPSHOT MODEL & INTERFACE (M8 Engagement & Health Monitoring)
-// ============================================================================
 
 export interface IEngagementSnapshot extends Document {
   institutionId?: string;
@@ -148,9 +144,7 @@ export const EngagementSnapshot: Model<IEngagementSnapshot> =
   mongoose.models.EngagementSnapshot ||
   mongoose.model<IEngagementSnapshot>("EngagementSnapshot", EngagementSnapshotSchema);
 
-// ============================================================================
 // PLACEMENT OUTCOME MODEL & INTERFACE (M10 Outcomes Correlation)
-// ============================================================================
 
 export interface IPlacementOutcome extends Document {
   institutionId?: string;
@@ -219,9 +213,7 @@ export const PlacementOutcome: Model<IPlacementOutcome> =
   mongoose.models.PlacementOutcome ||
   mongoose.model<IPlacementOutcome>("PlacementOutcome", PlacementOutcomeSchema);
 
-// ============================================================================
 // PROGRAMME CONFIGURATION MODEL & INTERFACE (M10 & Cross-Cutting Policies)
-// ============================================================================
 
 export interface IProgrammeConfiguration extends Document {
   institutionId: string;
@@ -288,9 +280,7 @@ export const ProgrammeConfiguration: Model<IProgrammeConfiguration> =
   mongoose.models.ProgrammeConfiguration ||
   mongoose.model<IProgrammeConfiguration>("ProgrammeConfiguration", ProgrammeConfigurationSchema);
 
-// ============================================================================
 // AUDIT ENTRY MODEL & INTERFACE (Cross-Cutting Compliance Log)
-// ============================================================================
 
 export interface IAuditEntry extends Document {
   institutionId?: string;
@@ -365,9 +355,7 @@ export const AuditEntry: Model<IAuditEntry> =
 // Convenient alias for AuditLog
 export const AuditLog: Model<IAuditEntry> = AuditEntry;
 
-// ============================================================================
 // OUTBOX EVENT MODEL & INTERFACE (Cross-Cutting Reliable Async Events)
-// ============================================================================
 
 export interface IOutboxEvent extends Document {
   institutionId?: string;

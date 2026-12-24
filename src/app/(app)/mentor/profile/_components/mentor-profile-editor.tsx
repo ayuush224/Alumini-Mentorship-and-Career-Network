@@ -354,9 +354,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
 
   return (
     <div className="max-w-[1440px] mx-auto space-y-6">
-      {/* =====================================================================
-          HEADER HERO WITH BANNER & OVERLAPPING AVATAR
-      ====================================================================== */}
+      {/* HEADER HERO WITH BANNER & OVERLAPPING AVATAR */}
       <section className="alma-enter bg-white rounded-2xl border border-[#E6DDD0] overflow-hidden shadow-[0_1px_2px_rgba(34,20,43,0.04)]">
         <div className="relative">
           <ImageUpload

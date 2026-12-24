@@ -251,9 +251,7 @@ export async function requestMentorship(
   }
 }
 
-// ============================================================================
 // STEP 2: DISCOVERY & SCORING SERVER ACTION (BATCH / INFINITE SCROLL)
-// ============================================================================
 
 export interface ScoredMentorCardItem {
   id: string;
@@ -774,9 +772,7 @@ export async function fetchScoredMentorsAction({
   }
 }
 
-// ============================================================================
 // STEP 3: MENTOR REQUESTS ACCEPT & DECLINE MUTATIONS (MONGOOSE TRANSACTION)
-// ============================================================================
 
 export async function acceptMentorshipRequest(requestId: string): Promise<{
   success: boolean;

@@ -1,8 +1,6 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
 
-// ============================================================================
 // STUDENT PROFILE SUB-INTERFACES & SCHEMAS
-// ============================================================================
 
 export interface IProject {
   title: string;
@@ -259,9 +257,7 @@ const StandaloneStudentProfileSchema = new Schema<IStudentProfile>(
   { timestamps: true }
 );
 
-// ============================================================================
 // MENTOR PROFILE SUB-INTERFACES & SCHEMAS
-// ============================================================================
 
 export interface IMentorSkill {
   name: string;
@@ -576,9 +572,7 @@ const StandaloneMentorProfileSchema = new Schema<IMentorProfile>(
   { timestamps: true }
 );
 
-// ============================================================================
 // EXPANDED USER SCHEMA
-// ============================================================================
 
 export type UserRole =
   | "student"
@@ -785,9 +779,7 @@ UserSchema.pre("find", excludeDeletedUsers);
 UserSchema.pre("findOne", excludeDeletedUsers);
 UserSchema.pre("countDocuments", excludeDeletedUsers);
 
-// ============================================================================
 // MODEL EXPORTS (With Next.js hot-reload safe pattern)
-// ============================================================================
 
 if (
   mongoose.models.User &&

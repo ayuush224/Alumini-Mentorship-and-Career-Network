@@ -92,9 +92,7 @@ export function SkeletonCard({
   );
 }
 
-/* ============================================================================
- * Route-matched Workspace Skeletons (zero layout-shift mirrors)
- * ========================================================================== */
+/* Route-matched Workspace Skeletons (zero layout-shift mirrors) */
 
 export function StudentDashboardSkeleton() {
   return (

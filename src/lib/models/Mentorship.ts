@@ -1,8 +1,6 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
 
-// ============================================================================
 // MENTORSHIP REQUEST MODEL & INTERFACE
-// ============================================================================
 
 export interface IMentorshipRequest extends Document {
   studentId: mongoose.Types.ObjectId;
@@ -52,9 +50,7 @@ MentorshipRequestSchema.index(
 MentorshipRequestSchema.index({ mentorId: 1, status: 1, createdAt: -1 });
 MentorshipRequestSchema.index({ studentId: 1, status: 1, createdAt: -1 });
 
-// ============================================================================
 // ACTIVE MENTORSHIP MODEL & INTERFACE
-// ============================================================================
 
 export interface IMentorship extends Document {
   studentId: mongoose.Types.ObjectId;
@@ -120,9 +116,7 @@ MentorshipSchema.index(
   { unique: true, partialFilterExpression: { status: "active" } }
 );
 
-// ============================================================================
 // SESSION MODEL & INTERFACE
-// ============================================================================
 
 export interface ISession extends Document {
   mentorId: mongoose.Types.ObjectId;
@@ -228,9 +222,7 @@ SessionSchema.pre("find", excludeDeletedSessions);
 SessionSchema.pre("findOne", excludeDeletedSessions);
 SessionSchema.pre("countDocuments", excludeDeletedSessions);
 
-// ============================================================================
 // MENTOR CAPACITY MODEL & INTERFACE (Invariant 1 Enforcer)
-// ============================================================================
 
 export interface IMentorCapacity extends Document {
   mentorId: mongoose.Types.ObjectId;
@@ -310,9 +302,7 @@ export const MentorCapacitySchema = new Schema<IMentorCapacity>(
 // High-speed capacity index for batch discovery checks
 MentorCapacitySchema.index({ mentorId: 1, acceptingRequests: 1, status: 1 });
 
-// ============================================================================
 // MODEL EXPORTS
-// ============================================================================
 
 export const MentorshipRequest: Model<IMentorshipRequest> =
   mongoose.models.MentorshipRequest ||
@@ -338,9 +328,7 @@ export const MentorCapacity: Model<IMentorCapacity> =
   mongoose.models.MentorCapacity ||
   mongoose.model<IMentorCapacity>("MentorCapacity", MentorCapacitySchema);
 
-// ============================================================================
 // AVAILABILITY WINDOW MODEL & INTERFACE (M2 Recurring/Calendar Availability)
-// ============================================================================
 
 export interface IAvailabilityWindow extends Document {
   institutionId?: string;

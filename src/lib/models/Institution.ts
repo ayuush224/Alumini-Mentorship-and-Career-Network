@@ -1,8 +1,6 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
 
-// ============================================================================
 // INSTITUTION MODEL & INTERFACE (Core Tenant Scope)
-// ============================================================================
 
 export interface IInstitution extends Document {
   name: string;

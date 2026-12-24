@@ -633,10 +633,8 @@ Ensure the following tools and accounts are available before starting local setu
 ### Full .env.example Template
 
 ```env
-# ==============================================================================
 # ALMA ENVIRONMENT CONFIGURATION (TEMPLATE)
 # Copy this file to .env or .env.local and replace with your actual values.
-# ==============================================================================
 
 # 1. CORE APPLICATION & DATABASE
 BETTER_AUTH_URL=http://localhost:3000

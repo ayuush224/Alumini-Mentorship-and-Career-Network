@@ -507,9 +507,7 @@ export function MentorShowcase() {
 
   return (
     <div>
-      {/* =====================================================================
-          1. COMPACT EDITORIAL HERO WITH REAL MENTOR PREVIEWS
-      ====================================================================== */}
+      {/* 1. COMPACT EDITORIAL HERO WITH REAL MENTOR PREVIEWS */}
       <section className="max-w-[1380px] mx-auto px-4 sm:px-6 pt-8 sm:pt-11 pb-8 sm:pb-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           <div className="lg:col-span-7 space-y-4">
@@ -582,9 +580,7 @@ export function MentorShowcase() {
         </div>
       </section>
 
-      {/* =====================================================================
-          2. INTERACTIVE 2-COLUMN ALUMNI DIRECTORY
-      ====================================================================== */}
+      {/* 2. INTERACTIVE 2-COLUMN ALUMNI DIRECTORY */}
       <section
         id="directory"
         aria-label="Alumni mentor directory"
@@ -884,9 +880,7 @@ export function MentorShowcase() {
         )}
       </section>
 
-      {/* =====================================================================
-          3. THREE-STEP HOW IT WORKS
-      ====================================================================== */}
+      {/* 3. THREE-STEP HOW IT WORKS */}
       <section className="max-w-[1380px] mx-auto px-4 sm:px-6 py-14 sm:py-16 border-t border-[#E6DDD0]">
         <Reveal>
           <div className="space-y-8">
@@ -927,9 +921,7 @@ export function MentorShowcase() {
         </Reveal>
       </section>
 
-      {/* =====================================================================
-          4. COHORT VOICES (QUOTES)
-      ====================================================================== */}
+      {/* 4. COHORT VOICES (QUOTES) */}
       <section className="max-w-[1380px] mx-auto px-4 sm:px-6 py-14 sm:py-16 border-t border-[#E6DDD0]">
         <Reveal>
           <div className="space-y-8">
@@ -957,9 +949,7 @@ export function MentorShowcase() {
         </Reveal>
       </section>
 
-      {/* =====================================================================
-          5. COMMON QUESTIONS & CLOSING CALL TO ACTION
-      ====================================================================== */}
+      {/* 5. COMMON QUESTIONS & CLOSING CALL TO ACTION */}
       <section
         aria-labelledby="faq-heading"
         className="max-w-[1380px] mx-auto px-4 sm:px-6 py-14 sm:py-16 border-t border-[#E6DDD0] space-y-14"
@@ -1028,9 +1018,7 @@ export function MentorShowcase() {
         </div>
       </section>
 
-      {/* =====================================================================
-          6. NATIVE <DIALOG> MENTOR QUICK-VIEW & INTRO COMPOSER
-      ====================================================================== */}
+      {/* 6. NATIVE <DIALOG> MENTOR QUICK-VIEW & INTRO COMPOSER */}
       <dialog
         ref={dialogRef}
         closedby="any"

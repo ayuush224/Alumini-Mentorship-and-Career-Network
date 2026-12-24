@@ -249,9 +249,7 @@ export function ImageUpload({
     }
   };
 
-  // =========================================================================
   // VARIANT A: 128px CIRCULAR AVATAR
-  // =========================================================================
   if (variant === "avatar") {
     return (
       <div className="inline-block relative">
@@ -306,9 +304,7 @@ export function ImageUpload({
           </div>
         </div>
 
-        {/* ===================================================================
-            CLIENT-SIDE CROP MODAL (AVATAR)
-        ==================================================================== */}
+        {/* CLIENT-SIDE CROP MODAL (AVATAR) */}
         {showCropModal && imageSrc && (
           <ModalPortal>
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -500,9 +496,7 @@ export function ImageUpload({
     );
   }
 
-  // =========================================================================
   // VARIANT B: 16:9 / 3:1 RESPONSIVE BANNER
-  // =========================================================================
   return (
     <div className="w-full">
       <input
@@ -590,9 +584,7 @@ export function ImageUpload({
         </div>
       </div>
 
-      {/* =====================================================================
-          CLIENT-SIDE CROP MODAL (BANNER)
-      ====================================================================== */}
+      {/* CLIENT-SIDE CROP MODAL (BANNER) */}
       {showCropModal && imageSrc && (
         <ModalPortal>
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">

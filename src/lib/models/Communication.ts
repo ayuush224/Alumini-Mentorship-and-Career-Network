@@ -1,8 +1,6 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
 
-// ============================================================================
 // MESSAGE MODEL & INTERFACE
-// ============================================================================
 
 export interface IMessage extends Document {
   mentorshipId: mongoose.Types.ObjectId;
@@ -94,9 +92,7 @@ MessageSchema.index({ mentorshipId: 1, createdAt: -1 });
 export const Message: Model<IMessage> =
   mongoose.models.Message || mongoose.model<IMessage>("Message", MessageSchema);
 
-// ============================================================================
 // SHARED NOTE MODEL & INTERFACE
-// ============================================================================
 
 export interface ISharedNote extends Document {
   mentorId: mongoose.Types.ObjectId;

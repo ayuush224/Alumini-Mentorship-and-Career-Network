@@ -1,8 +1,6 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
 
-// ============================================================================
 // BROADCAST & POLL MODELS AND INTERFACES
-// ============================================================================
 
 export interface IPollOption {
   id: string; // Immutable option ID (e.g. "opt-1", "opt-2")

@@ -200,9 +200,7 @@ export function MentorDiscoveryView({
 
   return (
     <div className="max-w-[1440px] mx-auto space-y-6">
-      {/* =====================================================================
-          HEADER & EXPLAINABLE MATCHING BANNER
-      ====================================================================== */}
+      {/* HEADER & EXPLAINABLE MATCHING BANNER */}
       <div className="alma-enter flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#E6DDD0]">
         <div>
           <h1 className="text-3xl sm:text-4xl font-semibold font-serif text-deep tracking-tight">
@@ -246,9 +244,7 @@ export function MentorDiscoveryView({
         </div>
       )}
 
-      {/* =====================================================================
-          SEARCH & INDUSTRY FILTER CONTROLS
-      ====================================================================== */}
+      {/* SEARCH & INDUSTRY FILTER CONTROLS */}
       <div className="bg-white rounded-2xl border border-[#E6DDD0] p-4 shadow-[0_1px_2px_rgba(34,20,43,0.04)] space-y-3">
         <div className="flex flex-col sm:flex-row gap-3">
           {/* Search bar */}
@@ -290,9 +286,7 @@ export function MentorDiscoveryView({
         </div>
       </div>
 
-      {/* =====================================================================
-          MENTOR CARDS GRID (STEP 2 UI)
-      ====================================================================== */}
+      {/* MENTOR CARDS GRID (STEP 2 UI) */}
       {mentors.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {mentors.map((mentor) => {

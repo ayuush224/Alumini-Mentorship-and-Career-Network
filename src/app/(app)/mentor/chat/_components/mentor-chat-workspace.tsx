@@ -222,9 +222,7 @@ export function MentorChatWorkspace({
     };
   }, [selectedMentee?.mentorshipId]);
 
-  // =========================================================================
   // PUSHER REAL-TIME WEBSOCKET SUBSCRIPTION & MEMORY LEAK CLEANUP
-  // =========================================================================
   useEffect(() => {
     if (!selectedMentee) return;
 
@@ -294,9 +292,7 @@ export function MentorChatWorkspace({
     };
   }, [selectedMentee?.mentorshipId]);
 
-  // =========================================================================
   // AUTO-SYNC POLLING FALLBACK (Ensures instant sync when websocket is offline)
-  // =========================================================================
   useEffect(() => {
     if (!selectedMentee) return;
     const mentorshipId = selectedMentee.mentorshipId;
@@ -320,9 +316,7 @@ export function MentorChatWorkspace({
     };
   }, [selectedMentee?.mentorshipId, isConnected]);
 
-  // =========================================================================
   // FILE ATTACHMENT SELECTION (Local first, upload on send)
-  // =========================================================================
   const stageAttachmentFile = (file: File) => {
     if (!selectedMentee) return;
     if (file.size > 10 * 1024 * 1024) {
@@ -364,9 +358,7 @@ export function MentorChatWorkspace({
     };
   }, [pendingAttachment?.previewUrl]);
 
-  // =========================================================================
   // WHATSAPP-STYLE EDIT & DELETE HANDLERS
-  // =========================================================================
   const handleStartEdit = (msg: ChatMessageItem) => {
     if (!isMessageWithinEditWindow(msg.createdAt)) {
       showToast({
@@ -416,9 +408,7 @@ export function MentorChatWorkspace({
     }
   };
 
-  // =========================================================================
   // OPTIMISTIC MESSAGE TRANSMISSION + WHATSAPP-STYLE UPLOAD
-  // =========================================================================
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!selectedMentee || isSending) return;

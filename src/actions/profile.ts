@@ -62,9 +62,7 @@ async function getAuthenticatedMentorId(): Promise<string | null> {
   return caller.userId;
 }
 
-// ============================================================================
 // AVATAR & BANNER MUTATIONS (With Cloudinary Purge Optimization)
-// ============================================================================
 
 export async function updateAvatarUrl(url: string, newPublicId?: string) {
   try {
@@ -177,9 +175,7 @@ export async function updateBannerUrl(url: string, newPublicId?: string) {
   }
 }
 
-// ============================================================================
 // STUDENT PROFILE MUTATIONS
-// ============================================================================
 
 export async function updateStudentBio(bio: string) {
   try {
@@ -422,9 +418,7 @@ export async function deleteStudentExperience(company: string, role: string) {
   }
 }
 
-// ============================================================================
 // MENTOR PROFILE MUTATIONS
-// ============================================================================
 
 export async function updateMentorProfile(data: {
   headline?: string;
@@ -906,7 +900,6 @@ export async function getStudentCareerProfile(
 }
 
 
-// ============================================================================
 const DEMO_MENTOR_PROFILES: Record<string, MentorPublicProfileViewData> = {
   "m-priya-nair": {
     mentorId: "m-priya-nair",
@@ -1414,7 +1407,6 @@ export async function getMentorPublicProfile(
 }
 
 // STUDENT LINKS & CODING PROFILES MUTATIONS
-// ============================================================================
 
 export async function updateStudentCodingProfiles(
   codingProfiles: Array<{ platform: string; username?: string; url?: string; synced?: boolean }>
@@ -1543,9 +1535,7 @@ export async function removeStudentOtherLink(url: string) {
   }
 }
 
-// ============================================================================
 // CLIENT-SIDE CROPPED IMAGE UPLOAD ACTION (USER-SIDE CROP -> CLOUDINARY)
-// ============================================================================
 
 export async function uploadCroppedProfileImageAction(formData: FormData): Promise<{
   success: boolean;
