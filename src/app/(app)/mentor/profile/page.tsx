@@ -101,7 +101,10 @@ export default async function MentorProfilePage() {
 
   return (
     <div className="min-h-screen pb-16">
-      <MentorProfileEditor initialData={profileData} />
+      <MentorProfileEditor
+        initialData={profileData}
+        maxAllowedMentees={MAX_MENTEES_PER_MENTOR}
+      />
     </div>
   );
 }

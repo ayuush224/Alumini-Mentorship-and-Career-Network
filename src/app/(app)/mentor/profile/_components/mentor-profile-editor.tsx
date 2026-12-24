@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { ImageUpload } from "@/components/shared/ImageUpload";
 import { ModalPortal } from "@/components/shared/modal-portal";
+import { useToast } from "@/components/shared/toast-provider";
+import { sortExperienceDescending } from "@/lib/utils/profile-view";
 import {
   updateAvatarUrl,
   updateBannerUrl,
@@ -96,7 +98,14 @@ export function formatDuration(
   return parts.join(" ") || "1 mo";
 }
 
-export function MentorProfileEditor({ initialData }: { initialData: MentorProfileData }) {
+export function MentorProfileEditor({
+  initialData,
+  maxAllowedMentees,
+}: {
+  initialData: MentorProfileData;
+  maxAllowedMentees?: number;
+}) {
+  const { showToast } = useToast();
   const [data, setData] = useState<MentorProfileData>(initialData);
   const [isPending, startTransition] = useTransition();
   const [profileNotice, setProfileNotice] = useState<{ type: "error" | "success"; text: string } | null>(
@@ -116,8 +125,13 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
   const [headerError, setHeaderError] = useState<string | null>(null);
 
   // Editing capacity max limit
+  const currentActiveMentees = data.activeMentees ?? 0;
+  const minAllowedMentees = Math.max(1, currentActiveMentees);
+  const maxAllowedLimit = maxAllowedMentees ?? 50;
   const [editingCapacity, setEditingCapacity] = useState(false);
-  const [maxMenteesInput, setMaxMenteesInput] = useState<number>(data.maxMentees ?? 5);
+  const [maxMenteesInput, setMaxMenteesInput] = useState<string>(
+    String(data.maxMentees ?? 5)
+  );
 
   // Modal states
   const [newSkill, setNewSkill] = useState("");
@@ -177,17 +191,52 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
 
   // Save max mentees limit
   const handleSaveCapacity = () => {
-    const validLimit = Math.max(1, Math.min(50, Math.floor(Number(maxMenteesInput))));
+    const trimmed = maxMenteesInput.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      showToast({
+        variant: "error",
+        message: "Please enter a valid whole number for mentee capacity.",
+      });
+      return;
+    }
+
+    const parsedLimit = Number(trimmed);
+    if (parsedLimit < 1) {
+      showToast({
+        variant: "error",
+        message: "Maximum mentee capacity must be at least 1.",
+      });
+      return;
+    }
+    if (parsedLimit < currentActiveMentees) {
+      showToast({
+        variant: "error",
+        message: `Capacity cannot be less than your current active mentees (${currentActiveMentees}).`,
+      });
+      return;
+    }
+    if (parsedLimit > maxAllowedLimit) {
+      showToast({
+        variant: "error",
+        message: `Maximum allowed mentee capacity is ${maxAllowedLimit}.`,
+      });
+      return;
+    }
+
     setProfileNotice(null);
     startTransition(async () => {
-      const res = await updateMentorProfile({ maxMentees: validLimit });
+      const res = await updateMentorProfile({ maxMentees: parsedLimit });
       if (res?.success) {
-        setData((prev) => ({ ...prev, maxMentees: validLimit }));
+        setData((prev) => ({ ...prev, maxMentees: parsedLimit }));
         setEditingCapacity(false);
+        showToast({
+          variant: "success",
+          message: `Mentee capacity updated to ${parsedLimit}.`,
+        });
       } else {
-        setProfileNotice({
-          type: "error",
-          text: res?.error || "Unable to update mentee capacity limit.",
+        showToast({
+          variant: "error",
+          message: res?.error || "Unable to update mentee capacity limit.",
         });
       }
     });
@@ -725,7 +774,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
                 <button
                   type="button"
                   onClick={() => {
-                    setMaxMenteesInput(data.maxMentees ?? 5);
+                    setMaxMenteesInput(String(data.maxMentees ?? 5));
                     setEditingCapacity(true);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-deep bg-[#FAF6F0] hover:bg-white rounded-full border border-[#E6DDD0] transition-colors cursor-pointer"
@@ -738,21 +787,24 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
             ) : (
               <div className="space-y-2 pt-1">
                 <label className="block text-[11px] font-semibold text-deep uppercase tracking-wider">
-                  Set Max Mentees Limit (1–50):
+                  {minAllowedMentees === maxAllowedLimit
+                    ? `Set Max Mentees Limit (${maxAllowedLimit} max):`
+                    : `Set Max Mentees Limit (${minAllowedMentees}–${maxAllowedLimit}):`}
                 </label>
                 <div className="flex items-center gap-2">
                   <input
                     type="number"
-                    min={1}
-                    max={50}
+                    min={minAllowedMentees}
+                    max={maxAllowedLimit}
+                    step={1}
                     value={maxMenteesInput}
-                    onChange={(e) => setMaxMenteesInput(Number(e.target.value))}
+                    onChange={(e) => setMaxMenteesInput(e.target.value)}
                     className="w-20 px-2.5 py-1.5 text-sm font-semibold border border-[#E6DDD0] rounded-xl focus:outline-none focus:border-primary-600 bg-[#FAF6F0] focus:bg-white"
                   />
                   <button
                     type="button"
                     onClick={handleSaveCapacity}
-                    disabled={isPending || maxMenteesInput < 1}
+                    disabled={isPending}
                     className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-full transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <Check className="w-3.5 h-3.5" />
@@ -835,7 +887,7 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
 
         {data.experience && data.experience.length > 0 ? (
           <div className="relative pl-6 ml-2 border-l-2 border-stone-200 space-y-8">
-            {data.experience.map((exp, idx) => {
+            {sortExperienceDescending(data.experience).map((exp, idx) => {
               const duration = formatDuration(exp.startDate, exp.endDate);
               const startStr = exp.startDate
                 ? new Date(exp.startDate).toLocaleDateString("en-US", { month: "short", year: "numeric" })
@@ -845,7 +897,10 @@ export function MentorProfileEditor({ initialData }: { initialData: MentorProfil
                 : "Present";
 
               return (
-                <div key={idx} className="relative group">
+                <div
+                  key={`${exp.company}-${exp.role}-${String(exp.startDate ?? "")}-${idx}`}
+                  className="relative group"
+                >
                   {/* Circular Node */}
                   <div className="absolute -left-[31px] top-1.5 w-4 h-4 rounded-full bg-white border-2 border-primary-600 group-hover:scale-125 transition-transform" />
 

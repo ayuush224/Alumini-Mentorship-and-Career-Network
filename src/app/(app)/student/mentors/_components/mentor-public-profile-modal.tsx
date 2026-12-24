@@ -17,6 +17,7 @@ import {
 import { requestMentorship } from "@/actions/mentorship";
 import { ModalPortal } from "@/components/shared/modal-portal";
 import { useToast } from "@/components/shared/toast-provider";
+import { sortExperienceDescending } from "@/lib/utils/profile-view";
 import type { Mentor } from "./mentor-card";
 
 function formatExperienceDate(dateVal?: string | Date | null): string {
@@ -493,9 +494,9 @@ export function MentorPublicProfileModal({
                         </h3>
 
                         <div className="space-y-4">
-                          {profile?.experience.map((exp, idx) => (
+                          {sortExperienceDescending(profile?.experience || []).map((exp, idx) => (
                             <div
-                              key={idx}
+                              key={`${exp.company}-${exp.role}-${String(exp.startDate ?? "")}-${idx}`}
                               className="space-y-1.5 pb-4 last:pb-0 border-b last:border-b-0 border-[#EFE7DA]"
                             >
                               <div className="flex items-baseline justify-between gap-3 flex-wrap">
