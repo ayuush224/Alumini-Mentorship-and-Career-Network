@@ -45,6 +45,7 @@ export interface MentorWorkspaceData {
   pendingRequestsCount: number;
   intakeLock?: OfficerIntakeLockInfo;
   upcomingSession: MentorUpcomingSession | null;
+  upcomingSessions: MentorUpcomingSession[];
   tasks: MentorAdminTask[];
   activeMenteeOptions: ActiveMenteeOption[];
   menteesList: ActiveMenteeItem[];
@@ -65,6 +66,7 @@ export async function loadMentorWorkspaceData(
   let pendingRequestsCount = 0;
   let intakeLock: OfficerIntakeLockInfo | undefined;
   let upcomingSession: MentorUpcomingSession | null = null;
+  let upcomingSessions: MentorUpcomingSession[] = [];
   let tasks: MentorAdminTask[] = [];
   const activeMenteeOptions: ActiveMenteeOption[] = [];
   const menteesList: ActiveMenteeItem[] = [];
@@ -671,61 +673,52 @@ export async function loadMentorWorkspaceData(
       (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
     );
 
-    const nextMentorSessionDoc = rawMentorSessions.find((ms) => {
-      if (ms.status !== "scheduled" || !ms.startTime) return false;
-      const startMs = new Date(ms.startTime).getTime();
+    const collectedUpcoming: Array<
+      MentorUpcomingSession & { _sortStartMs: number }
+    > = [];
+    const seenUpcomingIds = new Set<string>();
+    const seenUpcomingLinkDateKeys = new Set<string>();
+
+    for (const ms of rawMentorSessions) {
+      if (ms.status !== "scheduled" || !ms.startTime) continue;
+      const startDateObj = new Date(ms.startTime);
+      const startMs = startDateObj.getTime();
+      if (Number.isNaN(startMs)) continue;
       const endMs = ms.endTime
         ? new Date(ms.endTime).getTime()
         : startMs + (ms.durationMinutes || 45) * 60 * 1000;
-      return endMs >= nowMs;
-    });
-    const nextSessionDoc = rawSessions.find((s) => {
-      if (s.status !== "scheduled" || !s.date) return false;
-      const { end } = calculateSessionInterval(
-        s.date,
-        s.time,
-        s.durationMinutes || 45
-      );
-      return end.getTime() >= nowMs;
-    });
+      if (Number.isNaN(endMs) || endMs < nowMs) continue;
 
-    const nextMsStart = nextMentorSessionDoc?.startTime
-      ? new Date(nextMentorSessionDoc.startTime).getTime()
-      : Infinity;
-    const nextLegacyStart = nextSessionDoc?.date
-      ? calculateSessionInterval(
-          nextSessionDoc.date,
-          nextSessionDoc.time,
-          nextSessionDoc.durationMinutes || 45
-        ).start.getTime()
-      : Infinity;
+      const idStr = String(ms._id);
+      seenUpcomingIds.add(idStr);
+      if (ms.meetingLink) {
+        seenUpcomingLinkDateKeys.add(
+          `${ms.meetingLink}::${startDateObj.toISOString().slice(0, 10)}`
+        );
+      }
 
-    if (nextMentorSessionDoc && nextMsStart <= nextLegacyStart) {
       const firstMentee =
-        Array.isArray(nextMentorSessionDoc.menteeIds) &&
-        nextMentorSessionDoc.menteeIds.length > 0
-          ? (nextMentorSessionDoc.menteeIds[0] as unknown as Record<
-              string,
-              unknown
-            >)
+        Array.isArray(ms.menteeIds) && ms.menteeIds.length > 0
+          ? (ms.menteeIds[0] as unknown as Record<string, unknown>)
           : null;
       const menteeProfile = (firstMentee?.studentProfile || {}) as Record<
         string,
         unknown
       >;
-      const additionalCount = nextMentorSessionDoc.menteeIds.length - 1;
+      const additionalCount = ms.menteeIds.length - 1;
       const menteeNameStr = (firstMentee?.name as string) || "Mentee";
 
-      upcomingSession = {
-        id: String(nextMentorSessionDoc._id),
-        title: nextMentorSessionDoc.topic || "1:1 Mentoring Consultation",
-        date: nextMentorSessionDoc.startTime.toISOString(),
-        time: nextMentorSessionDoc.startTime.toLocaleTimeString("en-US", {
+      collectedUpcoming.push({
+        _sortStartMs: startMs,
+        id: idStr,
+        title: ms.topic || "1:1 Mentoring Consultation",
+        date: startDateObj.toISOString(),
+        time: startDateObj.toLocaleTimeString("en-US", {
           hour: "numeric",
           minute: "2-digit",
           hour12: true,
         }),
-        location: nextMentorSessionDoc.meetingLink,
+        location: ms.meetingLink,
         menteeName:
           additionalCount > 0
             ? `${menteeNameStr} (+${additionalCount} more)`
@@ -741,9 +734,32 @@ export async function loadMentorWorkspaceData(
           "Review mutual goals",
           "Prepare session discussion items",
         ],
-      };
-    } else if (nextSessionDoc) {
-      const menteeObj = nextSessionDoc.menteeId as unknown as Record<
+      });
+    }
+
+    for (const sDoc of rawSessions) {
+      if (sDoc.status !== "scheduled" || !sDoc.date) continue;
+      const idStr = String(sDoc._id);
+      if (seenUpcomingIds.has(idStr)) continue;
+
+      const { start, end } = calculateSessionInterval(
+        sDoc.date,
+        sDoc.time,
+        sDoc.durationMinutes || 45
+      );
+      const startMs = start.getTime();
+      const endMs = end.getTime();
+      if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs < nowMs) {
+        continue;
+      }
+
+      const dayKey = `${sDoc.location || ""}::${start.toISOString().slice(0, 10)}`;
+      if (sDoc.location && seenUpcomingLinkDateKeys.has(dayKey)) continue;
+
+      seenUpcomingIds.add(idStr);
+      if (sDoc.location) seenUpcomingLinkDateKeys.add(dayKey);
+
+      const menteeObj = sDoc.menteeId as unknown as Record<
         string,
         unknown
       > | null;
@@ -751,26 +767,31 @@ export async function loadMentorWorkspaceData(
         string,
         unknown
       >;
-      const { start: nextLegacyDate } = calculateSessionInterval(
-        nextSessionDoc.date,
-        nextSessionDoc.time,
-        nextSessionDoc.durationMinutes || 45
-      );
 
-      upcomingSession = {
-        id: String(nextSessionDoc._id),
-        title: nextSessionDoc.title,
-        date: nextLegacyDate.toISOString(),
-        time: nextSessionDoc.time,
-        location: nextSessionDoc.location,
+      collectedUpcoming.push({
+        _sortStartMs: startMs,
+        id: idStr,
+        title: sDoc.title,
+        date: start.toISOString(),
+        time: sDoc.time,
+        location: sDoc.location,
         menteeName: (menteeObj?.name as string) || "Mentee",
         menteeAvatarUrl: menteeProfile?.avatarUrl as string | undefined,
         menteeHeadline: (menteeProfile?.major as string)
           ? `${menteeProfile.major} · Class of ${menteeProfile.graduationYear || 2026}`
           : "Student Mentee · Alma Fellow",
-        prerequisites: nextSessionDoc.prerequisites || [],
-      };
+        prerequisites: sDoc.prerequisites || [],
+      });
     }
+
+    collectedUpcoming.sort((a, b) => a._sortStartMs - b._sortStartMs);
+    upcomingSessions = collectedUpcoming.map(
+      ({ _sortStartMs: _ignored, ...rest }) => {
+        void _ignored;
+        return rest;
+      }
+    );
+    upcomingSession = upcomingSessions[0] ?? null;
 
     if (dbTasks.length > 0) {
       tasks = dbTasks.map((t) => {
@@ -803,6 +824,7 @@ export async function loadMentorWorkspaceData(
     pendingRequestsCount,
     intakeLock,
     upcomingSession,
+    upcomingSessions,
     tasks,
     activeMenteeOptions,
     menteesList,

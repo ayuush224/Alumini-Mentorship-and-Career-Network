@@ -12,6 +12,8 @@ import {
   Trash2,
   X,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Plus,
 } from "lucide-react";
 import {
@@ -114,6 +116,7 @@ interface MentorDashboardViewProps {
   isIntakePaused?: boolean;
   pendingRequestsCount: number;
   upcomingSession: MentorUpcomingSession | null;
+  upcomingSessions?: MentorUpcomingSession[];
   initialTasks: MentorAdminTask[];
   mentorId?: string;
   activeMentees?: ActiveMenteeOption[];
@@ -193,6 +196,7 @@ export function MentorDashboardView({
   isIntakePaused = false,
   pendingRequestsCount,
   upcomingSession,
+  upcomingSessions,
   initialTasks,
   mentorId,
   activeMentees = [],
@@ -221,8 +225,41 @@ export function MentorDashboardView({
   const [dossierMentee, setDossierMentee] = useState<ActiveMenteeItem | null>(null);
   const [inspectingRequest, setInspectingRequest] = useState<PendingRequestItem | null>(null);
   const [processingRequestId, setProcessingRequestId] = useState<string | null>(null);
-  const [checkedPrereqs, setCheckedPrereqs] = useState<Record<number, boolean>>({});
+  const [checkedPrereqs, setCheckedPrereqs] = useState<Record<string, boolean>>({});
+  const [activeSessionIndex, setActiveSessionIndex] = useState(0);
   const [nowMs, setNowMs] = useState<number | null>(null);
+
+  const scheduledSessions = useMemo(
+    () =>
+      upcomingSessions && upcomingSessions.length > 0
+        ? upcomingSessions
+        : upcomingSession
+        ? [upcomingSession]
+        : [],
+    [upcomingSessions, upcomingSession]
+  );
+  const safeSessionIndex =
+    scheduledSessions.length > 0
+      ? Math.min(activeSessionIndex, scheduledSessions.length - 1)
+      : 0;
+  const currentSession = scheduledSessions[safeSessionIndex] || null;
+  const isPrevSessionDisabled = safeSessionIndex <= 0;
+  const isNextSessionDisabled =
+    safeSessionIndex >= scheduledSessions.length - 1;
+
+  const handlePrevSession = () => {
+    if (isPrevSessionDisabled) return;
+    setCopiedLink(false);
+    setActiveSessionIndex((prev) => Math.max(0, prev - 1));
+  };
+
+  const handleNextSession = () => {
+    if (isNextSessionDisabled) return;
+    setCopiedLink(false);
+    setActiveSessionIndex((prev) =>
+      Math.min(scheduledSessions.length - 1, prev + 1)
+    );
+  };
 
   // Inline quick-add task state
   const [quickTaskTitle, setQuickTaskTitle] = useState("");
@@ -635,8 +672,8 @@ export function MentorDashboardView({
         : `Mentoring in ${mentorHeadline}`
       : "Alumni Mentor";
 
-  const menteeInitials = upcomingSession?.menteeName
-    ? upcomingSession.menteeName
+  const menteeInitials = currentSession?.menteeName
+    ? currentSession.menteeName
         .split(" ")
         .map((p) => p[0])
         .join("")
@@ -653,7 +690,7 @@ export function MentorDashboardView({
       ? "1 seat available"
       : `${openSeats} seats available`;
 
-  const sessionDateObj = upcomingSession ? new Date(upcomingSession.date) : null;
+  const sessionDateObj = currentSession ? new Date(currentSession.date) : null;
   const sessionMonth = sessionDateObj
     ? sessionDateObj.toLocaleDateString("en-US", { month: "short" })
     : "";
@@ -682,15 +719,15 @@ export function MentorDashboardView({
   }, [sessionDateObj]);
 
   const isJoinLiveWindow = useMemo(() => {
-    if (!upcomingSession || nowMs === null) return false;
-    const matching = sessions.find((s) => s.id === upcomingSession.id);
+    if (!currentSession || nowMs === null) return false;
+    const matching = sessions.find((s) => s.id === currentSession.id);
     const { start, end } = parseSessionInterval(
-      upcomingSession.date,
-      upcomingSession.time,
+      currentSession.date,
+      currentSession.time,
       matching?.durationMinutes || 45
     );
     return nowMs >= start.getTime() - 15 * 60 * 1000 && nowMs <= end.getTime();
-  }, [upcomingSession, sessions, nowMs]);
+  }, [currentSession, sessions, nowMs]);
 
   const upcomingSessionsCount = useMemo(
     () => sessions.filter((s) => isSessionUpcoming(s, nowMs ?? undefined)).length,
@@ -830,13 +867,38 @@ export function MentorDashboardView({
                 className="bg-white rounded-2xl border border-[#E6DDD0] p-5 sm:p-6 shadow-[0_1px_2px_rgba(34,20,43,0.03)] space-y-4"
               >
                   <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2.5 flex-wrap min-w-0">
                       <h2
                         id="mentor-next-session-heading"
                         className="text-lg font-semibold font-serif text-deep"
                       >
                         Next session
                       </h2>
+                      {scheduledSessions.length > 0 && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={handlePrevSession}
+                            disabled={isPrevSessionDisabled}
+                            aria-label="Previous upcoming session"
+                            className="w-8 h-8 flex items-center justify-center rounded-full border border-[#E6DDD0] bg-white text-muted hover:text-deep hover:bg-[#FAF6F0] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-muted"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleNextSession}
+                            disabled={isNextSessionDisabled}
+                            aria-label="Next upcoming session"
+                            className="w-8 h-8 flex items-center justify-center rounded-full border border-[#E6DDD0] bg-white text-muted hover:text-deep hover:bg-[#FAF6F0] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-muted"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                          <span className="text-xs font-mono text-muted tabular-nums ml-0.5">
+                            {safeSessionIndex + 1}/{scheduledSessions.length}
+                          </span>
+                        </div>
+                      )}
                       {sessionCountdown && (
                         <span className="px-2.5 py-0.5 rounded-full bg-[#FAF4EC] border border-[#E6DDD0] text-[11px] font-medium text-primary-700 leading-tight">
                           {sessionCountdown}
@@ -852,8 +914,11 @@ export function MentorDashboardView({
                     </button>
                   </div>
 
-                  {upcomingSession ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-start pt-1">
+                  {currentSession ? (
+                    <div
+                      key={currentSession.id}
+                      className="alma-step-enter grid grid-cols-1 sm:grid-cols-12 gap-5 items-start pt-1"
+                    >
                       <div className="sm:col-span-3 p-4 rounded-xl bg-[#FAF6F0] text-center">
                         <span className="text-xs font-medium uppercase tracking-wider text-primary-700 block">
                           {sessionWeekday}, {sessionMonth}
@@ -862,7 +927,7 @@ export function MentorDashboardView({
                           {sessionDay}
                         </span>
                         <span className="text-xs font-mono text-deep tabular-nums">
-                          {upcomingSession.time}
+                          {currentSession.time}
                         </span>
                       </div>
 
@@ -870,10 +935,10 @@ export function MentorDashboardView({
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
                             <div className="w-10 h-10 rounded-xl overflow-hidden bg-[#EFE7DA] border border-[#E6DDD0] relative shrink-0">
-                              {upcomingSession.menteeAvatarUrl ? (
+                              {currentSession.menteeAvatarUrl ? (
                                 <Image
-                                  src={upcomingSession.menteeAvatarUrl}
-                                  alt={upcomingSession.menteeName}
+                                  src={currentSession.menteeAvatarUrl}
+                                  alt={currentSession.menteeName}
                                   fill
                                   sizes="40px"
                                   className="object-cover"
@@ -886,12 +951,12 @@ export function MentorDashboardView({
                             </div>
                             <div className="min-w-0">
                               <p className="text-sm font-semibold text-deep truncate">
-                                {upcomingSession.title}
+                                {currentSession.title}
                               </p>
                               <p className="text-xs text-muted truncate">
-                                With {upcomingSession.menteeName}
-                                {upcomingSession.menteeHeadline
-                                  ? ` · ${upcomingSession.menteeHeadline}`
+                                With {currentSession.menteeName}
+                                {currentSession.menteeHeadline
+                                  ? ` · ${currentSession.menteeHeadline}`
                                   : ""}
                               </p>
                             </div>
@@ -908,7 +973,7 @@ export function MentorDashboardView({
 
                         <div className="flex flex-wrap items-center gap-2.5">
                           <a
-                            href={upcomingSession.location}
+                            href={currentSession.location}
                             target="_blank"
                             rel="noopener noreferrer"
                             className={`min-h-[44px] inline-flex items-center px-5 py-2 rounded-full text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 ${
@@ -922,7 +987,7 @@ export function MentorDashboardView({
 
                           <button
                             type="button"
-                            onClick={() => handleCopy(upcomingSession.location)}
+                            onClick={() => handleCopy(currentSession.location)}
                             className="min-h-[44px] px-4 py-2 rounded-full border border-[#E6DDD0] bg-white hover:bg-[#FAF6F0] text-xs font-medium text-deep inline-flex items-center gap-1.5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700"
                           >
                             {copiedLink ? (
@@ -948,16 +1013,24 @@ export function MentorDashboardView({
                         </div>
 
                         <SessionPrepChecklist
-                          key={upcomingSession.id}
+                          key={currentSession.id}
                           defaultOpen={false}
-                          items={upcomingSession.prerequisites}
-                          checkedMap={checkedPrereqs}
-                          onToggle={(idx) =>
+                          items={currentSession.prerequisites}
+                          checkedMap={Object.fromEntries(
+                            currentSession.prerequisites.map((_, idx) => [
+                              idx,
+                              Boolean(
+                                checkedPrereqs[`${currentSession.id}:${idx}`]
+                              ),
+                            ])
+                          )}
+                          onToggle={(idx) => {
+                            const key = `${currentSession.id}:${idx}`;
                             setCheckedPrereqs((prev) => ({
                               ...prev,
-                              [idx]: !prev[idx],
-                            }))
-                          }
+                              [key]: !prev[key],
+                            }));
+                          }}
                         />
                       </div>
                     </div>
