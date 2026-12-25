@@ -221,7 +221,7 @@ export function ChatComposerBar({
 
         <div className="hidden sm:flex items-center justify-between px-1 text-[10px] text-muted">
           <span>Scoped inside Alma &middot; Personal contacts kept private</span>
-          <span>Return to send &middot; Shift+Return for new line</span>
+          <span>Enter to send &middot; Shift+Enter for new line</span>
         </div>
       </div>
     </div>

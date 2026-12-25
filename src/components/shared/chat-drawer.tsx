@@ -256,9 +256,9 @@ export function ChatDrawerProvider({
                     <h2 className="text-base sm:text-lg font-medium font-serif text-deep leading-tight">
                       Messages
                     </h2>
-                    <span className="hidden sm:inline text-[11px] text-muted truncate">
+                    {/* <span className="hidden sm:inline text-[11px] text-muted truncate">
                       Private Alma workspace
-                    </span>
+                    </span> */}
                   </div>
 
                   {/* Student Dropover Selector if multiple paired mentors */}

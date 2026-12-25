@@ -59,9 +59,7 @@ import {
 import { invalidateMentorDirectoryCache } from "@/lib/dal";
 import { syncMentorProfileToMlService } from "@/lib/recommendation/sync";
 
-// ----------------------------------------------------------------------------
 // 1. DASHBOARD OVERVIEW DATA
-// ----------------------------------------------------------------------------
 export type OfficerDashboardSuccess = {
   success: true;
   officer: {
@@ -484,9 +482,7 @@ export async function getOfficerDashboardData(): Promise<OfficerDashboardResult>
   }
 }
 
-// ----------------------------------------------------------------------------
 // 2. VERIFICATION QUEUE & DECISIONS (Module M1)
-// ----------------------------------------------------------------------------
 export async function getVerificationRequests(
   filter: "all" | "pending" | "verified" | "rejected" = "pending"
 ) {
@@ -777,9 +773,7 @@ export async function decideVerification(
   }
 }
 
-// ----------------------------------------------------------------------------
 // 3. MOMENTUM & INACTIVITY WATCHDOG (Module M8)
-// ----------------------------------------------------------------------------
 export async function getMomentumPairings() {
   try {
     const { institutionId } = await getOfficerContext();
@@ -1025,9 +1019,7 @@ export async function nudgeMentorship(mentorshipId: string) {
   }
 }
 
-// ----------------------------------------------------------------------------
 // 4. MENTOR CAPACITY WATCHDOG (Module M2)
-// ----------------------------------------------------------------------------
 export async function getMentorCapacitiesData() {
   try {
     const { institutionId } = await getOfficerContext();
@@ -1402,9 +1394,7 @@ export async function toggleMentorAcceptance(
   }
 }
 
-// ----------------------------------------------------------------------------
 // 5. REPORTS & AUDIT TRAIL (Module M10)
-// ----------------------------------------------------------------------------
 export async function getAuditReportsData() {
   try {
     const { institutionId } = await getOfficerContext();
@@ -1508,9 +1498,7 @@ export async function getAuditReportsData() {
   }
 }
 
-// ----------------------------------------------------------------------------
 // 6. OFFICER PROFILE & PASSWORD MANAGEMENT
-// ----------------------------------------------------------------------------
 export async function updateOfficerPassword(newPassword: string) {
   try {
     const { officerId, institutionId, role } = await getOfficerContext();
@@ -1663,9 +1651,7 @@ export async function createOfficerAccount(input: {
 }
 
 
-// ----------------------------------------------------------------------------
 // 7. OFFICER PROFILE & INSTITUTION SETTINGS
-// ----------------------------------------------------------------------------
 export async function getOfficerProfileData() {
   try {
     const { officerId, institutionId, role } = await getOfficerContext();

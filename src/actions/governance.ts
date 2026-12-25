@@ -654,25 +654,36 @@ export async function submitOneTimeTerminationAppeal(
     }).lean();
 
     if (!existingOpenTerminationGrievance) {
-      await Grievance.create({
-        institutionId: session.institutionId || "INST-001",
-        reporterId: new mongoose.Types.ObjectId(session.userId),
-        reporterName: session.name,
-        reporterRole,
-        category: "account_termination",
-        subject: "Account Termination Appeal (7-Day Notice)",
-        status: "open",
-        userMessagesCount: 1,
-        messages: [
-          {
-            senderId: new mongoose.Types.ObjectId(session.userId),
-            senderRole: reporterRole,
-            senderName: session.name,
-            body: trimmedAppeal,
-            createdAt: now,
-          },
-        ],
-      });
+      try {
+        await Grievance.create({
+          institutionId: session.institutionId || "INST-001",
+          reporterId: new mongoose.Types.ObjectId(session.userId),
+          reporterName: session.name,
+          reporterRole,
+          category: "account_termination",
+          subject: "Account Termination Appeal (7-Day Notice)",
+          status: "open",
+          userMessagesCount: 1,
+          messages: [
+            {
+              senderId: new mongoose.Types.ObjectId(session.userId),
+              senderRole: reporterRole,
+              senderName: session.name,
+              body: trimmedAppeal,
+              createdAt: now,
+            },
+          ],
+        });
+      } catch (createErr) {
+        const mongoErr = createErr as { code?: number };
+        if (mongoErr?.code === 11000) {
+          console.warn(
+            `[Governance] User ${session.userId} already has an active grievance; termination appeal preserved on User record and AuditLog.`
+          );
+        } else {
+          throw createErr;
+        }
+      }
     }
 
     await AuditLog.create({
