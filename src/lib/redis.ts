@@ -93,9 +93,7 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs = REDIS_NETWORK_TIM
   }
 }
 
-// ---------------------------------------------------------------------------
 // IN-MEMORY FALLBACK CACHE (Sub-millisecond local store when Redis is unavailable)
-// ---------------------------------------------------------------------------
 
 const memoryStore = redisState.memoryStore;
 const memoryRateLimits = redisState.memoryRateLimits;
@@ -236,9 +234,7 @@ export async function invalidateCache(...keys: string[]): Promise<void> {
   }
 }
 
-// ---------------------------------------------------------------------------
 // EPHEMERAL OTP MANAGEMENT
-// ---------------------------------------------------------------------------
 
 export interface StoredOtpData {
   otp: string;
@@ -421,9 +417,7 @@ end
 return current
 `;
 
-// ---------------------------------------------------------------------------
 // SUB-MILLISECOND RATE LIMITING
-// ---------------------------------------------------------------------------
 
 export async function checkRedisRateLimit(
   key: string,
@@ -457,9 +451,7 @@ export async function resetRedisRateLimit(key: string): Promise<void> {
   } catch {}
 }
 
-// ---------------------------------------------------------------------------
 // DISTRIBUTED MENTOR LOCK
-// ---------------------------------------------------------------------------
 
 function getMentorLockKey(mentorId: string): string {
   return `lock:mentor:request:${mentorId.trim()}`;

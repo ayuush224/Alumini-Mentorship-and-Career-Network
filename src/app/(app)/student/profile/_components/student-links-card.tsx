@@ -247,9 +247,9 @@ export function StudentLinksCard({
                 </span>
               )}
             </div>
-            <span className="text-[11px] font-medium text-primary-700 shrink-0">
+            {/* <span className="text-[11px] font-medium text-primary-700 shrink-0">
               {leetCodeProfile.username ? "Connected" : "Add handle"}
-            </span>
+            </span> */}
           </button>
         </div>
 

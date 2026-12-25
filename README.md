@@ -4,65 +4,44 @@
   <img src="public/alma-emblem.png" alt="Alma Emblem" width="120" />
 </p>
 
-> Turn alumni goodwill into momentum with structured, privacy-shielded, and capacity-guaranteed mentorship.
+<p align="center">
+  Structured, privacy-shielded, capacity-guaranteed alumni mentorship for university students.
+</p>
 
-[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Next.js](https://img.shields.io/badge/Next.js-16.3.4-black?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org/)
-[![React](https://img.shields.io/badge/React-19.2.8-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0%2B-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![MongoDB](https://img.shields.io/badge/MongoDB-7.0%2B-47A248?style=flat-square&logo=mongodb&logoColor=white)](https://www.mongodb.com/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
+<p align="center">
+  <img alt="Node.js" src="https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=node.js&logoColor=white" />
+  <img alt="Next.js" src="https://img.shields.io/badge/Next.js-16.3.4-000000?style=flat-square&logo=next.js&logoColor=white" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.x-3178C6?style=flat-square&logo=typescript&logoColor=white" />
+  <img alt="MongoDB" src="https://img.shields.io/badge/MongoDB-7%2B-47A248?style=flat-square&logo=mongodb&logoColor=white" />
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.11.11-3776AB?style=flat-square&logo=python&logoColor=white" />
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" /></a>
+</p>
 
-Alma is an institution-backed mentorship platform that connects university students with verified alumni mentors. It transitions informal, chaotic alumni outreach into a structured, sustainable, privacy-respecting, and measurable program. Built on Next.js 16 (App Router), React 19, MongoDB, Upstash Redis, Pusher WebSockets, and Cloudinary, Alma protects mentors from burnout via hard capacity limits while providing mentees with transparent recommendations, daily planning, dynamic session scheduling, real-time messaging, and actionable career milestone tracking.
+Alma connects university students with verified alumni mentors across four role-isolated portals (**Student**, **Mentor**, **Institutional Officer**, and **System Administrator**). It replaces informal alumni outreach with atomic mentor capacity limits, privacy-shielded discovery backed by a FastAPI semantic matching sidecar, slot-guarded session scheduling, real-time Pusher messaging with Cloudinary attachments, job referrals, and institutional governance tooling.
+
+<p align="center">
+  <a href="#table-of-contents">Table of Contents</a> &middot;
+  <a href="https://alumini-mentorship-and-career-network.onrender.com">Live App</a> &middot;
+  <a href="docs/README.md">Documentation</a>
+</p>
 
 ---
 
 ## Table of Contents
 
 - [Features](#features)
-  - [Student Features (Mentees)](#student-features-mentees)
-  - [Alumni Features (Mentors)](#alumni-features-mentors)
-  - [Institutional Admin & Officer Features](#institutional-admin--officer-features)
 - [Tech Stack](#tech-stack)
 - [Architecture](#architecture)
-  - [High-Level System Architecture](#high-level-system-architecture)
-  - [Data Model & Entity Relationships](#data-model--entity-relationships)
 - [Workflows](#workflows)
-  - [1. Authentication & Token Lifecycle](#1-authentication--token-lifecycle)
-  - [2. Mentorship Discovery & Connection (Invariant 1: Capacity Guard)](#2-mentorship-discovery--connection-invariant-1-capacity-guard)
-  - [3. Dynamic Session Scheduling & Overlap Prevention](#3-dynamic-session-scheduling--overlap-prevention)
-  - [4. Real-Time Chat & Time-Window Message Governance](#4-real-time-chat--time-window-message-governance)
-  - [5. Daily Planner & Milestone Gamification (+20 Pts)](#5-daily-planner--milestone-gamification-20-pts)
-  - [6. Alumni Degree Verification & Mandatory Reason Audit Logging](#6-alumni-degree-verification--mandatory-reason-audit-logging)
-  - [7. Bilateral Mentorship Termination](#7-bilateral-mentorship-termination)
 - [Project Structure](#project-structure)
 - [Module Documentation](#module-documentation)
-  - [Module Breakdown (M1 – M10)](#module-breakdown-m1--m10)
-  - [API Reference](#api-reference)
 - [Getting Started](#getting-started)
-  - [Prerequisites](#prerequisites)
-  - [Installation & Setup](#installation--setup)
-  - [Local Database Note](#local-database-note)
-  - [Verify It Works](#verify-it-works)
 - [Environment Variables](#environment-variables)
-  - [Environment Variables Table](#environment-variables-table)
-  - [Full .env.example Template](#full-envexample-template)
-  - [Credential Acquisition Guide](#credential-acquisition-guide)
 - [Third-Party Setup Guide](#third-party-setup-guide)
-  - [Cloudinary Setup](#cloudinary-setup)
-  - [Upstash Redis Setup](#upstash-redis-setup)
-  - [Pusher WebSockets Setup](#pusher-websockets-setup)
-  - [Resend Email Setup](#resend-email-setup)
 - [Commands](#commands)
-  - [Production Run Sequence](#production-run-sequence)
 - [Testing](#testing)
 - [Deployment](#deployment)
-  - [Automatic Vercel and Render Deployment](#automatic-vercel-and-render-deployment)
-  - [Vercel Deployment (Recommended)](#vercel-deployment-recommended)
-  - [Self-Hosted Node.js / Docker](#self-hosted-nodejs--docker)
 - [Troubleshooting](#troubleshooting)
-- [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [License and Copyright](#license-and-copyright)
 - [Contact / Support](#contact--support)
@@ -71,199 +50,164 @@ Alma is an institution-backed mentorship platform that connects university stude
 
 ## Features
 
-### Student Features (Mentees)
-- **Academic & Career Dossier:** Maintain detailed student profiles including major, graduation year, CGPA, target industries, target job roles, skills to develop, and verified portfolio/GitHub links.
-- **Explainable Multi-Attribute Matching:** Discover alumni mentors scored via an explainable affinity engine calculating percentage fit and returning clear rationale strings (e.g., *"Strong fit for your portfolio goal"*).
-- **Public Mentor Dossier Inspection:** Inspect detailed alumni profiles, graduation year, verified degree status, current employer, job title, and expertise tags before requesting an introduction.
-- **Throttled Mentorship Requests:** Submit tailored introduction notes, throttled to a maximum of 5 pending requests with an automatic 14-day expiry window to prevent spam and ghosting.
-- **Daily Planner & Task Management:** Dedicated task manager categorizing sub-tasks into **Ongoing**, **Completed**, and **Missed** sections, complete with progress rings, deadline alerts, and late-completion support.
-- **Dynamic 1-on-1 & Cohort Session Attendance:** Attend 1-on-1 consultations or group cohort workshops with custom durations (15 to 240 mins) and automated calendar dates.
-- **Meeting Link Privacy Gating:** Virtual meeting URLs remain protected and are only unmasked 15 minutes before the scheduled session start time.
-- **Action Items & Milestone Tracking (+20 Pts):** Track personal and mentor-assigned tasks. Completing tasks automatically awards +20 reputation points displayed on the student dashboard.
-- **Real-Time WebSocket Chat:** Message active mentors with instant delivery via Pusher WebSockets and share rich file attachments (PDFs, resumes, images, code files up to 10MB) hosted securely on Cloudinary.
-- **WhatsApp-Style Message Governance:** Edit sent messages within an institution-configured time window (default: 15 minutes) or delete them with transparent status indicators (`"This message was edited"` / `"This message was deleted"`).
-- **Broadcast Announcements & Live Polling:** Participate in mentor broadcasts and interactive community polls with real-time vote updates and voter breakdowns.
-- **Mentorship Termination & Disconnection:** Request relationship conclusion with a required structured reason, automatically notifying the mentor and logging an audit event.
+### Students (`/student/*`)
+- **Career Profile & Portfolio:** Maintain major, graduation year, CGPA, bio, skills, target roles/industries, projects, experience, coding profiles, and social links.
+- **Explainable Mentor Discovery:** Browse verified, institution-scoped alumni ranked by a 4-stage matching pipeline (structured profile + FastAPI `BAAI/bge-small-en-v1.5` embeddings with graceful fallback), showing fit scores, rationales, capacity, and `Connected` / `Request sent` states.
+- **Throttled Introduction Requests:** Submit intro notes bounded by `MAX_PENDING_REQUESTS_PER_STUDENT` and `MAX_MENTORS_PER_STUDENT`.
+- **Dashboard & Daily Planner:** Track **Next session** with top-left `<` `>` chronological navigation (15s auto-advance on hover/focus pause), 4-row scrollable **Recent guidance**, and **Tasks** (`Ongoing` / `Completed` / `Missed`) dynamically height-synced on desktop with `+20` points awarded on mentor-assigned task completion.
+- **Mentorship Hub & Ratings:** Review paired mentors, shared guidance notes, upcoming/past sessions, 15-minute gated video links, and submit post-session ratings.
+- **Job Feed & Referrals:** Filter alumni-posted jobs/internships and submit referral requests with fit note, resume, and portfolio URLs.
+- **Real-Time Chat Drawer & Full Page:** Instant mentor switching inside the global popup chat drawer (`loadChatDrawerDataAction` preloads active threads), Pusher live messaging, Cloudinary attachments (`<= 10MB`), 15-minute edit/soft-delete window, auto-scroll to latest messages, officer notices, and formal grievances.
+- **Analytics, Notifications & Quick Jump:** 12-month momentum charts, derived bell notifications (`Inbox & Notices`) with deduplicated sessions, and `Ctrl+K` / `⌘K` Quick Jump palette.
 
-### Alumni Features (Mentors)
-- **Verified Alma Mater Credentials:** Gain institutional verification badges (`pending`, `verified`, `rejected`) backed by university administrator review.
-- **Capacity Guard (System Invariant 1):** Declare a strict maximum active mentee capacity (`maxMentees`). Acceptance of incoming requests enforces an Upstash Redis distributed lock and an atomic MongoDB conditional update to guarantee the declared limit is never exceeded.
-- **Contact Details Shielding (System Invariant 2):** Personal email addresses, phone numbers, and physical coordinates are scrubbed at the server boundary and never exposed to students in API responses or user interfaces.
-- **Daily Planner for Administrative Tasks:** Organize administrative goals, reviews, and session preparations with dedicated **Ongoing**, **Completed**, and **Missed** categorization.
-- **Dynamic Session Scheduling:** Schedule 1-on-1 meetings or broadcast cohort sessions to all active mentees simultaneously (`isAllMentees: true`).
-- **Race-Condition-Free Overlap Guard:** Booking intervals are partitioned into 5-minute atomic indices with a unique compound database index, preventing double-booking without requiring multi-document replica-set transactions.
-- **Mentee Task Delegation & Note Publishing:** Review mentee career profiles, assign actionable checklists with due dates, and share persistent technical session notes.
-- **Mentor Broadcast & Polling Suite:** Dispatch announcements to all active mentees simultaneously and create single- or multi-select polls with optional deadline expiration.
+### Alumni Mentors (`/mentor/*`)
+- **Credential & Live-Face Verification:** Access is gated by `mentor/layout.tsx` until an officer approves `institutional_id_proof` and webcam-only `live_face_capture`.
+- **Capacity Guard & Availability (Invariant 1):** Edit `maxMentees` strictly within `Math.max(1, activeMentees)` to `MAX_MENTEES_PER_MENTOR` with atomic race protection and toast feedback; toggle intake (`open` / `stopped`) unless locked by an officer.
+- **Profile Manager:** Edit position (`jobTitle`), company, headline, bio, avatar/banner, skills, mentorship areas, featured work, and career experience (sorted reverse-chronologically from `Present` to oldest across all mentor profile views).
+- **Dashboard & Unified Tabs:** 4-tab workspace (`Overview`, `Mentees`, `Requests`, `Sessions`) featuring chronological **Next session** `<` `>` navigation, 4-row scrollable **Upcoming sessions** (earliest first, 24-hour `Mon Day · HH.MM`), **Daily Planner** height-synced on desktop, and inline request acceptance/decline.
+- **Session Scheduling & Overlap Guard:** Create 1-on-1 or cohort sessions (`15–240` min via presets or custom whole minutes) with `MentorSessionSlot` 5-minute atomic overlap buckets, meeting link gating, and a 1-hour post-session material edit window.
+- **Job Board & Referrals:** Create/edit/duplicate/close/delete postings with TTL expiry, review applicant referral requests, and inspect applicants' sanitized student career profiles directly inside `/mentor/jobs`.
+- **Messaging, Broadcasts & Polls:** Real-time 1-on-1 chat (SSR-preloaded initial thread), authenticated `private-mentor-broadcast-${mentorId}` announcements & polls, office notices, grievances, notifications, and `Ctrl+K` / `⌘K` Quick Jump.
 
-### Institutional Admin & Officer Features
-- **Alumni Verification Command Center:** Inspect pending alumni degree documents, review official graduation years, and approve or reject verification requests with **mandatory justification reasons**.
-- **Immutable Officer Audit Trail:** Every verification decision, capacity override, and relationship termination records an immutable audit log storing the officer identity, timestamp, action type, and required reason string.
-- **Capacity Watchdog:** Monitor live mentor capacity utilization across departments, preventing over-allocation and identifying mentors ready for additional mentees.
-- **Relationship Momentum Watchdog:** Automatically flag inactive mentorship relationships (no contact or milestone progress for 14+ days) and dispatch engagement nudges via Resend.
-- **Accredited Program Analytics:** Track platform-wide match conversion rates, average response intervals, and session completion metrics.
+### Institutional Officers (`/officer/*`)
+- **Alumni Verification Queue:** Review ID proof and live-face capture documents; approve/reject with mandatory justification logged to the audit trail.
+- **Capacity & Momentum Oversight:** Inspect mentor saturation, pause/resume intake (`pauseSource: "officer"`), monitor stalled pairings (`>= 14` days inactive), and dispatch nudges.
+- **Governance Hub:** Manage `OfficerBroadcast` announcements (with DB-backed `readBy` tracking), handle `Grievance` inbox items, and manage 7-day account terminations with `/account-notice` appeals.
+- **Reports, Support & Security:** Export CSV programme reports, communicate with System Admins via `SupportTicket` threads, and manage officer TOTP 2FA / forced password changes.
+
+### System Administrators (`/admin/*`)
+- **Officer Lifecycle:** Provision and suspend institutional officer accounts (mandatory 2FA). *(Admin accounts are provisioned out-of-band only.)*
+- **Support Escalations:** Triage officer support tickets (`private-support-${ticketId}`), toggle maintenance notices, and monitor quota configurations.
+- **Health, Telemetry & Logs:** Inspect 7-service health diagnostics (`/api/admin/health`), 30-day `SystemLog` records, optional Grafana Cloud Loki forwarding, `api_latency_metrics` (`7d` TTL), and `load_test_runs` on `/admin/security`.
+- **Security Controls:** Rotate TOTP/passwords on `/admin/security`.
 
 ---
 
 ## Tech Stack
 
-| Layer | Technology | Version | Purpose in Alma |
-|---|---|---|---|
-| **Framework** | Next.js (App Router) | `16.3.4` | React Server Components, Route Handlers, Turbopack, canonical redirects |
-| **Frontend Library** | React / React DOM | `19.2.8` | Component architecture, Transitions, Server Actions |
-| **Styling Engine** | Tailwind CSS | `v4.0` | Design tokens, cream/stone palette, global hidden scrollbars |
-| **UI Components** | Lucide React | `^1.66.0` | Featherweight SVG icon registry |
-| **Data Visualization** | Recharts | `^3.10.1` | 12-month student trajectory & officer capacity visualizers |
-| **Database** | MongoDB & Mongoose | `7.0+` / `^9.11.4` | Authoritative durable store, compound indices, atomic conditional updates |
-| **In-Memory Cache & Lock** | Upstash Redis | `^1.41.0` | Ephemeral OTP storage, IP rate-limiting, distributed mentor capacity lock |
-| **Authentication** | Better Auth & jose | `^1.7.14` / `^6.2.13` | Short-lived JWTs (15 min), 30-day rotating refresh families, TOTP, CSRF |
-| **Data Validation** | Zod | `^4.6.7` | Strict runtime environment and API request body parsing |
-| **Realtime Messaging** | Pusher (Channels) | `^5.3.4` / `^8.6.0` | Bidirectional real-time WebSockets for active mentorship chat and polls |
-| **Media Storage** | Cloudinary | `^2.11.0` | Profile photos, resumes, shared notes, and PDF attachments |
-| **Transactional Email** | Resend | `^6.35.0` | One-time passwords (OTP) and login verification codes |
-| **Package Manager** | pnpm | `10.15.1` | Fast, deterministic workspace dependency management |
-| **Language & Tooling** | TypeScript & ESLint | `^5.0` / `^10.0` | Strict type safety, zero `any` policy, Next.js linting |
+| Layer | Technology | Version | Purpose |
+| :--- | :--- | :--- | :--- |
+| **Web Framework** | Next.js (App Router, Turbopack) | `16.3.4` | RSC, Server Actions, Route Handlers, `src/proxy.ts` portal isolation |
+| **UI Library** | React / React DOM | `19.2.8` | Interactive client components, transitions, `after()` post-response tasks |
+| **Language** | TypeScript | `^5` (`strict: true`) | End-to-end static typing |
+| **Styling & Icons** | Tailwind CSS / Lucide React | `v4` / `^1.66.0` | Warm ivory/plum/burnt-orange palette, utility styles, icons |
+| **Charts** | Recharts | `^3.10.1` | Analytics & programme visualisations |
+| **Database & ODM** | MongoDB / Mongoose / `mongodb` | `7+` / `^9.11.4` / `^7.7.0` | Primary persistent store with compound/partial/TTL indexes |
+| **Cache & Locking** | Upstash Redis (`@upstash/redis`) | `^1.41.0` | Distributed mentor lock, caches, rate limits (in-memory fallback + `60s` circuit breaker) |
+| **Auth & Security** | Better Auth, `jose`, `bcryptjs`, `otplib` | `^1.7.14` / `^6.2.13` / `^3.0.3` / `^13.5.0` | Hybrid session: HS256 JWT (`7d`), rotating refresh family (`30d`), CSRF, TOTP 2FA |
+| **Validation** | Zod | `^4.6.7` | Env validation (`src/lib/config.ts`), API bodies, selected Server Actions |
+| **Realtime** | Pusher (`pusher` / `pusher-js`) | `^5.3.4` / `^8.6.0` | Authenticated private WebSocket channels with polling fallback |
+| **Media & Email** | Cloudinary / Resend | `^2.11.0` / `^6.35.0` | Signed uploads/downloads (`<= 10MB` chat files) and OTP/notification emails |
+| **ML Sidecar** | Python, FastAPI, `fastembed`, `onnxruntime`, SQLite | `3.11.11` / `>=0.115.0` / `0.9.1` | Local/Render `BAAI/bge-small-en-v1.5` (`384`-d) semantic mentor retrieval |
+| **Observability** | Grafana Cloud Loki (optional) + MongoDB logs | — | Structured `system_logs` (`30d` TTL), `api_latency_metrics` (`7d` TTL), `onRequestError` |
+| **Tooling & Package Mgr** | pnpm, ESLint, `tsx` | `10.15.1` / `^10` / `^4.23.15` | Deterministic installs, linting, TS test runner (`node:test`) |
 
 ---
 
 ## Architecture
 
-### High-Level System Architecture
+Alma runs as a Next.js 16 App Router application backed by MongoDB, Upstash Redis, Pusher, Cloudinary, Resend, and an optional Python FastAPI ML sidecar for dense vector matching. `src/proxy.ts` enforces 4-portal isolation, while Server Actions and Route Handlers perform live DB user checks (`verifySessionUser()`) and strip personal contact fields at the server boundary.
 
-Alma follows a modular full-stack Next.js App Router architecture. Client interactions flow through Server Actions or REST Route Handlers, guarded by a centralized authentication layer, Upstash Redis distributed locks, and atomic MongoDB operations.
+### High-Level System Architecture
 
 ```mermaid
 flowchart TD
-    subgraph Clients["Clients"]
-        StudentBrowser["Student Portal (Mentee)"]
-        MentorBrowser["Mentor Portal (Alumnus)"]
-        OfficerBrowser["Officer Portal (Admin)"]
-    end
+    Students["Student Browser"] --> Proxy["src/proxy.ts"]
+    Mentors["Mentor Browser"] --> Proxy
+    Officers["Officer and Admin Browsers"] --> Proxy
 
-    subgraph AppLayer["Next.js 16 App Router (Node.js 20+)"]
-        AuthGuard["Auth & Multi-Tenant Guard (JWT + CSRF)"]
-        ServerActions["Server Actions (src/actions)"]
-        RouteHandlers["API Handlers (src/app/api/v1)"]
-    end
+    Proxy --> App["Next.js 16 App Router"]
+    App --> Actions["Server Actions"]
+    App --> API["Route Handlers"]
 
-    subgraph CacheAndServices["Cache & Real-Time Services"]
-        RedisLock["Upstash Redis (Lock & Rate Limit)"]
-        PusherSockets["Pusher WebSockets (Live Chat & Polls)"]
-        CloudinaryCDN["Cloudinary (Images & PDFs)"]
-        ResendMail["Resend (Transactional OTP)"]
-    end
-
-    subgraph Persistence["Authoritative Persistence"]
-        MongoDBDatabase[("MongoDB 7+ (Mongoose)")]
-    end
-
-    StudentBrowser --> AuthGuard
-    MentorBrowser --> AuthGuard
-    OfficerBrowser --> AuthGuard
-
-    AuthGuard --> ServerActions
-    AuthGuard --> RouteHandlers
-
-    ServerActions --> RedisLock
-    ServerActions --> MongoDBDatabase
-    ServerActions --> PusherSockets
-    ServerActions --> CloudinaryCDN
-
-    RouteHandlers --> ResendMail
-    RouteHandlers --> MongoDBDatabase
+    Actions --> Mongo[("MongoDB 7+")]
+    API --> Mongo
+    Actions --> Redis["Upstash Redis"]
+    Actions --> Pusher["Pusher Channels"]
+    Actions --> Cloud["Cloudinary"]
+    API --> Resend["Resend Email"]
+    Actions --> ML["FastAPI BGE Sidecar"]
+    ML --> SQLite[("SQLite WAL")]
+    API -.->|optional| Loki["Grafana Cloud Loki"]
 ```
 
-### Data Model & Entity Relationships
-
-The data model enforces strict tenant isolation (`institutionId`) and relationship scoping. Active mentorships bind students and alumni to sessions, tasks, broadcasts, and shared chat resources.
+### Core Data Model & Relationships
 
 ```mermaid
 erDiagram
-    USER ||--o{ MENTORSHIP : participates
-    USER ||--o{ MENTOR_CAPACITY : maintains
-    USER ||--o{ VERIFICATION_REQUEST : submits
-    USER ||--o{ ACTION_ITEM : owns
-    USER ||--o{ AUDIT_LOG : audits
-    MENTORSHIP ||--o{ MENTOR_SESSION : schedules
-    MENTORSHIP ||--o{ CHAT_MESSAGE : exchanges
-    MENTORSHIP ||--o{ SHARED_NOTE : shares
-    USER ||--o{ BROADCAST_MESSAGE : creates
-    BROADCAST_MESSAGE ||--o{ POLL_VOTE : collects
+    User ||--o| StudentProfile : has_student
+    User ||--o| MentorProfile : has_mentor
+    User ||--o| MentorCapacity : maintains
+    User ||--o{ MentorshipRequest : submits_or_receives
+    User ||--o{ Mentorship : participates
+    User ||--o{ VerificationRequest : submits
+    User ||--o{ JobPost : posts
+    JobPost ||--o{ JobReferralRequest : receives
+    Mentorship ||--o{ Message : exchanges
+    User ||--o{ MentorSession : schedules
+    MentorSession ||--o{ MentorSessionSlot : reserves
+    User ||--o{ Action : tracks
 
-    USER {
-        string _id PK
+    User {
+        ObjectId _id PK
         string email UK
-        string role "student | alumni | alumni_relations_officer"
-        string institutionId FK
-        string name
-        boolean emailVerified
+        string role
+        string institutionId
+        boolean isVerified
+        string verificationStatus
     }
-
-    MENTOR_CAPACITY {
-        string _id PK
-        string mentorId FK
+    MentorCapacity {
+        ObjectId mentorId UK
         int maxMentees
         int activeMentees
-        string status "available | near_capacity | at_capacity | paused"
+        boolean acceptingRequests
+        string pauseSource
     }
-
-    MENTORSHIP {
-        string _id PK
-        string studentId FK
-        string mentorId FK
-        string institutionId FK
-        string status "active | completed | terminated"
+    Mentorship {
+        ObjectId studentId FK
+        ObjectId mentorId FK
+        string status
         date startDate
     }
-
-    MENTOR_SESSION {
-        string _id PK
-        string mentorshipId FK
-        string mentorId FK
-        string studentId FK
-        date date
-        string time
+    MentorSession {
+        ObjectId mentorId FK
+        ObjectId_array menteeIds
+        date startTime
+        date endTime
         int durationMinutes
-        string location "Meeting URL"
-        int_array slotIndices "Atomic 5-min intervals"
-        string status "scheduled | completed | cancelled"
+        string meetingLink
     }
-
-    ACTION_ITEM {
-        string _id PK
-        string studentId FK
-        string mentorId FK
-        string title
-        date dueDate
-        boolean completed
-        boolean pointsAwarded
+    MentorSessionSlot {
+        ObjectId mentorId FK
+        date slot
+        ObjectId sessionId FK
     }
-
-    CHAT_MESSAGE {
-        string _id PK
-        string mentorshipId FK
-        string senderId FK
-        string text
-        string attachmentUrl
+    Message {
+        ObjectId mentorshipId FK
+        ObjectId senderId FK
+        string content
+        string fileUrl
         boolean isEdited
         boolean isDeleted
-        date createdAt
     }
-
-    VERIFICATION_REQUEST {
-        string _id PK
-        string userId FK
-        string degreeDocumentUrl
-        string status "pending | verified | rejected"
-        int graduationYear
+    JobPost {
+        ObjectId postedById FK
+        string title
+        boolean offersReferral
+        int referralLimit
+        date expiresAt
     }
-
-    AUDIT_LOG {
-        string _id PK
-        string officerId FK
-        string actionType
-        string targetId
-        string reason
-        date timestamp
+    JobReferralRequest {
+        ObjectId jobPostId FK
+        ObjectId studentId FK
+        string status
+    }
+    Action {
+        ObjectId studentId FK
+        ObjectId mentorId FK
+        boolean completed
+        string addedBy
+        boolean pointsAwarded
     }
 ```
 
@@ -271,268 +215,225 @@ erDiagram
 
 ## Workflows
 
-### 1. Authentication & Token Lifecycle
-Alma utilizes a short-lived Access Token / rotating Refresh Token family architecture backed by Better Auth and `jose`.
+### 1. Authentication & Session Lifecycle
+1. User registers via `POST /api/v1/auth/register` (alumni require `institutional_id_proof` and webcam-only `live_face_capture` when multipart-uploaded) or logs in via `POST /api/v1/auth/login` or OTP (`/api/v1/auth/send-otp` + `/api/v1/auth/login-otp`).
+2. Server issues an `HttpOnly` HS256 `access_token` (`7d`), a rotating `HttpOnly` `refresh_token` (`30d`, family hashed in `authrefreshtokens`), and a double-submit `csrf_token`.
+3. `src/proxy.ts` enforces portal isolation on page navigations. Background prefetch requests (`next-router-prefetch: 1` / `purpose: prefetch`) and `next-action` POSTs receive `401` JSON rather than clearing cookies with a `307` redirect.
+4. `POST /api/v1/auth/refresh` rotates the refresh token family; it returns `401` without wiping a valid `access_token` if `refresh_token` is merely absent.
+5. Administrators and officers with 2FA enabled verify TOTP via `/api/v1/auth/admin-verify-2fa` or `/api/v1/auth/verify-totp`.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor User as User Browser
-    participant API as /api/v1/auth/login
-    participant DB as MongoDB (authRefreshTokens)
+    actor User
+    participant Browser
+    participant API as Next.js Auth API
+    participant DB as MongoDB
 
-    User->>API: POST /api/v1/auth/login (email, password)
-    API->>API: Verify credentials & CSRF origin
-    API->>DB: Create Refresh Token Family (rotating UUID)
-    API-->>User: Set-Cookie: access_token (JWT 15m, HttpOnly)
-    API-->>User: Set-Cookie: refresh_token (Opaque 30d, HttpOnly)
-    API-->>User: Set-Cookie: csrf_token (Double-submit token)
-    Note over User,API: Subsequent mutations send X-CSRF-Token matching csrf_token cookie
+    User->>Browser: Submit login credentials
+    Browser->>API: POST /api/v1/auth/login
+    API->>DB: Verify user, password hash, suspension status
+    API->>DB: Save hashed AuthRefreshToken family
+    API-->>Browser: Set access_token (7d), refresh_token (30d), csrf_token
+    Browser->>API: Authenticated request / Server Action
+    API->>DB: verifySessionUser() live account check
 ```
 
-### 2. Mentorship Discovery & Connection (Invariant 1: Capacity Guard)
-Acceptance of a mentorship request guarantees that an alumni mentor never exceeds their declared mentee limit (`maxMentees`), enforced via Upstash Redis distributed locking followed by an atomic MongoDB conditional update.
+### 2. Mentor–Mentee Connection & Capacity Guard (Invariant 1)
+1. Students browse verified, same-institution mentors on `/student/mentors` (already-paired mentors display `Connected`; pending ones display `Request sent`).
+2. Student submits an intro request via `requestMentorship()` / `POST /api/v1/mentorships/request` (throttled by `MAX_PENDING_REQUESTS_PER_STUDENT` and `MAX_MENTORS_PER_STUDENT`).
+3. Mentor accepts via `acceptMentorshipRequest()` / `POST /api/v1/mentorships/accept`.
+4. Server acquires `acquireMentorLock()` in Upstash Redis, then runs an atomic MongoDB update checking `$expr: { $lt: ["$activeMentees", "$maxMentees"] }` before creating the active `Mentorship`.
+5. Mentors updating `maxMentees` on `/mentor/profile` are blocked (with toast feedback) from setting a limit below `Math.max(1, activeMentees)` or above `MAX_MENTEES_PER_MENTOR`.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor Mentee as Student (Mentee)
-    actor Mentor as Alumni (Mentor)
-    participant Actions as src/actions/mentorship.ts
-    participant Redis as Upstash Redis (Distributed Lock)
-    participant DB as MongoDB (mentorCapacities)
+    actor Student
+    actor Mentor
+    participant Action as mentorship.ts
+    participant Redis as Upstash Redis
+    participant DB as MongoDB
 
-    Mentee->>Actions: requestMentorship(mentorId, message)
-    Note over Actions: Checks active request count <= 5
-    Actions->>DB: Insert MentorshipRequest (status: pending, 14d expiry)
-    Mentor->>Actions: acceptMentorshipRequest(requestId)
-    Actions->>Redis: acquireMentorLock(mentorId) (TTL: 2s)
-    Actions->>DB: findOneAndUpdate({ mentorId, $expr: { $lt: ["$activeMentees", "$maxMentees"] } }, { $inc: { activeMentees: 1 } })
-    alt Capacity Available
-        DB-->>Actions: Update Succeeded
-        Actions->>DB: Create active Mentorship record
-        Actions->>Redis: releaseMentorLock(mentorId)
-        Actions-->>Mentor: Pair successfully activated
-    else Mentor At Capacity (Concurrent Race Blocked)
-        DB-->>Actions: Null Document
-        Actions->>Redis: releaseMentorLock(mentorId)
-        Actions-->>Mentor: Error: Mentor at declared capacity limit
+    Student->>Action: requestMentorship(mentorId, note)
+    Action->>DB: Check pending limit & create MentorshipRequest
+    Mentor->>Action: acceptMentorshipRequest(requestId)
+    Action->>Redis: acquireMentorLock(mentorId)
+    Action->>DB: Atomic update activeMentees < maxMentees
+    alt Seat available
+        Action->>DB: Create active Mentorship & accept request
+        Action-->>Mentor: Success
+    else At capacity
+        Action-->>Mentor: Rejected (capacity reached)
+    end
+    Action->>Redis: releaseMentorLock(mentorId)
+```
+
+### 3. Session Scheduling & Overlap Prevention
+1. Mentor opens `ScheduleSessionModal`, chooses a single active mentee or `"all"` (cohort), picks a date/time and duration (`15–240` whole minutes), adds a meeting link, and optional prep note/file.
+2. `scheduleMentorshipSession()` calls `checkSessionOverlap()`:
+   - For **1-on-1**, checks both the mentor's and that student's calendars across `MentorSession` and `Session`.
+   - For **cohort (`isAllMentees: true`)**, checks the mentor's calendar only (`menteeId: null`).
+3. Server reserves discrete 5-minute UTC `MentorSessionSlot` buckets (`Math.ceil(durationMinutes / 5)` slots) guarded by a unique `{ mentorId, slot }` index so concurrent bookings cannot double-book the mentor even on standalone MongoDB.
+4. Both `Session` and `MentorSession` are persisted. Mentees only receive `meetingLink` starting **15 minutes before** `startTime`.
+
+```mermaid
+sequenceDiagram
+    actor Mentor
+    participant Action as scheduleMentorshipSession
+    participant DB as MongoDB
+    actor Mentee
+
+    Mentor->>Action: Date, time, duration (15-240), target, link
+    Action->>DB: checkSessionOverlap()
+    Action->>DB: insertMany MentorSessionSlot (unique mentorId + slot)
+    alt Slot free
+        Action->>DB: Create Session and MentorSession
+        Action-->>Mentor: Scheduled
+        Mentee->>DB: View session (link unmasked 15m before start)
+    else Duplicate slot (E11000)
+        Action->>DB: Rollback reserved slots
+        Action-->>Mentor: Conflict error
     end
 ```
 
-### 3. Dynamic Session Scheduling & Overlap Prevention
-Sessions support preset (`15`, `30`, `45`, `60`, `90` mins) or custom whole-minute durations (`15` to `240` mins) for 1-on-1 consultations or entire mentee cohorts. Overlaps are blocked without distributed transactions by partitioning booking times into 5-minute atomic indices (rounding up via `Math.ceil(duration / 5)` for non-multiples of 5).
+### 4. Real-Time Chat & Attachment Downloads
+1. Opening the popup Chat Drawer calls `loadChatDrawerDataAction()` once, preloading the mentor's initial thread or **all** active student threads in parallel (with a `15s` client cache).
+2. Attachments (`<= 10MB`; images compressed/optionally cropped client-side) upload via `uploadChatAttachmentAction()` to Cloudinary.
+3. `sendMessageAction()` persists the `Message` to **MongoDB first**, then triggers `private-chat-${mentorshipId}` via Pusher inside Next.js `after()`.
+4. Private channels (`private-chat-*`, `private-mentor-broadcast-*`, `private-support-*`, `private-admin-ops`) authenticate via `POST /api/pusher/auth` with rate limiting and live DB user verification.
+5. Offline users always recover missed messages from MongoDB on open (and via visibility-aware fallback polling when temporarily disconnected). Downloads proxy through `GET /api/v1/chat/download`.
+6. Text messages can be edited or soft-deleted within `NEXT_PUBLIC_CHAT_MESSAGE_EDIT_WINDOW_MINUTES` (default `15` min).
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor Mentor as Alumni Mentor
-    participant Actions as src/actions/mentorship.ts
-    participant Service as src/lib/session-service.ts
-    participant DB as MongoDB (MentorSessions)
+    actor Sender
+    participant Action as chat.ts
+    participant Cloud as Cloudinary
+    participant DB as MongoDB
+    participant Pusher
+    actor Receiver
 
-    Mentor->>Actions: scheduleMentorshipSession(date, time, durationMinutes, menteeId)
-    Actions->>Service: calculateSlotIndices(startTime, durationMinutes)
-    Note over Service: Converts time window into 5-min discrete slots (e.g. [144, 145, 146])
-    Actions->>DB: insertOne({ mentorId, date, slotIndices, ... })
-    alt No Conflict
-        DB-->>Actions: Insert Succeeded (Compound Index Checked)
-        Actions-->>Mentor: Session created & visible on student calendars
-    else Overlapping Time Slot
-        DB-->>Actions: MongoServerError E11000 (Duplicate Key on slotIndices)
-        Actions-->>Mentor: Error: Time slot conflicts with an existing session
-    end
+    Sender->>Action: uploadChatAttachmentAction(file)
+    Action->>Cloud: Signed upload (max 10MB)
+    Cloud-->>Action: secure_url
+    Sender->>Action: sendMessageAction(mentorshipId, text, file)
+    Action->>DB: Message.create(...)
+    Action-->>Sender: Authoritative message saved
+    Action->>Pusher: after() trigger private-chat-{id}
+    Pusher-->>Receiver: Instant event (if online)
+    Receiver->>DB: Fallback load / reconnect sync (if offline)
 ```
 
-### 4. Real-Time Chat & Time-Window Message Governance
-Messages and file attachments are strictly scoped to users with an active `mentorship` record. Sent text messages can be edited within a configurable time window (`NEXT_PUBLIC_CHAT_MESSAGE_EDIT_WINDOW_MINUTES`, default 15 minutes) or soft-deleted.
+### 5. Job Referral Review & Applicant Profile Preview
+1. Mentors create/manage postings on `/mentor/jobs` (`JobPost` with `expiresAt` TTL index).
+2. Students submit `JobReferralRequest` entries on `/student/jobs`.
+3. Clicking **View profile** (or the applicant avatar/name) calls `getStudentCareerProfile(req.studentId)`, which authorizes verified mentors who own a `JobPost` containing a referral from that student (same institution, Invariant 2 contact stripping), lazy-loads once, caches in `profileCacheRef`, and renders `StudentCareerProfileModal`.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Sender as Student / Mentor
-    participant Actions as src/actions/chat.ts
-    participant Cloudinary as Cloudinary API
-    participant DB as MongoDB (Communication)
-    participant Pusher as Pusher Channels
-    actor Recipient as Active Mentorship Partner
-
-    Sender->>Actions: uploadChatAttachmentAction(formData)
-    Actions->>Cloudinary: Upload File (PDF/Image/Zip, max 10MB)
-    Cloudinary-->>Actions: Secure Cloudinary URL & Metadata
-    Sender->>Actions: sendMessageAction(mentorshipId, text, attachment)
-    Actions->>DB: Save ChatMessage document
-    Actions->>Pusher: trigger("private-mentorship-{id}", "new-message", payload)
-    Pusher-->>Recipient: Instant WebSocket Message Push
-    opt Edit within window (<= 15 mins)
-        Sender->>Actions: editMessageAction(messageId, newText)
-        Actions->>DB: Update text & set isEdited: true
-        Actions->>Pusher: trigger("private-mentorship-{id}", "message-edited", payload)
-        Pusher-->>Recipient: Live UI update with "(edited)" badge
-    end
-```
-
-### 5. Daily Planner & Milestone Gamification (+20 Pts)
-1. Either mentor or mentee creates a task with a title and due date via `createTaskAction`.
-2. Tasks are categorized dynamically into **Ongoing** ($\ge$ today), **Completed**, and **Missed** ($<$ today).
-3. Upon task completion via `toggleActionCompletion`, the student profile receives an atomic update: `totalPoints += 20` and `pointsAwarded: true`.
-4. Missed tasks can be completed late, retaining full audit logs and awarding points without duplicate additions.
-
-### 6. Alumni Degree Verification & Mandatory Reason Audit Logging
-1. An alumnus uploads degree documentation during onboarding via Cloudinary.
-2. A `VerificationRequest` is created in state `pending`.
-3. Alumni Relations Officers inspect the document in the verification queue.
-4. The officer approves or rejects the record, providing a **mandatory reason**.
-5. An immutable `AuditLog` entry is appended with the officer's ID, decision, timestamp, and justification reason.
-
-### 7. Bilateral Mentorship Termination
-1. Either the student or mentor initiates disconnection via the `TerminateMentorshipModal`.
-2. The user selects from structured reasons (e.g. *Goal Completed*, *Schedule Conflict*, *Inactive*) and adds custom details.
-3. The relationship status transitions to `terminated`, active mentee counts on `MentorCapacity` decrement atomically, and an audit log records the closure event.
+### 6. Derived Bell Notifications (`Inbox & Notices`)
+- There is **no `Notification` DB collection**. `getNavNotificationsAction()` builds the feed live from pending requests, upcoming `MentorSession` + `Session` rows (deduplicated by `${meetingLink}::${Math.round(startMs / 60_000)}`), mentor-assigned incomplete `Action` items, pending referrals, active pairings, and `OfficerBroadcast` notices.
+- Officer announcement read status persists in MongoDB (`OfficerBroadcast.readBy`); all other read states persist per browser in `localStorage` (`alma_seen_notifications_mentor` / `alma_seen_notifications_student`, capped at `60` IDs).
 
 ---
 
 ## Project Structure
 
 ```text
-├── docs/                                # Technical specifications & architectural design
-│   ├── API_Specification.yaml           # OpenAPI 3.1 REST API specification
-│   ├── Database_Design.md               # MongoDB collections, schema validation & indices
-│   ├── PRD.md                           # Product Requirements Document
-│   ├── SRS.md                           # Software Requirements Specification
-│   ├── System_Architecture.md           # High-Level Architecture Design
-│   └── RECOMMENDATION_ENGINE.md         # 4-stage semantic matching engine specification
-│
-├── public/                              # Static public assets (logos, emblems, favicons)
-│   ├── alma-emblem.png                  # Official Alma circular emblem
-│   └── modern-alumni-logo.png           # Alma horizontal brand logo
-│
-├── src/
-│   ├── actions/                         # Server Actions (Mutations Layer)
-│   │   ├── broadcast.ts                 # Mentor announcements, polls, and voting
-│   │   ├── chat.ts                      # WebSocket messaging, edits, and Cloudinary uploads
-│   │   ├── mentorship.ts                # Request dispatch, acceptance, and scheduling
-│   │   ├── officer.ts                   # Verification reviews, reasons, and audit logging
-│   │   ├── profile.ts                   # Student dossiers and mentor profile management
-│   │   └── tasks.ts                     # Action items, daily planner, and +20 reputation points
-│   │
-│   ├── app/                             # Next.js App Router
-│   │   ├── (app)/                       # Authenticated Role Portals
-│   │   │   ├── dashboard/page.tsx       # Role-based gateway redirect
-│   │   │   ├── mentor/                  # Alumni Portal (dashboard, mentees, sessions, broadcast, profile)
-│   │   │   ├── officer/                 # Officer Portal (verifications, momentum, reports, audit)
-│   │   │   ├── profile/[id]/            # Public mentor dossier inspection view
-│   │   │   └── student/                 # Student Portal (dashboard, mentors, mentorship, analytics)
-│   │   │
-│   │   ├── (auth)/                      # Authentication Routes
-│   │   │   ├── login/page.tsx           # Password & Resend OTP sign-in
-│   │   │   └── register/page.tsx        # Multi-role account onboarding
-│   │   │
-│   │   ├── (marketing)/                 # Public Marketing Route Group
-│   │   │   ├── layout.tsx               # Shared marketing layout (Navbar + Footer)
-│   │   │   ├── page.tsx                 # Root marketing landing page (/)
-│   │   │   ├── community/page.tsx       # Alumni stories & community impact
-│   │   │   ├── features/page.tsx        # Complete 10-module capability breakdown
-│   │   │   ├── how-it-works/page.tsx    # Step-by-step program walkthrough
-│   │   │   └── resources/page.tsx       # Mentorship playbooks & first-session guides
-│   │   │
-│   │   ├── api/                         # Backend REST API Endpoints
-│   │   │   ├── auth/[...all]/route.ts   # Better Auth handler
-│   │   │   ├── mentor/mentees/route.ts  # Active mentees lookup
-│   │   │   ├── pusher/auth/route.ts     # Pusher private channel authentication
-│   │   │   ├── sessions/                # Session creation & cancellation routes
-│   │   │   └── v1/                      # OpenAPI 3.1 versioned REST handlers
-│   │   │
-│   │   ├── globals.css                  # Tailwind v4 theme, tokens & hidden scrollbar engine
-│   │   ├── layout.tsx                   # Root HTML & Plus Jakarta Sans typography
-│   │   └── not-found.tsx                # Brand-consistent 404 handler
-│   │
-│   ├── components/                      # Shared Reusable UI Components
-│   │   ├── marketing/                   # Navbar, Footer & CurvedBackground
-│   │   └── shared/                      # Progress bars, Crop modals, Terminate modal, Poll cards
-│   │
-│   ├── lib/                             # Core Data Layer, Utilities & Integrations
-│   │   ├── app-tokens.ts                # Short-lived JWT & rotating refresh tokens
-│   │   ├── auth-security.ts             # CSRF validation, origin checks & rate limits
-│   │   ├── auth.ts                      # Better Auth MongoDB adapter instance
-│   │   ├── authorization.ts             # RBAC role & relationship permission verifier
-│   │   ├── chat-attachments.ts          # Cloudinary byte formatters & download builders
-│   │   ├── chat-governance.ts           # Time-window governance for message editing
-│   │   ├── cloudinary.ts                # Server-side Cloudinary SDK configuration
-│   │   ├── config.ts                    # Strict Zod environment & threshold validator
-│   │   ├── dal.ts                       # Request-scoped data access layer
-│   │   ├── db.ts                        # Mongoose persistent connection
-│   │   ├── models/                      # Modular Mongoose Schemas & Compounded Indices
-│   │   │   ├── Analytics.ts             # Performance logs & audit trail
-│   │   │   ├── Auth.ts                  # Refresh token family hashes & rate limits
-│   │   │   ├── Broadcast.ts             # Announcements, polls, and vote tallies
-│   │   │   ├── Communication.ts         # Bilateral chat messages & shared notes
-│   │   │   ├── Feedback.ts              # Post-session ratings & reviews
-│   │   │   ├── Institution.ts           # University tenant isolation
-│   │   │   ├── MentorSession.ts         # Atomic 5-min slot reservation schemas
-│   │   │   ├── Mentorship.ts            # Active pairings & throttled requests
-│   │   │   ├── Tasks.ts                 # Action items & mentor administrative tasks
-│   │   │   ├── User.ts                  # Accounts, student dossiers & mentor profiles
-│   │   │   └── Verification.ts          # Alumni credential audit queue
-│   │   ├── pusher-client.ts             # Client-side Pusher WebSocket subscriber
-│   │   ├── pusher-server.ts             # Server-side Pusher trigger client
-│   │   ├── redis.ts                     # Upstash Redis client & distributed lock
-│   │   ├── session-service.ts           # 5-minute atomic interval slot calculator
-│   │   └── utils/                       # Analytics, matching, scheduling & task categorization helpers
-│   │
-│   └── middleware.ts                    # Edge session router, role dispatching & cookie cleanup
-│
-├── .env.example                         # Sanitized environment variable template
-├── next.config.ts                       # Next.js 16 configuration & canonical redirects
-├── package.json                         # Project dependencies, scripts & metadata
-├── pnpm-lock.yaml                       # Deterministic dependency lockfile
-└── tsconfig.json                        # Strict TypeScript compiler options
+├── .env.example                 # Sanitized env template (copied to .env / .env.local)
+├── AGENTS.md                    # Living architecture & change log reference
+├── CLAUDE.md                    # Imports @AGENTS.md
+├── LICENSE                      # MIT License (Copyright 2026 Ayush22)
+├── next.config.ts               # Turbopack, image hosts, allowedOrigins, redirects
+├── package.json                 # Dependencies and scripts (pnpm)
+├── render.yaml                  # Render Blueprint for Python ML sidecar
+├── vercel.json                  # Vercel config (ignoreCommand -> vercel-ignore-build.sh)
+├── backend/                     # FastAPI + fastembed BAAI/bge-small-en-v1.5 sidecar
+│   ├── requirements.txt         # Python dependencies
+│   ├── README.md                # ML sidecar documentation
+│   ├── app/
+│   │   ├── config.py            # Settings from ALMA_* env vars
+│   │   ├── main.py              # FastAPI entrypoint & lifespan
+│   │   ├── database/db.py       # SQLite WAL profile + vector store
+│   │   ├── models/profile.py    # Pydantic v2 schemas
+│   │   ├── routes/mentor_routes.py  # /api/{health,model-info,mentors/*,embeddings/*}
+│   │   ├── services/            # embedding_service.py, recommendation_service.py
+│   │   └── utils/               # profile_formatter.py, query_parser.py, taxonomy.py
+│   ├── scripts/                 # download_model.py, evaluate_recommendations.py, migrate_sqlite.py
+│   └── tests/                   # 3 pytest suites
+├── docs/                        # 16 architecture/spec docs + docs/mentor/ (10 files)
+├── public/                      # Static logos, emblems, favicons, mentor avatars
+├── scripts/
+│   ├── dev.mjs                  # Starts Next.js + optional local FastAPI ML sidecar
+│   ├── loadtest.mjs             # CLI HTTP load benchmark (writes to load_test_runs)
+│   └── vercel-ignore-build.sh   # Skips Vercel build on backend-only commits
+├── tests/                       # 6 TypeScript tests (tsx --test node:test + 2 E2E scripts)
+└── src/
+    ├── proxy.ts                 # Next.js 16 portal isolation & cookie/prefetch guard
+    ├── instrumentation.ts       # onRequestError -> api-error-logging
+    ├── actions/                 # 14 "use server" modules
+    ├── components/
+    │   ├── marketing/           # Landing navbar, footer, showcase, shells
+    │   └── shared/              # Chat drawer/viewport, Quick Jump, NavNotifications, modals
+    ├── lib/
+    │   ├── models/              # 18 Mongoose schema files + index.ts
+    │   ├── recommendation/      # 4-stage matching client, sync & circuit breaker
+    │   ├── utils/               # scheduling, session-time, tasks, profile-view, analytics, etc.
+    │   └── *.ts                 # db, auth, app-tokens, config, dal, redis, pusher-*, cloudinary, email, loki-logger
+    └── app/
+        ├── (marketing)/         # /, /features, /how-it-works, /community, /resources, etc.
+        ├── (auth)/              # /login, /register (+ LiveFaceCapture)
+        ├── (app)/               # Authenticated shell: /dashboard, /profile/[id], /student/*, /mentor/*, /officer/*, /admin/*
+        ├── account-notice/      # 7-day termination notice + one-time appeal
+        └── api/                 # 25 Route Handlers
 ```
 
 ---
 
 ## Module Documentation
 
-### Module Breakdown (M1 – M10)
-- **M1 — Alumni Verification & Profile:** Quarantined document review, graduation year validation, and professional credential display.
-- **M2 — Capacity & Availability (Invariant 1):** Mentors declare active mentee limits; Upstash distributed lock and atomic updates prevent over-subscription.
-- **M3 — Student Career Profile:** Academic dossiers with CGPA, target industries, target roles, skill gaps, and project portfolios.
-- **M4 — Discovery & Explainable Matching:** 4-stage recommendation funnel (Hard Filtering $\to$ Dense Semantic Retrieval $\to$ Multi-Factor Ranking $\to$ MMR Diversity & Explanations).
-- **M5 — Requests & Throttled Acceptance:** Caps students at 5 active requests with a 14-day auto-expiry window.
-- **M6 — Scheduling & Structured Sessions:** 5-minute atomic interval slot overlap prevention, dynamic minute durations (15–240 mins), and gated video URLs.
-- **M7 — Goals, Action Items & Feedback:** Daily Planner categorizing tasks into **Ongoing**, **Completed**, and **Missed**, awarding +20 reputation points upon completion.
-- **M8 — Engagement Monitoring (Momentum):** Flags inactive pairings (no progress for 14+ days) and dispatches engagement nudges via Resend.
-- **M9 — In-Platform Messaging:** Bilateral communication scoped to active mentorships via Pusher WebSockets, Cloudinary attachments, and WhatsApp-style message editing.
-- **M10 — Program Analytics & Audit:** Administrative reporting on match ratios, satisfaction metrics, and immutable officer audit logs.
+| Module | Purpose | Key Files | Models |
+| :--- | :--- | :--- | :--- |
+| **Auth & Isolation** | Hybrid JWT + rotating refresh family, OTP, TOTP 2FA, CSRF, 4-portal routing | `src/proxy.ts`, `src/lib/{auth,app-tokens,token-verify,auth-security,authorization}.ts` | `User`, `AuthRefreshToken`, `AuthRateLimit`, `AuthEmailOtp` |
+| **Profiles & Verification** | Student dossiers, mentor editor/capacity bounds, ID + live-face review | `src/actions/profile.ts`, `src/actions/officer.ts`, `src/lib/utils/profile-view.ts` | `User`, `StudentProfile`, `MentorProfile`, `VerificationDocument`, `VerificationRequest`, `ExpertiseTag` |
+| **Discovery & Matching** | 4-stage pipeline calling FastAPI BGE sidecar with structured fallback | `src/lib/recommendation/*`, `src/lib/utils/matching.ts`, `backend/app/*` | `MentorshipGoalRequest`, `RecommendationSnapshot`, `MentorCapacity` |
+| **Mentorships & Sessions** | Throttled requests, atomic acceptance, 5-min overlap-guarded scheduling | `src/actions/mentorship.ts`, `src/lib/{session-service,utils/scheduling}.ts` | `MentorshipRequest`, `Mentorship`, `MentorCapacity`, `Session`, `MentorSession`, `MentorSessionSlot`, `AvailabilityWindow` |
+| **Tasks & Feedback** | Daily Planner ledgers, `+20` pts on mentor tasks, post-session ratings | `src/actions/tasks.ts`, `src/actions/feedback.ts`, `src/lib/utils/tasks.ts` | `Goal`, `Action`, `CareerGoal`, `Feedback` |
+| **Chat, Broadcasts & Notices** | Drawer + full-page chat, Cloudinary files, polls, derived bell feed | `src/actions/{chat,broadcast,notifications}.ts`, `src/components/shared/{chat-drawer,chat-thread-viewport,nav-notifications}.tsx` | `Message`, `SharedNote`, `Broadcast`, `OfficerBroadcast` |
+| **Jobs & Referrals** | TTL job board, referral pipeline, sanitized applicant profile preview | `src/actions/jobs.ts`, `src/actions/profile.ts`, `src/app/(app)/{mentor,student}/jobs/*` | `JobPost`, `JobReferralRequest` |
+| **Governance & Admin Ops** | Grievances, 7-day terminations, officer lifecycle, health, logs, latency | `src/actions/{governance,admin,admin-performance,admin-support,admin-telemetry}.ts` | `Grievance`, `AuditEntry`, `SupportTicket`, `SupportMessage`, `SystemAlert`, `SystemLog`, `PlatformSetting`, `EmailDispatchLog`, `ApiLatencyMetric`, `LoadTestRun` |
+
+For detailed per-route mentor guides, see [`docs/mentor/README.md`](docs/mentor/README.md).
 
 ### API Reference
 
 <details>
-<summary><strong>Click to expand the full REST API Reference Table</strong></summary>
+<summary><strong>Expand all 25 Next.js Route Handlers</strong></summary>
 
 | Method | Endpoint | Auth / Role | Description |
-|---|---|---|---|
-| `POST` | `/api/v1/auth/register` | Public | Create new student or alumni account |
-| `POST` | `/api/v1/auth/login` | Public | Authenticate via email & password |
-| `POST` | `/api/v1/auth/send-otp` | Public | Dispatch email verification code via Resend |
-| `POST` | `/api/v1/auth/login-otp` | Public | Authenticate using one-time password |
-| `POST` | `/api/v1/auth/verify-otp` | Public | Verify passwordless sign-in token |
-| `POST` | `/api/v1/auth/verify-totp` | Authenticated | Validate two-factor authenticator token |
-| `POST` | `/api/v1/auth/verify-email` | Public | Verify registration email address |
+| :--- | :--- | :--- | :--- |
+| `GET`, `POST` | `/api/auth/[...all]` | Public / Auth | Better Auth catch-all handler |
+| `POST` | `/api/v1/auth/register` | Public | Register student or alumni account (multipart face-capture for alumni) |
+| `POST` | `/api/v1/auth/login` | Public | Email/password sign-in; sets auth cookies |
+| `POST` | `/api/v1/auth/send-otp` | Public | Send OTP code via Resend |
+| `POST` | `/api/v1/auth/login-otp` | Public | Authenticate using OTP |
+| `POST` | `/api/v1/auth/verify-otp` | Public | Verify OTP code |
+| `POST` | `/api/v1/auth/verify-email` | Public | Verify account email |
 | `POST` | `/api/v1/auth/reset-password` | Public | Reset password with verified token |
-| `POST` | `/api/v1/auth/refresh` | Refresh Token | Rotate refresh token family & issue access JWT |
-| `GET`, `POST` | `/api/v1/auth/logout` | Authenticated | Revoke refresh token family & clear auth cookies |
-| `GET` | `/api/v1/me` | Authenticated | Return user profile & issue double-submit CSRF cookie |
-| `GET` | `/api/v1/mentors/discovery` | Student | Fetch scored alumni mentors matching student dossier |
-| `POST` | `/api/v1/mentorships/recommendations` | Student | Create goal request & fetch explainable recommendations |
-| `GET` | `/api/v1/mentorships/recommendations` | Student | Retrieve recommendations for active goal request |
-| `POST` | `/api/v1/mentorships/request` | Student | Submit introduction request (throttled to 5 active) |
-| `POST` | `/api/v1/mentorships/accept` | Mentor | Atomically accept mentee request under capacity lock |
-| `GET` | `/api/v1/chat/download` | Active Pair | Stream sanitized attachment from Cloudinary |
-| `POST` | `/api/pusher/auth` | Active Pair | Authorize private Pusher WebSocket chat channel |
-| `GET` | `/api/mentor/mentees` | Mentor | Fetch roster of active mentees |
-| `GET`, `POST` | `/api/sessions` | Mentor / Mentee | List scheduled sessions or create new session |
-| `PATCH` | `/api/sessions/[id]/cancel` | Mentor / Mentee | Cancel session & release atomic 5-min slots |
+| `POST` | `/api/v1/auth/verify-totp` | Authenticated | Verify TOTP 2FA token |
+| `POST` | `/api/v1/auth/admin-verify-2fa` | Admin / Officer | Complete 2FA sign-in challenge |
+| `POST` | `/api/v1/auth/session` | Authenticated | Check/validate active session |
+| `POST` | `/api/v1/auth/refresh` | Refresh cookie | Rotate refresh token family & reissue JWT |
+| `GET`, `POST` | `/api/v1/auth/logout` | Authenticated | Revoke refresh family & clear cookies |
+| `GET` | `/api/v1/auth/clear-session` | Public | Clear cookies and redirect cleanly |
+| `GET` | `/api/v1/me` | Authenticated | Current user profile & CSRF cookie issuance |
+| `GET` | `/api/v1/mentors/discovery` | Student | Discover verified alumni mentors |
+| `GET`, `POST` | `/api/v1/mentorships/recommendations` | Student | Fetch or compute ranked recommendations |
+| `POST` | `/api/v1/mentorships/request` | Student | Submit throttled mentorship intro request |
+| `POST` | `/api/v1/mentorships/accept` | Mentor | Atomically accept request under capacity lock |
+| `GET` | `/api/v1/chat/download` | Authorized user | Signed proxy download for chat/session attachments |
+| `POST` | `/api/pusher/auth` | Authenticated | Authorize private Pusher channels (rate-limited) |
+| `GET` | `/api/mentor/mentees` | Mentor | Active mentees lookup |
+| `GET`, `POST` | `/api/sessions` | Mentor / Mentee | List or create `MentorSession` with slot lock |
+| `PATCH` | `/api/sessions/[id]/cancel` | Mentor / Mentee | Cancel session and free `MentorSessionSlot` rows |
+| `GET` | `/api/admin/health` | Admin | Probe 7 upstream/runtime dependencies |
 
 </details>
 
@@ -541,16 +442,13 @@ sequenceDiagram
 ## Getting Started
 
 ### Prerequisites
-Ensure the following tools and accounts are available before starting local setup:
-- **Node.js:** `20.x` or higher (`node -v`)
-- **Package Manager:** `pnpm` version `10.x` (`npm install -g pnpm`)
-- **MongoDB:** Local instance running on port `27017` or a MongoDB Atlas URI
-- **Upstash Redis:** Serverless Redis database (for distributed locks and rate limits)
-- **Cloudinary Account:** For avatars, banners, and chat attachment storage
-- **Resend Account:** For sending verification OTP emails
-- **Pusher Channels:** For real-time WebSockets
+- **Node.js** `20+` (`TODO: confirm` exact supported range — no `engines` field or `.nvmrc` exists)
+- **pnpm** `10.15.1` (`corepack enable` or `npm install -g pnpm`)
+- **MongoDB** `7+` (local standalone instance or MongoDB Atlas)
+- **Optional for local ML sidecar:** Python `3.11+` with `backend/.venv` containing `uvicorn` and `fastembed`
+- Accounts for Cloudinary, Pusher, Resend, and Upstash Redis (Upstash falls back to in-memory locally, though recommended for parity)
 
-### Installation & Setup
+### Step-by-Step Setup
 
 1. **Clone the repository:**
    ```bash
@@ -558,111 +456,140 @@ Ensure the following tools and accounts are available before starting local setu
    cd Alumini-Mentorship-and-Career-Network
    ```
 
-2. **Install project dependencies:**
+2. **Install dependencies:**
    ```bash
    pnpm install
    ```
 
-3. **Configure environment variables:**
+3. **Create your environment file:**
    ```bash
    cp .env.example .env.local
    ```
-   Open `.env.local` and populate your credentials. Refer to the [Environment Variables](#environment-variables) section below for required keys.
+   Fill in your MongoDB, auth secret, capacity thresholds, Cloudinary, Pusher, Resend, and Upstash credentials.
 
-4. **Start the development server:**
+4. **Start MongoDB** (local daemon or verify your MongoDB Atlas URI is reachable).
+
+5. **Run the app:**
    ```bash
    pnpm dev
    ```
+   `scripts/dev.mjs` checks `http://127.0.0.1:8000/api/health`; if `backend/.venv` is installed with `uvicorn` and `fastembed`, it starts the FastAPI ML sidecar automatically alongside Next.js. Otherwise run Next.js alone with `pnpm dev:next`.
 
-5. **Open the platform:**
-   Navigate to [http://localhost:3000](http://localhost:3000) in your browser.
+6. **Optional — set up the Python ML sidecar locally:**
+   ```bash
+   cd backend
+   python -m venv .venv
+   # Windows PowerShell: .\.venv\Scripts\Activate.ps1
+   # macOS/Linux: source .venv/bin/activate
+   pip install -r requirements.txt
+   python scripts/download_model.py
+   ```
 
 ### Local Database Note
-> **Standalone MongoDB Support:** Alma uses discrete 5-minute atomic indices (`slotIndices`) backed by unique compound indices for session overlap prevention, and single-document atomic updates (`$expr: { $lt: ["$activeMentees", "$maxMentees"] }`) for capacity enforcement. As a result, **no replica set is required** for local development. A standalone MongoDB instance (`mongodb://127.0.0.1:27017/alumni_network`) works out of the box.
+Alma works on a **standalone local MongoDB** (no replica set required): `startSafeTransaction()` degrades cleanly when transactions are unavailable, mentor capacity uses single-document atomic `$expr` updates, and session overlap locking uses unique `MentorSessionSlot` documents.
 
 ### Verify It Works
-1. Navigate to `http://localhost:3000`. You will see the Alma marketing homepage with verified program statistics.
-2. Visit `http://localhost:3000/register` and create a student account.
-3. Upon registration, you are redirected to `/student/dashboard`. Verify that the dashboard metrics, Daily Planner, and navigation header render cleanly.
+1. Open [http://localhost:3000](http://localhost:3000) — you should see the Alma landing page.
+2. Open [http://localhost:3000/register](http://localhost:3000/register) to create a student account (redirects to `/student/dashboard`).
+3. If the ML sidecar is running, verify [http://127.0.0.1:8000/api/health](http://127.0.0.1:8000/api/health).
 
 ---
 
 ## Environment Variables
 
-### Environment Variables Table
+### Reference Table
 
-| Variable | Required | Exposed to Browser | Description | Example Placeholder |
-|---|---|---|---|---|
-| `MONGODB_URI` | **Yes** | No | MongoDB connection string | `mongodb://127.0.0.1:27017/alumni_network` |
-| `MONGODB_DB` | No | No | Target MongoDB database name | `alumni_network` |
-| `BETTER_AUTH_SECRET` | **Yes** | No | 32+ character key for JWT signing | `your_long_random_secret_here_min_32_chars` |
-| `BETTER_AUTH_URL` | No | No | Base application URL | `http://localhost:3000` |
-| `AUTH_TRUSTED_ORIGINS` | No | No | Comma-separated trusted CORS origins | `http://localhost:3000` |
-| `DEFAULT_USER_ROLE` | No | No | Default role on registration | `student` |
-| `MAX_MENTEES_PER_MENTOR` | **Yes** | No | Fatal threshold: max mentees per mentor | `5` |
-| `MAX_MENTORS_PER_STUDENT` | **Yes** | No | Fatal threshold: max mentors per student | `5` |
-| `MAX_PENDING_REQUESTS_PER_STUDENT` | **Yes** | No | Fatal threshold: max outgoing requests | `5` |
-| `RESEND_API_KEY` | **Yes** | No | Resend email API key for OTPs | `re_your_resend_api_key` |
-| `RESEND_FROM_EMAIL` | No | No | Verified sender email address | `onboarding@resend.dev` |
-| `CLOUDINARY_CLOUD_NAME` | **Yes** | No | Cloudinary cloud identifier | `your_cloudinary_cloud_name` |
-| `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` | **Yes** | **Yes** | Cloudinary cloud identifier for client | `your_cloudinary_cloud_name` |
-| `CLOUDINARY_API_KEY` | **Yes** | No | Cloudinary server API key | `your_cloudinary_api_key` |
-| `CLOUDINARY_API_SECRET` | **Yes** | No | Cloudinary server API secret | `your_cloudinary_api_secret` |
-| `CLOUDINARY_URL` | No | No | Full Cloudinary connection URI | `cloudinary://key:secret@cloud_name` |
-| `NEXT_PUBLIC_CLOUDINARY_PRESET` | No | **Yes** | Unsigned upload preset for avatars | `alma_avatars` |
-| `NEXT_PUBLIC_CLOUDINARY_BANNER_PRESET`| No | **Yes** | Upload preset for profile banners | `alma_banners` |
-| `UPSTASH_REDIS_REST_URL` | **Yes** | No | Upstash serverless REST endpoint | `https://your-instance.upstash.io` |
-| `UPSTASH_REDIS_REST_TOKEN` | **Yes** | No | Upstash serverless REST token | `your_upstash_rest_token` |
-| `REDIS_OTP_TTL_SECONDS` | No | No | Expiration for login OTPs (seconds) | `600` |
-| `AUTH_RATE_LIMIT_WINDOW_SECONDS` | No | No | Rate limit observation window | `120` |
-| `AUTH_RATE_LIMIT_MAX_ATTEMPTS` | No | No | Max attempts before rate limit block | `5` |
-| `REDIS_MENTORS_CACHE_TTL_SECONDS` | No | No | Mentor directory cache TTL | `600` |
-| `REDIS_OFFICER_DASHBOARD_CACHE_TTL_SECONDS` | No | No | Officer dashboard cache TTL | `180` |
-| `REDIS_STUDENT_ANALYTICS_CACHE_TTL_SECONDS` | No | No | Student analytics cache TTL | `900` |
-| `REDIS_MENTOR_LOCK_TTL_SECONDS` | No | No | Mentor distributed lock timeout | `2` |
-| `REDIS_MENTOR_LOCK_RETRY_COUNT` | No | No | Mentor lock acquisition retries | `3` |
-| `REDIS_MENTOR_LOCK_RETRY_DELAY_MS` | No | No | Delay between lock retry attempts (ms) | `150` |
-| `PUSHER_APP_ID` | **Yes** | No | Pusher application ID | `your_pusher_app_id` |
-| `PUSHER_KEY` | **Yes** | No | Pusher server API key | `your_pusher_key` |
-| `NEXT_PUBLIC_PUSHER_KEY` | **Yes** | **Yes** | Pusher client API key | `your_pusher_key` |
-| `PUSHER_SECRET` | **Yes** | No | Pusher application secret | `your_pusher_secret` |
-| `PUSHER_CLUSTER` | No | No | Pusher server cluster identifier | `mt1` |
-| `NEXT_PUBLIC_PUSHER_CLUSTER` | No | **Yes** | Pusher client cluster identifier | `mt1` |
-| `NEXT_PUBLIC_CHAT_MESSAGE_EDIT_WINDOW_MINUTES` | No | **Yes** | Allowed time window for editing sent messages (minutes) | `15` |
+| Variable | Required | Browser | Description | Example Placeholder |
+| :--- | :--- | :--- | :--- | :--- |
+| `MONGODB_URI` | **Yes** | No | MongoDB connection URI | `mongodb://127.0.0.1:27017/alumni_network` |
+| `MONGODB_DB` | No | No | MongoDB database name override | `alumni_network` |
+| `MONGODB_SERVER_SELECTION_TIMEOUT_MS` | No | No | Mongoose selection timeout (ms, default `12000`) | `12000` |
+| `BETTER_AUTH_SECRET` | **Yes** (prod) | No | Random secret (`>= 32` chars) for signing tokens | `your_long_random_secret_min_32_chars` |
+| `BETTER_AUTH_URL` | No | No | Local/auth base URL (default `http://localhost:3000`) | `http://localhost:3000` |
+| `PRODUCTION_APP_URL` | No | No | Deployed origin for trusted hosts & email links | `https://your-app.example.com` |
+| `AUTH_TRUSTED_ORIGINS` | No | No | Comma-separated allowed origins | `http://localhost:3000` |
+| `NEXT_PUBLIC_APP_URL` / `APP_URL` | No | Yes / No | Optional app URL fallback aliases | `http://localhost:3000` |
+| `DEFAULT_USER_ROLE` | No | No | Default Better Auth user role | `student` |
+| `MAX_MENTEES_PER_MENTOR` | **Yes** (fatal) | No | Global max active mentees per mentor (positive int) | `50` |
+| `MAX_MENTORS_PER_STUDENT` | **Yes** (fatal) | No | Global max active mentors per student (positive int) | `5` |
+| `MAX_PENDING_REQUESTS_PER_STUDENT` | **Yes** (fatal) | No | Global max pending outgoing requests (positive int) | `5` |
+| `RESEND_API_KEY` | Yes (email) | No | Resend API key for OTP & notification emails | `re_your_resend_api_key` |
+| `RESEND_FROM_EMAIL` | No | No | Sender address for outgoing emails | `onboarding@resend.dev` |
+| `CLOUDINARY_CLOUD_NAME` | Yes (media) | No | Cloudinary cloud name | `your_cloudinary_cloud_name` |
+| `CLOUDINARY_API_KEY` | Yes (media) | No | Cloudinary API key | `your_cloudinary_api_key` |
+| `CLOUDINARY_API_SECRET` | Yes (media) | No | Cloudinary API secret | `your_cloudinary_api_secret` |
+| `CLOUDINARY_URL` | No | No | Optional combined Cloudinary URI | `cloudinary://key:secret@cloud_name` |
+| `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` | Yes (media) | **Yes** | Client-side Cloudinary cloud name | `your_cloudinary_cloud_name` |
+| `PUSHER_APP_ID` | Yes (chat) | No | Pusher server app ID | `your_pusher_app_id` |
+| `PUSHER_KEY` | Yes (chat) | No | Pusher server key | `your_pusher_key` |
+| `PUSHER_SECRET` | Yes (chat) | No | Pusher server secret | `your_pusher_secret` |
+| `PUSHER_CLUSTER` | No | No | Pusher server cluster | `mt1` |
+| `NEXT_PUBLIC_PUSHER_KEY` | Yes (chat) | **Yes** | Pusher browser client key | `your_pusher_key` |
+| `NEXT_PUBLIC_PUSHER_CLUSTER` | Yes (chat) | **Yes** | Pusher browser client cluster | `mt1` |
+| `NEXT_PUBLIC_CHAT_MESSAGE_EDIT_WINDOW_MINUTES` | No | **Yes** | Minutes allowed to edit/delete sent messages (`15`) | `15` |
+| `UPSTASH_REDIS_REST_URL` | Recommended | No | Upstash REST endpoint (falls back in-memory) | `https://your-instance.upstash.io` |
+| `UPSTASH_REDIS_REST_TOKEN` | Recommended | No | Upstash REST token | `your_upstash_rest_token` |
+| `REDIS_NETWORK_TIMEOUT_MS` | No | No | Redis request timeout in ms (default `1200`) | `1200` |
+| `REDIS_OTP_TTL_SECONDS` | No | No | OTP TTL in seconds (default `600`) | `600` |
+| `AUTH_RATE_LIMIT_WINDOW_SECONDS` | No | No | Auth rate-limit window (default `120`) | `120` |
+| `AUTH_RATE_LIMIT_MAX_ATTEMPTS` | No | No | Max attempts per window (default `5`) | `5` |
+| `REDIS_MENTORS_CACHE_TTL_SECONDS` | No | No | Mentor directory cache TTL (default `600`) | `600` |
+| `REDIS_OFFICER_DASHBOARD_CACHE_TTL_SECONDS` | No | No | Officer dashboard cache TTL (default `180`) | `180` |
+| `REDIS_STUDENT_ANALYTICS_CACHE_TTL_SECONDS` | No | No | Student analytics cache TTL (default `900`) | `900` |
+| `REDIS_MENTOR_LOCK_TTL_SECONDS` | No | No | Mentor lock TTL (default `2`) | `2` |
+| `REDIS_MENTOR_LOCK_RETRY_COUNT` | No | No | Mentor lock retries (default `3`) | `3` |
+| `REDIS_MENTOR_LOCK_RETRY_DELAY_MS` | No | No | Delay between lock retries in ms (default `150`) | `150` |
+| `ALMA_ML_SERVICE_URL` / `ML_SERVICE_URL` | No | No | FastAPI ML sidecar URL override | `http://127.0.0.1:8000` |
+| `ALMA_ML_INTERNAL_SECRET` | Prod (ML) | No | Shared `X-Alma-Internal-Secret` header | `your_shared_internal_secret` |
+| `ALMA_ML_REQUIRE_AUTH` | No | No | Force fail-closed secret auth on ML sidecar | `false` |
+| `ALMA_ML_SEARCH_TIMEOUT_MS` | No | No | ML search timeout in ms (default `2500`) | `2500` |
+| `ALMA_ML_SYNC_TIMEOUT_MS` | No | No | ML sync timeout in ms (default `5000`) | `5000` |
+| `ALMA_ML_CIRCUIT_RESET_MS` | No | No | ML circuit breaker reset ms (default `20000`) | `20000` |
+| `ALMA_EMBEDDING_MODEL` | No | No | FastEmbed model ID (`backend/app/config.py`) | `BAAI/bge-small-en-v1.5` |
+| `ALMA_EMBEDDING_MODEL_VERSION` | No | No | Model version tag | `bge-small-en-v1.5-onnx-q` |
+| `ALMA_MODEL_CACHE_DIR` | No | No | Local ONNX cache path | `backend/models_cache` |
+| `ALMA_SQLITE_DB_PATH` | No | No | SQLite vector store path | `backend/data/alma_profiles.db` |
+| `ALMA_ALLOW_MODEL_DOWNLOAD` | No | No | Download ONNX weights on ML startup (`true`/`false`) | `false` |
+| `ALMA_EMBEDDING_CACHE_MAX_SIZE` | No | No | In-process LRU cache size (default `2048`) | `2048` |
+| `ALMA_ONNX_THREADS` | No | No | Optional ONNX thread limit | *(empty)* |
+| `ALMA_CORS_ORIGINS` | No | No | Comma-separated CORS origins for FastAPI | `http://localhost:3000` |
+| `GRAFANA_LOKI_URL` | No | No | Optional Grafana Cloud Loki endpoint | `https://logs-prod-006.grafana.net` |
+| `GRAFANA_LOKI_USER` | No | No | Optional Grafana Cloud Loki user ID | `your_grafana_loki_user_id` |
+| `GRAFANA_LOKI_API_KEY` | No | No | Optional Grafana Cloud Loki write token | `glc_your_grafana_cloud_access_policy_token` |
+| `ATLAS_PUBLIC_KEY` | No | No | Optional Admin Atlas quota telemetry public key | `your_atlas_public_key` |
+| `ATLAS_PRIVATE_KEY` | No | No | Optional Admin Atlas quota telemetry private key | `your_atlas_private_key` |
+| `MONGODB_ATLAS_GROUP_ID` | No | No | Optional Admin Atlas project group ID | `your_mongodb_atlas_project_group_id` |
+| `RENDER_API_KEY` | No | No | Optional Admin Render telemetry API key | `your_render_api_key` |
+| `RENDER_SERVICE_ID` | No | No | Optional Admin Render telemetry service ID | `your_render_service_id` |
 
-### Full .env.example Template
+*(Platform-injected runtime variables also read safely: `NODE_ENV`, `NEXT_RUNTIME`, `VERCEL`, `RENDER`, `RENDER_SERVICE_NAME`, `RENDER_INSTANCE_ID`, `RENDER_GIT_COMMIT`, `RENDER_EXTERNAL_URL`. Note: `NEXT_PUBLIC_CLOUDINARY_PRESET` and `NEXT_PUBLIC_CLOUDINARY_BANNER_PRESET` exist in `.env.example` as legacy entries and are not referenced by `src/` — `TODO: confirm` if they can be removed.)*
+
+<details>
+<summary><strong>Full <code>.env.example</code> Template</strong></summary>
 
 ```env
-# ALMA ENVIRONMENT CONFIGURATION (TEMPLATE)
-# Copy this file to .env or .env.local and replace with your actual values.
-
-# 1. CORE APPLICATION & DATABASE
+# Copy to .env or .env.local and fill in real values (never commit real secrets)
 BETTER_AUTH_URL=http://localhost:3000
+PRODUCTION_APP_URL=https://alumini-mentorship-and-career-network.onrender.com
 BETTER_AUTH_SECRET=your_long_random_secret_here_min_32_characters
 MONGODB_URI=mongodb://127.0.0.1:27017/alumni_network
 MONGODB_DB=alumni_network
-AUTH_TRUSTED_ORIGINS=http://localhost:3000
+AUTH_TRUSTED_ORIGINS=http://localhost:3000,https://alumini-mentorship-and-career-network.onrender.com
 DEFAULT_USER_ROLE=student
 
-# 2. SYSTEM CAPACITY & THROTTLING THRESHOLDS (FATAL IF MISSING)
-MAX_MENTEES_PER_MENTOR=5
+MAX_MENTEES_PER_MENTOR=50
 MAX_MENTORS_PER_STUDENT=5
 MAX_PENDING_REQUESTS_PER_STUDENT=5
 
-# 3. TRANSACTIONAL EMAIL (RESEND)
 RESEND_API_KEY=re_your_resend_api_key_here
 RESEND_FROM_EMAIL=onboarding@resend.dev
 
-# 4. MEDIA & FILE UPLOADS (CLOUDINARY)
 NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
-NEXT_PUBLIC_CLOUDINARY_PRESET=alma_avatars
-NEXT_PUBLIC_CLOUDINARY_BANNER_PRESET=alma_banners
 CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
 CLOUDINARY_API_KEY=your_cloudinary_api_key
 CLOUDINARY_API_SECRET=your_cloudinary_api_secret
 CLOUDINARY_URL=cloudinary://your_api_key:your_api_secret@your_cloud_name
 
-# 5. REAL-TIME WEBSOCKET MESSAGING (PUSHER)
 PUSHER_APP_ID=your_pusher_app_id
 PUSHER_KEY=your_pusher_app_key
 PUSHER_SECRET=your_pusher_app_secret
@@ -670,7 +597,6 @@ PUSHER_CLUSTER=mt1
 NEXT_PUBLIC_PUSHER_KEY=your_pusher_app_key
 NEXT_PUBLIC_PUSHER_CLUSTER=mt1
 
-# 6. UPSTASH REDIS (CACHE, RATE LIMITS & DISTRIBUTED LOCK)
 UPSTASH_REDIS_REST_URL=https://your-upstash-instance.upstash.io
 UPSTASH_REDIS_REST_TOKEN=your_upstash_rest_token_here
 REDIS_OTP_TTL_SECONDS=600
@@ -683,59 +609,75 @@ REDIS_MENTOR_LOCK_TTL_SECONDS=2
 REDIS_MENTOR_LOCK_RETRY_COUNT=3
 REDIS_MENTOR_LOCK_RETRY_DELAY_MS=150
 
-# 7. CHAT MESSAGE GOVERNANCE
 NEXT_PUBLIC_CHAT_MESSAGE_EDIT_WINDOW_MINUTES=15
+
+ALMA_ML_SERVICE_URL=http://127.0.0.1:8000
+ALMA_ML_INTERNAL_SECRET=
+
+GRAFANA_LOKI_URL=https://logs-prod-006.grafana.net
+GRAFANA_LOKI_USER=your_grafana_loki_user_id
+GRAFANA_LOKI_API_KEY=glc_your_grafana_cloud_access_policy_token
+
+# Additional optional tuning, ML sidecar & admin telemetry
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+APP_URL=http://localhost:3000
+ML_SERVICE_URL=http://127.0.0.1:8000
+
+MONGODB_SERVER_SELECTION_TIMEOUT_MS=12000
+REDIS_NETWORK_TIMEOUT_MS=1200
+ALMA_ML_SEARCH_TIMEOUT_MS=2500
+ALMA_ML_SYNC_TIMEOUT_MS=5000
+ALMA_ML_CIRCUIT_RESET_MS=20000
+
+ALMA_ML_REQUIRE_AUTH=false
+ALMA_EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
+ALMA_EMBEDDING_MODEL_VERSION=bge-small-en-v1.5-onnx-q
+ALMA_MODEL_CACHE_DIR=backend/models_cache
+ALMA_SQLITE_DB_PATH=backend/data/alma_profiles.db
+ALMA_ALLOW_MODEL_DOWNLOAD=false
+ALMA_EMBEDDING_CACHE_MAX_SIZE=2048
+ALMA_ONNX_THREADS=
+ALMA_CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+
+ATLAS_PUBLIC_KEY=your_mongodb_atlas_public_key
+ATLAS_PRIVATE_KEY=your_mongodb_atlas_private_key
+MONGODB_ATLAS_GROUP_ID=your_mongodb_atlas_project_group_id
+RENDER_API_KEY=your_render_api_key
+RENDER_SERVICE_ID=your_render_service_id
 ```
 
-### Credential Acquisition Guide
-- **Resend:** Create an account at [resend.com](https://resend.com), generate an API key in **API Keys**, and copy it to `RESEND_API_KEY`.
-- **Cloudinary:** Sign up at [cloudinary.com](https://cloudinary.com). From your Dashboard, copy the Cloud Name, API Key, and API Secret. In **Settings $\rightarrow$ Upload**, create an unsigned upload preset named `alma_avatars`.
-- **Upstash Redis:** Sign up at [upstash.com](https://upstash.com), create a regional serverless Redis database, and copy `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` from the **REST API** section.
-- **Pusher:** Create an app at [pusher.com](https://pusher.com) with **Channels**. Copy the App ID, Key, Secret, and Cluster from **App Keys**.
+</details>
 
 ---
 
 ## Third-Party Setup Guide
 
-### Cloudinary Setup
-1. In the Cloudinary Console, navigate to **Settings $\rightarrow$ Security**.
-2. Ensure **Allow delivery of PDF and ZIP files** is checked to allow students and mentors to download resume attachments directly from chat.
-3. In **Settings $\rightarrow$ Upload**, verify that unsigned uploads are enabled for the presets specified in `NEXT_PUBLIC_CLOUDINARY_PRESET` (`alma_avatars`) and `NEXT_PUBLIC_CLOUDINARY_BANNER_PRESET` (`alma_banners`).
-
-### Upstash Redis Setup
-1. Create a serverless database on Upstash.
-2. Upstash powers the distributed lock (`acquireMentorLock`) that guards against concurrent mentor over-subscription. No local Redis daemon is required.
-
-### Pusher WebSockets Setup
-1. Under **App Settings**, enable **Client Events** if required.
-2. In the Next.js app, client subscriptions connect via `/api/pusher/auth`, which ensures only authorized mentorship partners can join private relationship channels.
-
-### Resend Email Setup
-1. In development, use `onboarding@resend.dev` as `RESEND_FROM_EMAIL`. It delivers OTPs to the account holder's registered email address without domain verification.
-2. For production, add and verify your university or organization domain in Resend DNS settings.
+- **Cloudinary:** Create a free account at [cloudinary.com](https://cloudinary.com), copy Cloud Name / API Key / API Secret from the Dashboard, and enable **Settings -> Security -> Allow delivery of PDF and ZIP files** so PDF resumes/attachments download cleanly.
+- **Pusher Channels:** Create a Channels app at [pusher.com](https://pusher.com), copy App ID, Key, Secret, and Cluster from **App Keys**. All private channels authenticate via `/api/pusher/auth`.
+- **Upstash Redis:** Create a regional serverless Redis database at [upstash.com](https://upstash.com) and copy `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
+- **Resend:** Create an API key at [resend.com](https://resend.com). Use `onboarding@resend.dev` in development; verify a custom domain for production.
+- **Grafana Cloud Loki (optional):** Create a Loki logs access policy token with write scope and set `GRAFANA_LOKI_URL`, `GRAFANA_LOKI_USER`, and `GRAFANA_LOKI_API_KEY`.
 
 ---
 
 ## Commands
 
-| Command | Description |
-|---|---|
-| `pnpm dev` | Starts the Next.js development server with Turbopack at `http://localhost:3000` |
-| `pnpm build` | Compiles the production build, runs typechecks, and statically optimizes pages |
-| `pnpm start` | Runs the compiled Next.js production server |
-| `pnpm lint` | Executes ESLint across all TypeScript source files and pages |
+| Category | Command | What It Does |
+| :--- | :--- | :--- |
+| **Development** | `pnpm dev` | Runs `node scripts/dev.mjs` (Next.js + local FastAPI sidecar if `backend/.venv` is ready) |
+| **Development** | `pnpm dev:next` | Runs `next dev` without starting the Python ML sidecar |
+| **Development** | `pnpm dev:ml` | Runs only the FastAPI ML sidecar (`node scripts/dev.mjs --ml-only`) |
+| **Build** | `pnpm build` | Compiles production Next.js build (`next build`) |
+| **Start** | `pnpm start` | Serves the compiled production build (`next start`) |
+| **Lint** | `pnpm lint` | Runs ESLint across the repository |
+| **Test** | `pnpm test` | Runs `tsx --test tests/*.test.ts` (all 6 TypeScript test suites) |
+| **Benchmark** | `pnpm loadtest` | Runs `node scripts/loadtest.mjs` HTTP load benchmark |
 
 ### Production Run Sequence
-For production environments (e.g. self-hosted Node.js servers, Docker, or Vercel), execute the lifecycle commands in this exact order:
 
 ```bash
-# 1. Install production dependencies deterministically
 pnpm install --frozen-lockfile
-
-# 2. Compile optimized production bundle
 pnpm build
-
-# 3. Start high-performance production server
 pnpm start
 ```
 
@@ -743,100 +685,84 @@ pnpm start
 
 ## Testing
 
-> **Automated Tests Status:** *No automated tests yet.*
+### TypeScript Tests (`tests/`, 6 files)
+Run all TypeScript suites via Node's built-in test runner (`tsx --test`):
 
-Code quality and interface contracts are enforced through strict continuous verification:
-- **Type Checking:** Run `node ./node_modules/typescript/bin/tsc --noEmit --incremental false` to validate TypeScript strict mode across all modules.
-- **Linting:** Run `pnpm lint` to check for Next.js and React rule adherence.
+```bash
+pnpm test
+```
+
+Suites included:
+- `tests/auth-api-logging.test.ts` — `recordAuthEvent`, secret redaction, `withApiErrorLogging`
+- `tests/loki-logger.test.ts` — Loki push, Basic auth, retry/`429`, queue cap, redaction
+- `tests/ml-health.test.ts` — ML URL precedence, Render production fallback, health errors
+- `tests/session_time.test.ts` — `isSessionUpcoming`, `parseSessionInterval`, `formatRelativeTaskDate`
+- `tests/recommendation_engine.test.ts` — taxonomy, embedding, filters, ranking, MMR, E2E
+- `tests/e2e_recommendation.test.ts` — end-to-end `recommendMentors` & `matchMentors`
+
+### Python ML Sidecar Tests (`backend/tests/`, 3 files)
+Requires `pytest` and `httpx` installed inside `backend/.venv` (not listed in `backend/requirements.txt`):
+
+```bash
+cd backend
+pytest
+```
+
+Covers `test_embedding_unit.py`, `test_recommendation_unit.py`, and `test_integration_bge.py`.
 
 ---
 
 ## Deployment
 
-### Automatic Vercel and Render Deployment
-
-The repository deploys the Next.js app from the repository root to Vercel and the FastAPI recommendation service from `backend/` to Render. The production ML service URL is `https://alumini-mentorship-and-career-network-ml.onrender.com`.
-
-The server-side recommendation client resolves its URL in this order: `ALMA_ML_SERVICE_URL` override, `ML_SERVICE_URL` compatibility override, then the Render URL in production. Local development defaults to `http://127.0.0.1:8000`. No `NEXT_PUBLIC` variable is used. Both overrides are optional for the standard deployment.
-
-One-time platform setup:
-
-1. Connect this GitHub repository to Render and create/sync the Blueprint from `render.yaml`. Keep the ML service on the `main` branch and Singapore region.
-2. Connect the same GitHub repository to Vercel with the repository root as the project root and `main` as the production branch. Keep automatic Git deployments enabled.
-3. Configure the regular production application credentials required by Alma in Vercel. The ML URL itself is resolved in server code and needs no Vercel environment entry.
-
-After setup, pushes to `main` automatically deploy the ML service when backend files or `render.yaml` change and deploy the Next.js app when frontend/application files change. Vercel skips backend-only commits. Vercel's normal Next.js build command remains in use.
-
-Render builds the Python dependencies and downloads/verifies BGE into the ignored model cache. Runtime startup also permits a download if the cache is absent. The model is initialized once per service process. The service uses Render's Free Web Service, so it can sleep after inactivity and take about a minute to wake. During that cold start, the Next.js recommender may use its existing structured fallback. The default SQLite data directory is ephemeral on Render Free; mentor profiles are synced from the application during recommendation requests, but local SQLite edits and cached embeddings do not survive restarts or redeploys.
-
-The Render Free Web Service is publicly reachable. The existing `ALMA_ML_INTERNAL_SECRET` can protect search/sync endpoints, but enabling it requires configuring the same secret in both Render and Vercel. Do not commit that secret. Without it, the ML API is not access-controlled by the optional internal-secret check.
-
-### Vercel Deployment (Recommended)
-1. Connect the repository to [Vercel](https://vercel.com) once and select `main` as the production branch.
-2. Add the required production application credentials. Do not add `ALMA_ML_SERVICE_URL` for the standard Render deployment; the server-side resolver selects it automatically.
-3. Vercel detects Next.js and uses the standard production build. Subsequent Git pushes deploy automatically.
-
-### Self-Hosted Node.js / Docker
-1. Ensure Node.js `20+` and `pnpm` are installed on the host.
-2. Supply production environment variables.
-3. Execute the [Production Run Sequence](#production-run-sequence).
+- **Next.js App (`vercel.json`):** Configured for Vercel from the repository root (`scripts/vercel-ignore-build.sh` skips builds when only `backend/**` or `render.yaml` change). `next.config.ts` also allows Server Actions from `alumini-mentorship-and-career-network.onrender.com` and hosts from `PRODUCTION_APP_URL`, `BETTER_AUTH_URL`, and `AUTH_TRUSTED_ORIGINS`.
+- **FastAPI ML Sidecar (`render.yaml`):** Render Blueprint (`alma-ml-recommendations`, `runtime: python`, `plan: free`, `region: singapore`, `branch: main`, `rootDir: backend`, `buildCommand: pip install -r requirements.txt && python scripts/download_model.py`, health `/api/health`).
+- Set identical `ALMA_ML_INTERNAL_SECRET` values on both the Next.js host and Render ML service (auth is fail-closed when `RENDER=true` or `ALMA_ML_REQUIRE_AUTH=true`).
+- Render Free instances sleep after inactivity (~1 min cold start); during wake-up, Alma falls back cleanly to structured skill/profile matching.
 
 ---
 
 ## Troubleshooting
 
-| Problem | Cause | Verified Fix |
-|---|---|---|
-| `[CONFIG FATAL ERROR] Invalid or missing system thresholds` | `MAX_MENTEES_PER_MENTOR`, `MAX_MENTORS_PER_STUDENT`, or `MAX_PENDING_REQUESTS_PER_STUDENT` is missing in `.env.local` | Ensure all three threshold variables are set to positive integers (e.g. `5`) in `.env.local`. |
-| `MongooseServerSelectionError: connect ECONNREFUSED` | Local MongoDB daemon is not running on port `27017` | Start MongoDB locally via `mongod` or update `MONGODB_URI` to a MongoDB Atlas cluster URI. |
-| `Error: UPSTASH_REDIS_REST_URL is missing` | Upstash Redis credentials not configured | Add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` from your Upstash console. |
-| Cloudinary attachment preview fails / returns 400 | Cloudinary PDF delivery security restriction | In Cloudinary **Settings $\rightarrow$ Security**, check **Allow delivery of PDF and ZIP files**. |
-| `Forbidden: CSRF token mismatch` | Mutating request sent without valid `X-CSRF-Token` header | Ensure requests originate from trusted origins defined in `AUTH_TRUSTED_ORIGINS` and include the CSRF token. |
-| Message edit fails with "Edit window has expired" | Message was sent longer ago than the allowed window | Messages can only be edited within `NEXT_PUBLIC_CHAT_MESSAGE_EDIT_WINDOW_MINUTES` (default: 15 mins). |
-
----
-
-## Roadmap
-
-- [ ] **In-Platform WebRTC Video:** Embedded peer-to-peer video rooms with shared agenda sidebars.
-- [ ] **Automated Calendar Exports:** One-click `.ics` and Google Calendar sync for scheduled mentorship sessions.
-- [ ] **AI-Assisted Milestone Scaffolding:** Automated suggested action checklists based on target job roles and skill gaps.
+| Problem | Likely Cause | Fix |
+| :--- | :--- | :--- |
+| Fatal config error on startup | Missing/invalid `MAX_MENTEES_PER_MENTOR`, `MAX_MENTORS_PER_STUDENT`, or `MAX_PENDING_REQUESTS_PER_STUDENT` | Set all three to positive integers in `.env.local` / `.env` |
+| `MongooseServerSelectionError` / refused connection | MongoDB not running or unreachable URI | Start local `mongod` or verify `MONGODB_URI` & Atlas IP allowlist |
+| `UPSTASH_REDIS_REST_*` warnings / degraded mode | Redis credentials missing or unreachable | Add Upstash credentials; app falls back in-memory (`60s` circuit breaker) |
+| Cloudinary PDF preview/download blocked | Security toggle disabled in Cloudinary | Enable **Settings -> Security -> Allow delivery of PDF and ZIP files** |
+| ML sidecar returns `502` or unavailable | Render free-tier cold start or local sidecar not started | Wait ~1 min on Render or run `pnpm dev` / `pnpm dev:ml` locally |
+| Mentor capacity edit rejected with toast | Value `< activeMentees` or `> MAX_MENTEES_PER_MENTOR` | Enter a whole number between `Math.max(1, activeMentees)` and the configured max |
+| Chat message edit fails | Past 15-min edit window or attachment message | Text messages are editable only within `NEXT_PUBLIC_CHAT_MESSAGE_EDIT_WINDOW_MINUTES` |
+| `pnpm` fails with `EPERM` on Windows sandbox | Temp file or `.npmrc` permission restriction | Re-run outside restricted shell or invoke `node_modules/.bin` directly |
 
 ---
 
 ## Contributing
 
-1. Fork the repository.
-2. Create your feature branch (`git checkout -b feature/structured-session-agenda`).
-3. Commit your changes following clean, conventional commit messages without `fix:` or `feat:` prefixes.
-4. Verify type safety (`node ./node_modules/typescript/bin/tsc --noEmit --incremental false`) and code style (`pnpm lint`).
-5. Push to the branch (`git push origin feature/structured-session-agenda`).
-6. Open a Pull Request.
+1. Fork the repository and create a feature branch.
+2. Keep changes focused and update `AGENTS.md` (and affected files in `docs/`) when changing architecture, schemas, env vars, or user-facing behavior.
+3. Run verification before opening a PR:
+   ```bash
+   pnpm lint
+   pnpm test
+   pnpm build
+   ```
+4. Commit with a clear, summarized description (no `feat:` / `fix:` / `update:` prefixes per repository convention) and open a pull request.
 
 ---
 
 ## License and Copyright
 
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for complete details.
+This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for full details.
 
-```text
 Copyright (c) 2026 Ayush22. All rights reserved.
-```
 
 ### Acknowledgements
-- [Next.js](https://nextjs.org/) — The React Framework for the Web
-- [Better Auth](https://better-auth.com/) — Multi-tenant authentication engine
-- [Tailwind CSS](https://tailwindcss.com/) — Utility-first CSS framework
-- [Lucide Icons](https://lucide.dev/) — Open-source icon library
-- [Cloudinary](https://cloudinary.com/) — Media delivery and transformation infrastructure
-- [Pusher](https://pusher.com/) — Hosted WebSocket infrastructure
-- [Upstash](https://upstash.com/) — Serverless Redis for distributed coordination
-- [Resend](https://resend.com/) — Developer-first transactional email
+Next.js, React, TypeScript, Tailwind CSS, MongoDB, Mongoose, Better Auth, Upstash Redis, Pusher, Cloudinary, Resend, Recharts, Lucide Icons, FastAPI, FastEmbed (`BAAI/bge-small-en-v1.5`), ONNX Runtime, and Grafana Cloud Loki.
 
 ---
 
 ## Contact / Support
 
-- **Author / Lead Maintainer:** [Ayush22](https://github.com/ayuush224)
+- **Maintainer:** Ayush22 ([GitHub](https://github.com/ayuush224))
 - **Email:** [ayushkumar05827@gmail.com](mailto:ayushkumar05827@gmail.com)
 - **Repository:** [https://github.com/ayuush224/Alumini-Mentorship-and-Career-Network](https://github.com/ayuush224/Alumini-Mentorship-and-Career-Network)

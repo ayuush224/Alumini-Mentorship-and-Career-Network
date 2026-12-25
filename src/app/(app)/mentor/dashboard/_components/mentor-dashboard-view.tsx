@@ -247,6 +247,7 @@ export function MentorDashboardView({
         : [],
     [upcomingSessions, upcomingSession]
   );
+
   const safeSessionIndex =
     scheduledSessions.length > 0
       ? Math.min(activeSessionIndex, scheduledSessions.length - 1)

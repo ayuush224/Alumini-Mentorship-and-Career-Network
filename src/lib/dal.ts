@@ -182,9 +182,7 @@ export const getCachedActiveMentorships = cache(async (studentId: string) => {
     .lean();
 });
 
-// ---------------------------------------------------------------------------
 // DISTRIBUTED MENTOR DIRECTORY CACHING (UPSTASH REDIS)
-// ---------------------------------------------------------------------------
 
 export interface CachedMentorSkill {
   name: string;

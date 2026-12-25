@@ -134,7 +134,7 @@ export interface ISystemAlert extends Document {
 
 const SystemAlertSchema = new Schema<ISystemAlert>(
   {
-    fingerprint: { type: String, required: true, index: true },
+    fingerprint: { type: String, required: true },
     severity: {
       type: String,
       enum: ["info", "warning", "critical"],

@@ -30,7 +30,7 @@ export function MentorHeader({ user, pendingRequestsCount = 0 }: MentorHeaderPro
       hasDot: false,
     },
     { label: "Job Board", href: "/mentor/jobs", hasDot: false },
-    { label: "Chat", href: "/mentor/chat", hasDot: true },
+    { label: "Chat", href: "/mentor/chat", hasDot: false },
   ];
 
   return (

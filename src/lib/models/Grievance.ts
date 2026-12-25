@@ -56,7 +56,6 @@ export const GrievanceSchema = new Schema<IGrievance>(
       type: Schema.Types.ObjectId,
       ref: "User",
       required: true,
-      index: true,
     },
     reporterName: {
       type: String,
